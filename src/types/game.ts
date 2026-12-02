@@ -174,6 +174,11 @@ export interface PityState {
   boost: number;
 }
 
+export interface PityCycleState {
+  sinceSR: number;
+  sinceSSR: number;
+}
+
 export interface TrophySave {
   seen: Record<string, number>;
   n: Record<string, number>;
@@ -208,6 +213,7 @@ export interface SaveData {
   pity: PityState;
   pitySR: PityState;
   urPity: number;
+  pityCycle: PityCycleState;
 }
 
 export interface TrophyStats {

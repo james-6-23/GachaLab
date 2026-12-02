@@ -78,6 +78,7 @@ export function show(target: ScreenName): void {
   if (target === 'home') {
     invalidatePackMetrics();
     wakePack();
+    app.hooks.renderLevel();
     app.hooks.updateEmptyStockGuide();
   }
   kickMini();

@@ -1,0 +1,381 @@
+import { getLang } from '@/core/i18n';
+import { number } from '@/core/rng';
+import { calendar, nameOf, safe } from '@/core/person';
+import {
+  ERA_DEFS,
+  computeCelebrityAtlas,
+  computeThemeAlbums,
+  computeTimeline,
+  type EraId,
+} from '@/core/collections';
+import { RARITIES } from '@/data/abilities';
+import { loadCollectedPerson, save } from '@/core/store';
+import { icon } from '@/render/icons';
+import { sfx } from '@/render/audio';
+import { portrait } from '@/render/pixelPortrait';
+import { app, byId } from '@/ui/appContext';
+import { renderEmptyState } from '@/ui/components';
+import { trNode } from '@/ui/i18nDom';
+import { renderPerson } from '@/ui/cardView';
+
+export type BinderMode = 'cards' | 'famous' | 'themes' | 'timeline';
+
+const FAMOUS_PAGE_SIZE = 36;
+const TIMELINE_BATCH_SIZE = 40;
+
+const atlasState = {
+  chapterId: null as string | null,
+  famousFilter: 'all' as 'all' | 'owned' | 'missing',
+  famousPage: 0,
+  timelineEra: 'all' as EraId,
+  timelineLimit: TIMELINE_BATCH_SIZE,
+};
+
+let atlasPaintEpoch = 0;
+
+function formatYearShort(year: number): string {
+  return year < 1 ? `公元前${1 - year}年` : `公元${year}年`;
+}
+
+function formatLifeSpan(birthYear: number, deathYear: number | null): string {
+  const b = formatYearShort(birthYear);
+  if (deathYear === null) return `${b} – 至今`;
+  return `${b} – ${formatYearShort(deathYear)}`;
+}
+
+async function paintAtlasPortraits(container: HTMLElement, epoch: number): Promise<void> {
+  const canvases = Array.from(container.querySelectorAll<HTMLCanvasElement>('canvas[data-atlas-key]'));
+  const immediate = Math.min(8, canvases.length);
+  for (let i = 0; i < immediate; i++) {
+    const key = canvases[i].dataset.atlasKey;
+    if (key) portrait(canvases[i], loadCollectedPerson(key));
+  }
+  for (let i = immediate; i < canvases.length; i++) {
+    if (i % 6 === 0) await new Promise((r) => setTimeout(r, 0));
+    if (epoch !== atlasPaintEpoch || !canvases[i].isConnected) return;
+    const key = canvases[i].dataset.atlasKey;
+    if (key) portrait(canvases[i], loadCollectedPerson(key));
+  }
+}
+
+function renderFamousAtlas(container: HTMLElement, epoch: number): void {
+  const { chapters, collectedUnique, totalUnique } = computeCelebrityAtlas(save.keys);
+  const lang = getLang();
+
+  if (!atlasState.chapterId) {
+    const pct = totalUnique ? Math.round((collectedUnique / totalUnique) * 100) : 0;
+    container.innerHTML = `
+      <div class="atlas-hero">
+        <div class="atlas-hero-top">
+          <div>
+            <h3 class="atlas-hero-title">人类群星名人录</h3>
+            <p class="atlas-hero-sub">按专题与领域收录载入史册的真实人物</p>
+          </div>
+          <div class="atlas-hero-stat"><strong>${number(collectedUnique)}</strong> / ${number(totalUnique)}<span> (${pct}%)</span></div>
+        </div>
+        <progress class="atlas-progress" value="${collectedUnique}" max="${Math.max(1, totalUnique)}" aria-label="名人录总进度"></progress>
+      </div>
+      <div class="chapter-grid" role="list">
+        ${chapters
+          .map((ch) => {
+            const done = ch.total > 0 && ch.collected >= ch.total;
+            return `<button type="button" class="chapter-card${done ? ' is-done' : ''}" data-chapter="${ch.id}" role="listitem">
+              <div class="chapter-head">
+                <strong class="chapter-name">${safe(ch.name)}</strong>
+                <span class="chapter-count">${done ? '已集齐 ✓' : `${ch.collected} / ${ch.total}`}</span>
+              </div>
+              <p class="chapter-sub">${safe(ch.subtitle)}</p>
+              <progress class="atlas-progress atlas-progress--sm" value="${ch.collected}" max="${Math.max(1, ch.total)}" aria-label="${safe(ch.name)}进度"></progress>
+              <div class="chapter-hint"><span class="chapter-hint-label">常见来源：</span><span>${safe(ch.packHint)}</span></div>
+            </button>`;
+          })
+          .join('')}
+      </div>
+    `;
+    if (lang !== 'zh') trNode(container);
+    return;
+  }
+
+  const chapter = chapters.find((c) => c.id === atlasState.chapterId);
+  if (!chapter) {
+    atlasState.chapterId = null;
+    renderFamousAtlas(container, epoch);
+    return;
+  }
+
+  let entries = chapter.entries;
+  if (atlasState.famousFilter === 'owned') entries = entries.filter((e) => !!e.collectedKey);
+  else if (atlasState.famousFilter === 'missing') entries = entries.filter((e) => !e.collectedKey);
+
+  // Collected entries first, then chronological
+  const sorted = entries
+    .slice()
+    .sort((a, b) => Number(!!b.collectedKey) - Number(!!a.collectedKey) || a.birthYear - b.birthYear);
+
+  const pages = Math.max(1, Math.ceil(sorted.length / FAMOUS_PAGE_SIZE));
+  atlasState.famousPage = Math.min(atlasState.famousPage, pages - 1);
+  const slice = sorted.slice(
+    atlasState.famousPage * FAMOUS_PAGE_SIZE,
+    (atlasState.famousPage + 1) * FAMOUS_PAGE_SIZE,
+  );
+
+  container.innerHTML = `
+    <div class="atlas-chapter-bar">
+      <button type="button" class="back atlas-back-btn" data-atlas-back><span aria-hidden="true">${icon('back')}</span><span>返回名人录</span></button>
+      <div class="atlas-chapter-info">
+        <h3>${safe(chapter.name)} <small>${chapter.collected} / ${chapter.total}</small></h3>
+        <p>常见来源：${safe(chapter.packHint)}</p>
+      </div>
+      <div class="atlas-filter-group" role="group" aria-label="名人筛选">
+        <button type="button" data-famous-filter="all" aria-pressed="${atlasState.famousFilter === 'all'}">全部</button>
+        <button type="button" data-famous-filter="owned" aria-pressed="${atlasState.famousFilter === 'owned'}">已收录</button>
+        <button type="button" data-famous-filter="missing" aria-pressed="${atlasState.famousFilter === 'missing'}">未收录</button>
+      </div>
+    </div>
+    ${
+      slice.length === 0
+        ? renderEmptyState({
+            icon: 'emptyPack',
+            title: atlasState.famousFilter === 'owned' ? '该分册尚未收录名人' : '已全部收录完毕！',
+            subtitle:
+              atlasState.famousFilter === 'owned'
+                ? `可留意市场中的「${chapter.packHint}」`
+                : '恭喜集齐这一历史分册',
+          })
+        : `<div class="famous-grid" role="list">
+            ${slice
+              .map((entry) => {
+                const displayName = !lang.startsWith('zh') ? entry.originalName : entry.name;
+                if (entry.collectedKey) {
+                  const p = loadCollectedPerson(entry.collectedKey);
+                  const grade = RARITIES[p.tier].key;
+                  return `<button type="button" class="famous-tile is-owned rarity-frame ${grade}" data-open-card="${entry.collectedKey}" role="listitem">
+                    <span class="famous-thumb"><canvas width="224" height="118" data-atlas-key="${entry.collectedKey}" aria-hidden="true"></canvas><span class="rarity ${grade}">${grade}</span></span>
+                    <span class="famous-meta">
+                      <strong>${safe(displayName)}</strong>
+                      <small>${safe(entry.place)} · ${safe(entry.title)}</small>
+                      <em>${formatLifeSpan(entry.birthYear, entry.deathYear)}</em>
+                    </span>
+                  </button>`;
+                }
+                return `<div class="famous-tile is-locked" role="listitem">
+                  <span class="famous-thumb famous-thumb--locked" aria-hidden="true"><span>?</span></span>
+                  <span class="famous-meta">
+                    <strong>${safe(displayName)}</strong>
+                    <small>${safe(entry.place)} · ${safe(entry.title)}</small>
+                    <em>${formatLifeSpan(entry.birthYear, entry.deathYear)}</em>
+                  </span>
+                </div>`;
+              })
+              .join('')}
+          </div>`
+    }
+    ${
+      pages > 1
+        ? `<nav class="pager" aria-label="名人翻页">
+            <button type="button" data-famous-page="-1" aria-label="上一页" ${atlasState.famousPage ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <span><b>${atlasState.famousPage + 1}</b> / ${pages}</span>
+            <button type="button" data-famous-page="1" aria-label="下一页" ${atlasState.famousPage < pages - 1 ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </nav>`
+        : ''
+    }
+  `;
+  if (lang !== 'zh') trNode(container);
+  void paintAtlasPortraits(container, epoch);
+}
+
+function renderThemeAlbums(container: HTMLElement): void {
+  const albums = computeThemeAlbums(save.keys);
+  const completed = albums.filter((a) => a.done).length;
+  const lang = getLang();
+
+  container.innerHTML = `
+    <div class="atlas-hero">
+      <div class="atlas-hero-top">
+        <div>
+          <h3 class="atlas-hero-title">主题收集册</h3>
+          <p class="atlas-hero-sub">每个卡槽都可逐个填满，点击已点亮的卡槽即可直达代表卡片</p>
+        </div>
+        <div class="atlas-hero-stat"><strong>${completed}</strong> / ${albums.length}<span> 已达成</span></div>
+      </div>
+      <progress class="atlas-progress" value="${completed}" max="${albums.length}" aria-label="主题册总进度"></progress>
+    </div>
+    <div class="theme-grid" role="list">
+      ${albums
+        .map(
+          (album) => `<article class="theme-card${album.done ? ' is-done' : ''}" role="listitem">
+            <div class="theme-head">
+              <div>
+                <h4>${safe(album.name)}</h4>
+                <p>${safe(album.description)}</p>
+              </div>
+              <span class="theme-status">${album.done ? '已达成 ✓' : `${album.current} / ${album.target}`}</span>
+            </div>
+            <progress class="atlas-progress atlas-progress--sm" value="${album.current}" max="${album.target}" aria-label="${safe(album.name)}进度"></progress>
+            <div class="theme-slots">
+              ${album.slots
+                .map((slot) => {
+                  if (slot.filled && slot.cardKey) {
+                    const grade = RARITIES[slot.tier ?? 0].key;
+                    const p = loadCollectedPerson(slot.cardKey);
+                    const personName = nameOf(p, save.nameOverrides);
+                    return `<button type="button" class="theme-slot is-filled tier-${grade}" data-open-card="${slot.cardKey}" title="${safe(personName)}">
+                      <span class="theme-slot-label">${safe(slot.label)}</span>
+                      <strong class="theme-slot-name">${safe(personName)}</strong>
+                    </button>`;
+                  }
+                  return `<span class="theme-slot is-empty"><span class="theme-slot-label">${safe(slot.label)}</span></span>`;
+                })
+                .join('')}
+            </div>
+          </article>`,
+        )
+        .join('')}
+    </div>
+  `;
+  if (lang !== 'zh') trNode(container);
+}
+
+function renderTimelineView(container: HTMLElement, epoch: number): void {
+  const { items, eraCounts } = computeTimeline(save.keys, atlasState.timelineEra);
+  const visible = items.slice(0, atlasState.timelineLimit);
+  const lang = getLang();
+
+  const eraButtons: Array<{ id: EraId; label: string }> = [
+    { id: 'all', label: '全部时代' },
+    ...ERA_DEFS.map((e) => ({ id: e.id as EraId, label: e.label })),
+  ];
+
+  container.innerHTML = `
+    <div class="timeline-bar" role="group" aria-label="按时代筛选时间轴">
+      ${eraButtons
+        .map(
+          (e) =>
+            `<button type="button" class="timeline-era-btn" data-tl-era="${e.id}" aria-pressed="${atlasState.timelineEra === e.id}"><span>${e.label}</span><b>${eraCounts[e.id]}</b></button>`,
+        )
+        .join('')}
+    </div>
+    ${
+      visible.length === 0
+        ? renderEmptyState({
+            icon: 'emptyPack',
+            title: '该时代暂无记录',
+            subtitle: '拆开更多卡包，让历史长河丰盈起来吧！',
+          })
+        : `<ol class="timeline-list">
+            ${visible
+              .map((meta) => {
+                const p = loadCollectedPerson(meta.key);
+                const grade = RARITIES[p.tier].key;
+                const displayName = nameOf(p, save.nameOverrides);
+                const ageText = p.age >= 12 ? `${Math.floor(p.age / 12)}岁` : `${p.age}个月`;
+                return `<li class="timeline-item tier-${grade}${p.historical ? ' is-famous' : ''}">
+                  <div class="timeline-axis" aria-hidden="true">
+                    <span class="timeline-year">${calendar(p.birth)}</span>
+                    <i class="timeline-dot"></i>
+                  </div>
+                  <button type="button" class="timeline-card rarity-frame ${grade}" data-open-card="${meta.key}">
+                    <span class="timeline-thumb"><canvas width="168" height="88" data-atlas-key="${meta.key}" aria-hidden="true"></canvas></span>
+                    <span class="timeline-body">
+                      <span class="timeline-row">
+                        <span class="rarity ${grade}">${grade}</span>
+                        <strong>${safe(displayName)}</strong>
+                        ${p.historical ? '<span class="timeline-famous-tag">历史名人</span>' : ''}
+                        <b class="timeline-score">${p.score}</b>
+                      </span>
+                      <small class="timeline-meta">${safe(p.nation || p.place)}${p.era ? ` · ${safe(p.era)}` : ''} · ${ageText}${p.role ? ` · ${safe(p.role)}` : ''}</small>
+                      ${p.wish ? `<span class="timeline-wish">「${safe(p.wish)}」</span>` : ''}
+                    </span>
+                  </button>
+                </li>`;
+              })
+              .join('')}
+          </ol>
+          ${
+            items.length > visible.length
+              ? `<div class="timeline-more-wrap"><button type="button" class="esg-sub-btn" data-tl-more>加载更多（剩余 ${items.length - visible.length} 人）</button></div>`
+              : ''
+          }`
+    }
+  `;
+  if (lang !== 'zh') trNode(container);
+  void paintAtlasPortraits(container, epoch);
+}
+
+export function renderBinderAtlas(mode: Exclude<BinderMode, 'cards'>): void {
+  const container = byId('binderAtlas');
+  const epoch = ++atlasPaintEpoch;
+  if (mode === 'famous') renderFamousAtlas(container, epoch);
+  else if (mode === 'themes') renderThemeAlbums(container);
+  else renderTimelineView(container, epoch);
+}
+
+export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
+  const container = byId('binderAtlas');
+  container.addEventListener('click', (event) => {
+    const target = event.target as Element;
+
+    const chapterBtn = target.closest<HTMLElement>('[data-chapter]');
+    if (chapterBtn) {
+      sfx('tick');
+      atlasState.chapterId = chapterBtn.dataset.chapter!;
+      atlasState.famousFilter = 'all';
+      atlasState.famousPage = 0;
+      rerenderBinder();
+      return;
+    }
+
+    if (target.closest('[data-atlas-back]')) {
+      sfx('nav');
+      atlasState.chapterId = null;
+      rerenderBinder();
+      return;
+    }
+
+    const fFilter = target.closest<HTMLElement>('[data-famous-filter]');
+    if (fFilter) {
+      sfx('tick');
+      atlasState.famousFilter = fFilter.dataset.famousFilter as 'all' | 'owned' | 'missing';
+      atlasState.famousPage = 0;
+      rerenderBinder();
+      return;
+    }
+
+    const fPage = target.closest<HTMLButtonElement>('[data-famous-page]');
+    if (fPage && !fPage.disabled) {
+      sfx('tick');
+      atlasState.famousPage = Math.max(0, atlasState.famousPage + Number(fPage.dataset.famousPage));
+      rerenderBinder();
+      return;
+    }
+
+    const eraBtn = target.closest<HTMLElement>('[data-tl-era]');
+    if (eraBtn) {
+      sfx('tick');
+      atlasState.timelineEra = eraBtn.dataset.tlEra as EraId;
+      atlasState.timelineLimit = TIMELINE_BATCH_SIZE;
+      rerenderBinder();
+      return;
+    }
+
+    if (target.closest('[data-tl-more]')) {
+      sfx('tick');
+      atlasState.timelineLimit += TIMELINE_BATCH_SIZE;
+      rerenderBinder();
+      return;
+    }
+
+    const openCard = target.closest<HTMLElement>('[data-open-card]');
+    if (openCard) {
+      const key = openCard.dataset.openCard!;
+      sfx('flip');
+      renderPerson(loadCollectedPerson(key), 'binder');
+    }
+  });
+}
+
+export function resetBinderAtlasChapter(): void {
+  atlasState.chapterId = null;
+  atlasState.famousPage = 0;
+  atlasState.timelineLimit = TIMELINE_BATCH_SIZE;
+}

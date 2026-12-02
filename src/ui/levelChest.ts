@@ -9,6 +9,7 @@ import {
   shelfOf,
 } from '@/data/packs';
 import { chestPack, levelWeights, oddsPct } from '@/core/progression';
+import { SR_PITY_HARD, SR_PITY_SOFT, SSR_PITY_HARD, SSR_PITY_SOFT } from '@/core/gacha';
 import { gainExp, save, storeSave } from '@/core/store';
 import { sfx } from '@/render/audio';
 import { packSpin } from '@/render/packArt';
@@ -142,9 +143,34 @@ export function renderDock(): void {
   }
 }
 
+export function renderPityStrip(): void {
+  const strip = document.getElementById('pityStrip');
+  if (!strip) return;
+  const cycle = save.pityCycle ?? { sinceSR: 0, sinceSSR: 0 };
+  const srNear = cycle.sinceSR >= SR_PITY_SOFT;
+  const ssrNear = cycle.sinceSSR >= SSR_PITY_SOFT;
+  const srLeft = Math.max(1, SR_PITY_HARD - cycle.sinceSR);
+  const ssrLeft = Math.max(1, SSR_PITY_HARD - cycle.sinceSSR);
+  strip.innerHTML = `
+    <span class="pity-meter${srNear ? ' is-near' : ''}">
+      <span class="pity-tag rarity SR">SR+</span>
+      <progress class="pity-bar pity-bar--sr" value="${Math.min(SR_PITY_HARD, cycle.sinceSR)}" max="${SR_PITY_HARD}" aria-hidden="true"></progress>
+      <small>${srNear ? `差 ${srLeft} 抽必出` : '蓄力中'}</small>
+    </span>
+    <span class="pity-sep" aria-hidden="true"></span>
+    <span class="pity-meter${ssrNear ? ' is-near' : ''}">
+      <span class="pity-tag rarity SSR">SSR+</span>
+      <progress class="pity-bar pity-bar--ssr" value="${Math.min(SSR_PITY_HARD, cycle.sinceSSR)}" max="${SSR_PITY_HARD}" aria-hidden="true"></progress>
+      <small>${ssrNear ? `差 ${ssrLeft} 抽必出` : '蓄力中'}</small>
+    </span>
+  `;
+  if (getLang() !== 'zh') trNode(strip);
+}
+
 export function renderLevel(): void {
   renderDock();
   renderChest();
+  renderPityStrip();
   app.hooks.updateBaseBatchButton();
   if (lastRenderedLv !== levelShown.lv) {
     lastRenderedLv = levelShown.lv;
@@ -776,11 +802,32 @@ function levelUpDialog(): void {
 
 function showOdds(): void {
   const weights = levelWeights(save.level.lv);
+  const cycle = save.pityCycle ?? { sinceSR: 0, sinceSSR: 0 };
+  const srLeft = Math.max(1, SR_PITY_HARD - cycle.sinceSR);
+  const ssrLeft = Math.max(1, SSR_PITY_HARD - cycle.sinceSSR);
   sfx('nav');
   openDialog(
     '抽卡几率',
-    `<p class="odds-sub">升级后提升</p><div class="odds">${RARITIES.map((r, i) => `<div class="odds-row"><span class="rarity ${r.key}">${r.key}</span><b>${oddsPct(weights, i)}</b></div>`).join('')}</div><p class="odds-note">注意：清理浏览器记录可能会导致游戏进度丢失！</p>`,
+    `<p class="odds-sub">升级后提升</p>
+    <div class="odds">${RARITIES.map((r, i) => `<div class="odds-row"><span class="rarity ${r.key}">${r.key}</span><b>${oddsPct(weights, i)}</b></div>`).join('')}</div>
+    <div class="odds-pity">
+      <h3 class="odds-pity-title">循环保底进度</h3>
+      <div class="odds-pity-row">
+        <span class="rarity SR">SR+</span>
+        <progress class="pity-bar pity-bar--sr" value="${Math.min(SR_PITY_HARD, cycle.sinceSR)}" max="${SR_PITY_HARD}" aria-label="SR保底进度"></progress>
+        <b>${cycle.sinceSR}/${SR_PITY_HARD}</b>
+      </div>
+      <p class="odds-pity-hint">再开 ${srLeft} 张内必出 SR 或以上（第 ${SR_PITY_SOFT} 张起逐步提高概率）</p>
+      <div class="odds-pity-row">
+        <span class="rarity SSR">SSR+</span>
+        <progress class="pity-bar pity-bar--ssr" value="${Math.min(SSR_PITY_HARD, cycle.sinceSSR)}" max="${SSR_PITY_HARD}" aria-label="SSR保底进度"></progress>
+        <b>${cycle.sinceSSR}/${SSR_PITY_HARD}</b>
+      </div>
+      <p class="odds-pity-hint">再开 ${ssrLeft} 张内必出 SSR 或以上（第 ${SSR_PITY_SOFT} 张起逐步提高概率）</p>
+    </div>
+    <p class="odds-note">注意：清理浏览器记录可能会导致游戏进度丢失！</p>`,
   );
+  if (getLang() !== 'zh') trNode(byId('dialogBody'));
 }
 
 /* ---------- level chest: one per level, each holds one random pack ---------- */
@@ -1363,5 +1410,6 @@ export function bindLevelChestEvents(): void {
   });
 
   byId('levelInfo').addEventListener('click', showOdds);
+  document.getElementById('pityStrip')?.addEventListener('click', showOdds);
   levelChest.addEventListener('click', openChest);
 }

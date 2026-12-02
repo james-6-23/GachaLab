@@ -15,7 +15,8 @@ import {
   serial,
 } from '@/core/person';
 import { getLang } from '@/core/i18n';
-import { isNamesakeCard, save } from '@/core/store';
+import { findContemporaries } from '@/core/collections';
+import { isNamesakeCard, loadCollectedPerson, save } from '@/core/store';
 import { ABILITIES, RARITIES } from '@/data/abilities';
 import { sfx, type SoundCue } from '@/render/audio';
 import { portrait } from '@/render/pixelPortrait';
@@ -29,6 +30,7 @@ import { abilityDetails, attributeDetails, cardScoreDetails, getDialog, lifeDeta
 const card = byId('personCard');
 const cardStage = byId('cardStage');
 const cardStack = byId('cardStack');
+const contemporariesBox = byId('contemporariesBox');
 
 const radarSlope = Math.sqrt(3) / 2;
 const RADAR_DIRECTIONS: ReadonlyArray<readonly [number, number]> = [
@@ -205,6 +207,43 @@ export function updateAgain(source: ResultSource): void {
   dots.innerHTML = '';
 }
 
+function renderContemporaries(p: Person): void {
+  if (app.batchOpening || save.keys.length < 2) {
+    contemporariesBox.hidden = true;
+    contemporariesBox.innerHTML = '';
+    return;
+  }
+  const matches = findContemporaries(p, save.keys, 3);
+  if (!matches.length) {
+    contemporariesBox.hidden = true;
+    contemporariesBox.innerHTML = '';
+    return;
+  }
+  const lead = matches[0];
+  contemporariesBox.innerHTML = `
+    <div class="contemp-head">
+      <span class="contemp-title">同时代相遇</span>
+      <span class="contemp-note">${calendar(lead.sampleYear)}，可能与你图鉴中的以下人物活在同一时代</span>
+    </div>
+    <div class="contemp-list" role="list">
+      ${matches
+        .map((m) => {
+          const other = loadCollectedPerson(m.key);
+          const grade = RARITIES[other.tier].key;
+          const displayName = nameOf(other, save.nameOverrides);
+          return `<button type="button" class="contemp-chip" data-open-contemporary="${m.key}" role="listitem">
+            <span class="rarity ${grade}">${grade}</span>
+            <strong>${safe(displayName)}</strong>
+            <small>${safe(other.nation || other.place)} · 同世约 ${m.overlapYears} 年</small>
+          </button>`;
+        })
+        .join('')}
+    </div>
+  `;
+  contemporariesBox.hidden = false;
+  if (getLang() !== 'zh') trNode(contemporariesBox);
+}
+
 export function renderPerson(
   p: Person,
   source: ResultSource,
@@ -255,6 +294,7 @@ export function renderPerson(
   card.inert = app.batchOpening;
   (byId('favoriteButton') as HTMLButtonElement).disabled = app.batchOpening;
   byId('shareRow').hidden = (source !== 'binder' && source !== 'spread') || isNamesakeCard(personKey(p));
+  renderContemporaries(p);
   favoriteState();
   counters();
   show('result');
@@ -458,6 +498,14 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
   });
 
   byId('againButton').addEventListener('click', () => advanceResult());
+  contemporariesBox.addEventListener('click', (event) => {
+    const chip = (event.target as Element).closest<HTMLButtonElement>('[data-open-contemporary]');
+    if (!chip || app.batchOpening) return;
+    const key = chip.dataset.openContemporary!;
+    sfx('flip');
+    const keepSource = app.resultSource === 'binder' || app.resultSource === 'spread' ? app.resultSource : 'home';
+    renderPerson(loadCollectedPerson(key), keepSource, false);
+  });
   byId('resultBack').addEventListener('click', () => {
     sfx('nav');
     if (app.resultSource === 'binder') showBinderFn();

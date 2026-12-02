@@ -12,10 +12,19 @@ import { renderEmptyState, renderStatPill, setRegionHtml } from '@/ui/components
 import { mainViewport, show, tabScroll, toggleFavorite, updateFavoriteButton } from '@/ui/views';
 import { cardScoreDetails } from '@/ui/dialog';
 import { renderPerson } from '@/ui/cardView';
+import {
+  bindBinderAtlasEvents,
+  renderBinderAtlas,
+  resetBinderAtlasChapter,
+  type BinderMode,
+} from '@/ui/binderAtlas';
 
 const BINDER_PAGE = 20;
 const tierFilter = byId('tierFilter');
 const binderSortSelect = byId<HTMLSelectElement>('binderSort');
+const binderModes = byId('binderModes');
+const binderControls = byId('binderControls');
+const binderAtlas = byId('binderAtlas');
 const binderStats = new Map<string, { tier: number; values: number[] }>();
 
 const BINDER_SORT_LABELS: Record<LocaleCode, string[]> = {
@@ -74,6 +83,24 @@ let binderRenderEpoch = 0;
 export function renderBinder(): void {
   const epoch = ++binderRenderEpoch;
   const list = byId('binderList');
+  const pager = byId('binderPager');
+  const mode = app.binderMode;
+  binderModes.querySelectorAll<HTMLButtonElement>('[data-binder-mode]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.binderMode === mode));
+  });
+  updateBinderCount();
+  if (mode !== 'cards') {
+    binderControls.hidden = true;
+    list.hidden = true;
+    pager.hidden = true;
+    binderAtlas.hidden = false;
+    renderBinderAtlas(mode);
+    return;
+  }
+  binderControls.hidden = false;
+  list.hidden = false;
+  binderAtlas.hidden = true;
+
   const favored = new Set(save.favorites);
   let keys = app.binderFilter ? save.keys.filter((key) => favored.has(key)) : save.keys;
   if (app.binderTier !== null) keys = keys.filter((key) => keyTier(key) === app.binderTier);
@@ -88,10 +115,8 @@ export function renderBinder(): void {
   );
   byId('allTab').setAttribute('aria-pressed', String(!app.binderFilter));
   byId('favoritesTab').setAttribute('aria-pressed', String(app.binderFilter));
-  updateBinderCount();
   const pages = Math.max(1, Math.ceil(keys.length / BINDER_PAGE));
   app.binderPage = Math.min(app.binderPage, pages - 1);
-  const pager = byId('binderPager');
   pager.hidden = pages <= 1;
   pager.innerHTML = `<button type="button" data-page="-1" aria-label="上一页" ${app.binderPage ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span><b>${app.binderPage + 1}</b> / ${pages}</span><button type="button" data-page="1" aria-label="下一页" ${app.binderPage < pages - 1 ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
   if (keys.length === 0) {
@@ -154,9 +179,28 @@ export function bindBinderEvents(): void {
   app.hooks.paintBinderSort = paintBinderSort;
 
   paintBinderSort();
+  bindBinderAtlasEvents(renderBinder);
   tierFilter.innerHTML = RARITIES.map(
     (rarity, tier) => `<button type="button" class="rarity ${rarity.key}" data-tier="${tier}" aria-pressed="false">${rarity.key}</button>`,
   ).join('');
+
+  binderModes.addEventListener('click', (event) => {
+    const btn = (event.target as Element).closest<HTMLButtonElement>('[data-binder-mode]');
+    if (!btn) return;
+    const next = btn.dataset.binderMode as BinderMode;
+    if (app.binderMode === next) {
+      if (next === 'famous') {
+        resetBinderAtlasChapter();
+        renderBinder();
+      }
+      return;
+    }
+    sfx('tick');
+    app.binderMode = next;
+    mainViewport.scrollTop = 0;
+    tabScroll.binder = 0;
+    renderBinder();
+  });
 
   byId('binderButton').addEventListener('click', () => {
     if (app.opening || app.batchOpening || app.chestBusy || app.screen === 'binder') return;

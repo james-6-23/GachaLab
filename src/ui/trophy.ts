@@ -105,8 +105,8 @@ export function trophyOnPack(packKey: string, people: Person[]): void {
     n.dry = 0;
   }
   const h = new Date().getHours();
-  if (h < 5) add('night');
-  else if (h < 8) add('dawn');
+  if (h >= 20) add('evening');
+  else if (h >= 5 && h < 8) add('dawn');
 }
 
 export function renderTrophies(states: TrophyState[] = computeTrophyStates(save, levelShown.lv)): void {

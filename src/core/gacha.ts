@@ -1,4 +1,4 @@
-import type { DramaState, Identity, PackFilter, PackKind, PendingCardRef, Person } from '@/types/game';
+import type { DramaState, Identity, PackFilter, PackKind, PendingCardRef, Person, PityCycleState } from '@/types/game';
 import { HISTORICAL_BONUS, TOTAL, TOTAL_BIG, pick, randomFor, weighted } from '@/core/rng';
 import {
   GIFT_BLOCKS,
@@ -402,6 +402,63 @@ export function pityAfterPack(people: Person[]): void {
   }
 }
 
+export const SR_PITY_SOFT = 7;
+export const SR_PITY_HARD = 10;
+export const SSR_PITY_SOFT = 35;
+export const SSR_PITY_HARD = 50;
+
+export function applyRecurringPityWeights(weights: number[], cycle: PityCycleState): number[] {
+  // Only boost standard/rare pools that can roll lower tiers and include SR/SSR.
+  if (!weights[0] && !weights[1]) return weights;
+  const out = weights.slice();
+  const total = out.reduce((a, b) => a + b, 0);
+  if (total <= 0) return out;
+
+  if (out[3] > 0 && cycle.sinceSSR >= SSR_PITY_HARD - 1) {
+    return [0, 0, 0, out[3], out[4]];
+  }
+  if (out[2] > 0 && cycle.sinceSR >= SR_PITY_HARD - 1) {
+    return [0, 0, out[2], out[3], out[4]];
+  }
+
+  let low = out[0] + out[1];
+  if (low <= 0) return out;
+
+  if (out[3] > 0 && cycle.sinceSSR >= SSR_PITY_SOFT) {
+    const progress = (cycle.sinceSSR - SSR_PITY_SOFT + 1) / (SSR_PITY_HARD - SSR_PITY_SOFT);
+    const boost = Math.min(low * 0.65, total * 0.14 * progress);
+    const ratio = (low - boost) / low;
+    out[0] *= ratio;
+    out[1] *= ratio;
+    out[3] += boost;
+    low -= boost;
+  }
+
+  if (out[2] > 0 && cycle.sinceSR >= SR_PITY_SOFT && low > 0) {
+    const progress = (cycle.sinceSR - SR_PITY_SOFT + 1) / (SR_PITY_HARD - SR_PITY_SOFT);
+    const boost = Math.min(low * 0.75, total * 0.25 * progress);
+    const ratio = (low - boost) / low;
+    out[0] *= ratio;
+    out[1] *= ratio;
+    out[2] += boost;
+  }
+
+  return out;
+}
+
+export function advanceRecurringPity(cycle: PityCycleState, tier: number): void {
+  if (tier >= 3) {
+    cycle.sinceSSR = 0;
+    cycle.sinceSR = 0;
+  } else if (tier >= 2) {
+    cycle.sinceSR = 0;
+    cycle.sinceSSR = Math.min(SSR_PITY_HARD, cycle.sinceSSR + 1);
+  } else {
+    cycle.sinceSR = Math.min(SR_PITY_HARD, cycle.sinceSR + 1);
+    cycle.sinceSSR = Math.min(SSR_PITY_HARD, cycle.sinceSSR + 1);
+  }
+}
+
 export function drawFromPack(
   key: string,
   state: DramaState = save.drama,
@@ -409,7 +466,7 @@ export function drawFromPack(
 ): { person: Person; queue: string[] } {
   const kind = packKind(key);
   if (kind.famous) return { person: drawFamousPack(kind), queue: state.queue.slice() };
-  const baseWeights = pityWeights(kind.weights!);
+  const baseWeights = applyRecurringPityWeights(pityWeights(kind.weights!), save.pityCycle);
   const weights = urPityWeights(baseWeights, lv);
   const keepUR = weights !== baseWeights;
   if (kind.filter) {
@@ -446,6 +503,7 @@ export function collectCard(who: Person, queue: string[]): void {
   if (who.wishId && who.wishId !== loadPerson(key).wishId) save.cardWishes[key] = who.wishId;
   else delete save.cardWishes[key];
   save.drama = advanceDrama(save.drama, who, queue);
+  advanceRecurringPity(save.pityCycle, who.tier);
 }
 
 export function drawPackRest(first: Person, queue: string[], packKey: string): PendingCardRef[] {
@@ -457,6 +515,7 @@ export function drawPackRest(first: Person, queue: string[], packKey: string): P
     cardWishes: { ...save.cardWishes },
     drama: JSON.parse(JSON.stringify(save.drama)),
     urPity: save.urPity,
+    pityCycle: { ...save.pityCycle },
   };
   const rest: PendingCardRef[] = [];
   const progress = packPityProgress();

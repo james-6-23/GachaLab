@@ -87,6 +87,7 @@ export const app = {
   spreadTimers: [] as Array<ReturnType<typeof setTimeout>>,
   swapping: false,
   chestBusy: false,
+  binderMode: 'cards' as 'cards' | 'famous' | 'themes' | 'timeline',
   binderFilter: false,
   binderTier: null as number | null,
   binderPage: 0,

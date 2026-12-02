@@ -1,4 +1,4 @@
-import type { MarketState, PendingPack, Person, PityState, SaveData } from '@/types/game';
+import type { MarketState, PendingPack, Person, PityCycleState, PityState, SaveData } from '@/types/game';
 import {
   BASE_CARD_WEIGHTS,
   BASE_START,
@@ -38,6 +38,13 @@ function readUrPity(value: any, keys: string[], gifted: string[]): number {
   return keys.some(key => !gifts.has(key) && loadPerson(key).tier === 4) ? -1 : 0;
 }
 
+const readPityCycle = (raw: any): PityCycleState => ({
+  sinceSR:
+    raw && Number.isInteger(raw.sinceSR) && raw.sinceSR >= 0 ? Math.min(10, raw.sinceSR) : 0,
+  sinceSSR:
+    raw && Number.isInteger(raw.sinceSSR) && raw.sinceSSR >= 0 ? Math.min(50, raw.sinceSSR) : 0,
+});
+
 export function createFreshSave(): SaveData {
   return {
     keys: [],
@@ -55,6 +62,7 @@ export function createFreshSave(): SaveData {
     pity: { off: false, boost: 0 },
     pitySR: { off: false, boost: 0 },
     urPity: 0,
+    pityCycle: { sinceSR: 0, sinceSSR: 0 },
     currentPack: 'base:1',
     market: null,
     gifted: [],
@@ -256,6 +264,7 @@ export function loadSave(): { save: SaveData; trophyFirstRun: boolean } {
         pity: readPity(raw.pity, 0.8, keys),
         pitySR: readPity(raw.pitySR, 0.5, keys),
         urPity,
+        pityCycle: readPityCycle(raw.pityCycle),
       },
     };
   } catch {
