@@ -1,10 +1,12 @@
-import { MARKET_UNLOCK_LEVEL, SHELF_INTERVAL, packCards, packKind } from '@/data/packs';
+import { BASE_CD, BASE_GIFT, BASE_GIFT_N, MARKET_UNLOCK_LEVEL, SHELF_INTERVAL, packCards, packKind } from '@/data/packs';
+import { computeCelebrityAtlas, computeThemeAlbums } from '@/core/collections';
 import { baseLeft, shelfSlot } from '@/core/progression';
 import { getLang } from '@/core/i18n';
 import { marketState, save, storeSave } from '@/core/store';
 import { sfx } from '@/render/audio';
 import { icon } from '@/render/icons';
 import {
+  invalidatePackMetrics,
   kickMini,
   miniPack,
   mountMiniPack,
@@ -22,9 +24,11 @@ import { trNode } from '@/ui/i18nDom';
 const tray = byId('tray');
 const trayWrap = byId('trayWrap');
 const stage = byId('stage');
+const homeHero = document.querySelector<HTMLElement>('.home-hero');
 const emptyStockGuide = byId('emptyStockGuide');
 const deskHint = document.getElementById('deskHint');
 let emptyCountdownTimer: any = 0;
+let lastGuideSig = '';
 
 function formatMmSs(ms: number): string {
   const secs = Math.max(0, Math.ceil(ms / 1000));
@@ -40,13 +44,58 @@ function stopEmptyCountdown(): void {
   }
 }
 
-export function updateEmptyStockGuide(): void {
+function tickEmptyCountdown(): void {
+  if (app.screen !== 'home' || shownCount(save.currentPack) > 0) {
+    stopEmptyCountdown();
+    return;
+  }
+  const now = Date.now();
+  const prevSlot = save.market?.slot;
+  const m = marketState(now);
+  const bLeft = baseLeft(m);
+  const sLeft = Math.max(0, (shelfSlot(now) + 1) * SHELF_INTERVAL - now);
+
+  // If either base packs became ready or shelf rolled over, re-render full guide & dot.
+  if (bLeft <= 0 || m.slot !== prevSlot) {
+    app.hooks.updateMarketDot();
+    updateEmptyStockGuide(true);
+    return;
+  }
+
+  const baseTime = document.getElementById('esgBaseTime');
+  const shelfTime = document.getElementById('esgShelfTime');
+  const soonTime = document.getElementById('esgSoonTime');
+  const baseProg = document.getElementById('esgBaseProg') as HTMLProgressElement | null;
+  const shelfProg = document.getElementById('esgShelfProg') as HTMLProgressElement | null;
+
+  if (baseTime) baseTime.textContent = formatMmSs(bLeft);
+  if (shelfTime) shelfTime.textContent = formatMmSs(sLeft);
+  if (soonTime) soonTime.textContent = formatMmSs(Math.min(bLeft, sLeft));
+  if (baseProg) baseProg.value = Math.max(0, BASE_CD - bLeft);
+  if (shelfProg) shelfProg.value = Math.max(0, SHELF_INTERVAL - sLeft);
+}
+
+function setEmptyHeroClass(empty: boolean): void {
+  if (!homeHero) return;
+  const had = homeHero.classList.contains('is-empty-stock');
+  if (had !== empty) {
+    homeHero.classList.toggle('is-empty-stock', empty);
+    requestAnimationFrame(() => {
+      invalidatePackMetrics();
+      wakePack();
+    });
+  }
+}
+
+export function updateEmptyStockGuide(force = false): void {
   const total = shownCount(save.currentPack);
   const empty = total < 1 && ownedPacks().length === 0;
   if (deskHint) deskHint.hidden = empty;
+  setEmptyHeroClass(empty);
   if (!empty) {
     emptyStockGuide.hidden = true;
     emptyStockGuide.innerHTML = '';
+    lastGuideSig = '';
     stopEmptyCountdown();
     return;
   }
@@ -54,31 +103,81 @@ export function updateEmptyStockGuide(): void {
   const chests = app.hooks.chestShown();
   const marketUnlocked = save.level.lv >= MARKET_UNLOCK_LEVEL;
   const free = marketUnlocked ? app.hooks.marketFreeCount() : 0;
+  const now = Date.now();
+  const m = marketState(now);
+  const bLeft = baseLeft(m);
+  const sLeft = Math.max(0, (shelfSlot(now) + 1) * SHELF_INTERVAL - now);
+  const baseReady = bLeft <= 0;
+
+  const mode =
+    chests > 0 ? 'chest' : marketUnlocked && free > 0 ? 'market' : 'cooldown';
+  const sig = `${mode}:${chests}:${free}:${Number(baseReady)}:${getLang()}:${save.keys.length}`;
+
+  if (!force && sig === lastGuideSig) {
+    if (mode === 'cooldown') tickEmptyCountdown();
+    return;
+  }
+  lastGuideSig = sig;
 
   let html = '';
   let needsTick = false;
 
-  if (chests > 0) {
-    html = `<p class="esg-text">卡包已开完，你有 <b>${chests}</b> 个升级宝箱</p>
-      <div class="esg-actions"><button type="button" class="primary esg-cta" data-esg="chest"><span class="esg-icon" aria-hidden="true">${icon('star')}</span><span>开启宝箱</span><b>×${chests}</b></button></div>`;
-  } else if (marketUnlocked && free > 0) {
-    html = `<p class="esg-text">当前库存已空，市场有免费卡包等你领取</p>
-      <div class="esg-actions"><button type="button" class="primary esg-cta" data-esg="market"><span class="esg-icon" aria-hidden="true">${icon('sparkle')}</span><span>去市场领取</span><b>${free}</b><span class="esg-arrow" aria-hidden="true">${icon('arrow')}</span></button></div>`;
+  if (mode === 'chest') {
+    html = `
+      <div class="esg-head">
+        <span class="esg-status-pill esg-status-pill--gold">升级奖励待开启</span>
+      </div>
+      <p class="esg-text">当前卡包已开完，你有 <b>${chests}</b> 个升级宝箱可立即开启</p>
+      <div class="esg-actions">
+        <button type="button" class="primary esg-cta" data-esg="chest"><span class="esg-icon" aria-hidden="true">${icon('star')}</span><span>开启升级宝箱</span><b>×${chests}</b></button>
+      </div>`;
+  } else if (mode === 'market') {
+    html = `
+      <div class="esg-head">
+        <span class="esg-status-pill esg-status-pill--mint">免费补给已就绪</span>
+      </div>
+      <p class="esg-text">市场有 <b>${free}</b> 份免费卡包等你领取</p>
+      <div class="esg-actions">
+        ${
+          baseReady
+            ? `<button type="button" class="esg-quick-btn" data-esg="claim-base"><span class="esg-icon" aria-hidden="true">${icon('sparkle')}</span><span>直接领基础包 ×${BASE_GIFT_N}</span></button>`
+            : ''
+        }
+        <button type="button" class="primary esg-cta" data-esg="market"><span class="esg-icon" aria-hidden="true">${icon('sparkle')}</span><span>去市场领取</span><b>${free}</b><span class="esg-arrow" aria-hidden="true">${icon('arrow')}</span></button>
+      </div>`;
   } else {
     needsTick = true;
-    const now = Date.now();
-    const m = marketState(now);
-    const bLeft = baseLeft(m);
-    const sLeft = Math.max(0, (shelfSlot(now) + 1) * SHELF_INTERVAL - now);
-    const cdLine =
-      bLeft > 0
-        ? `<span>基础包刷新</span><b>${formatMmSs(bLeft)}</b><span class="esg-dot">·</span><span>货架重置</span><b>${formatMmSs(sLeft)}</b>`
-        : `<span>基础包已就绪</span><span class="esg-dot">·</span><span>货架重置</span><b>${formatMmSs(sLeft)}</b>`;
-    html = `<p class="esg-text">卡包冷却中</p>
-      <p class="esg-cd" id="esgCountdown">${cdLine}</p>
-      <div class="esg-actions">
-        ${marketUnlocked ? `<button type="button" class="esg-sub-btn" data-esg="market">去市场看看</button>` : ''}
-        <button type="button" class="esg-sub-btn" data-esg="binder">逛逛图鉴</button>
+    const atlas = computeCelebrityAtlas(save.keys);
+    const albums = computeThemeAlbums(save.keys);
+    const themesDone = albums.filter((a) => a.done).length;
+    const soonest = Math.min(bLeft, sLeft);
+    html = `
+      <div class="esg-head">
+        <span class="esg-status-pill"><i class="esg-pulse" aria-hidden="true"></i><span>卡包补给中</span></span>
+        <span class="esg-soon"><span>最快</span><b id="esgSoonTime">${formatMmSs(soonest)}</b><span>后可领</span></span>
+      </div>
+      <div class="esg-timers">
+        <div class="esg-timer-card">
+          <div class="esg-timer-top">
+            <span class="esg-timer-label">基础包 ×${BASE_GIFT_N}</span>
+            <strong class="esg-timer-val" id="esgBaseTime">${formatMmSs(bLeft)}</strong>
+          </div>
+          <progress class="esg-prog esg-prog--base" id="esgBaseProg" value="${Math.max(0, BASE_CD - bLeft)}" max="${BASE_CD}" aria-label="基础包补给进度"></progress>
+          <small class="esg-timer-sub">每 5 分钟免费补给</small>
+        </div>
+        <div class="esg-timer-card">
+          <div class="esg-timer-top">
+            <span class="esg-timer-label">市场货架</span>
+            <strong class="esg-timer-val" id="esgShelfTime">${formatMmSs(sLeft)}</strong>
+          </div>
+          <progress class="esg-prog esg-prog--shelf" id="esgShelfProg" value="${Math.max(0, SHELF_INTERVAL - sLeft)}" max="${SHELF_INTERVAL}" aria-label="市场货架重置进度"></progress>
+          <small class="esg-timer-sub">每 15 分钟上新 6 包</small>
+        </div>
+      </div>
+      <div class="esg-explore">
+        <button type="button" class="esg-sub-btn" data-esg="famous"><span>名人录</span><b>${atlas.collectedUnique}/${atlas.totalUnique}</b></button>
+        <button type="button" class="esg-sub-btn" data-esg="themes"><span>主题册</span><b>${themesDone}/${albums.length}</b></button>
+        <button type="button" class="esg-sub-btn" data-esg="trophy"><span>查看奖杯</span></button>
       </div>`;
   }
 
@@ -87,14 +186,7 @@ export function updateEmptyStockGuide(): void {
 
   if (needsTick && app.screen === 'home') {
     if (!emptyCountdownTimer) {
-      emptyCountdownTimer = setInterval(() => {
-        if (app.screen !== 'home' || shownCount(save.currentPack) > 0) {
-          stopEmptyCountdown();
-          return;
-        }
-        app.hooks.updateMarketDot();
-        updateEmptyStockGuide();
-      }, 1000);
+      emptyCountdownTimer = setInterval(tickEmptyCountdown, 1000);
     }
   } else {
     stopEmptyCountdown();
@@ -216,8 +308,24 @@ export function bindTrayEvents(parkPendingFn: () => void): void {
     const action = btn.dataset.esg;
     if (action === 'chest') {
       app.hooks.openChest();
+    } else if (action === 'claim-base') {
+      const m = marketState();
+      if (baseLeft(m) > 0) return;
+      m.baseAt = Date.now();
+      save.packs[BASE_GIFT] = (save.packs[BASE_GIFT] ?? 0) + BASE_GIFT_N;
+      save.currentPack = BASE_GIFT;
+      storeSave();
+      sfx('claim');
+      app.hooks.trophyBump('market');
+      syncCurrentPack();
+      app.hooks.updateMarketDot();
     } else if (action === 'market') {
       app.hooks.showMarket();
+    } else if (action === 'famous' || action === 'themes') {
+      app.binderMode = action;
+      byId('binderButton').click();
+    } else if (action === 'trophy') {
+      byId('trophyButton').click();
     } else if (action === 'binder') {
       byId('binderButton').click();
     }

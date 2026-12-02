@@ -81,23 +81,84 @@
   }
 }
 
-/* ---------- 2. Empty-Stock Guidance on Home ---------- */
+/* ---------- 2. Empty-Stock Supply Recharge Stage & Zero-Clipping Home Safety ---------- */
+@media (min-width: 960px) {
+  #homeView {
+    align-items: safe center;
+    padding: 8px 0 14px;
+  }
+
+  .home-hero {
+    min-height: min(560px, calc(100dvh - 120px));
+    padding: 18px 28px 18px;
+  }
+
+  .home-hero .stage {
+    min-height: clamp(220px, 34dvh, 360px);
+    max-height: clamp(270px, 41dvh, 410px);
+  }
+
+  /* Compact resting pedestal when stock is 0 so the entire recharge board fits without clipping */
+  .home-hero.is-empty-stock {
+    justify-content: space-between;
+    gap: 4px;
+    min-height: min(520px, calc(100dvh - 116px));
+    padding: 16px 26px 18px;
+  }
+
+  .home-hero.is-empty-stock .intro h1 {
+    font-size: clamp(30px, 3.1vw, 42px);
+  }
+
+  .home-hero.is-empty-stock .tagline {
+    margin-top: 4px;
+  }
+
+  .home-hero.is-empty-stock .level-row {
+    margin-top: 8px;
+  }
+
+  .home-hero.is-empty-stock .stage {
+    flex: 0 0 auto;
+    height: clamp(108px, 18dvh, 168px);
+    min-height: 108px;
+    max-height: 170px;
+    width: 100%;
+    margin: 0;
+  }
+
+  .home-hero.is-empty-stock .pack-wrap {
+    height: 92%;
+  }
+
+  .home-hero.is-empty-stock .pile-count {
+    left: calc(50% + 56px);
+    bottom: 8%;
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+}
+
+.home-hero.is-empty-stock #stage.no-packs .orbit,
+.home-hero.is-empty-stock #stage.no-packs .halo {
+  opacity: 0.25;
+}
+
 .empty-stock-guide {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 12px 18px;
-  max-width: 360px;
-  width: min(92%, 360px);
+  align-items: stretch;
+  gap: 11px;
+  margin-top: 2px;
+  padding: 14px 16px 15px;
+  width: min(100%, 468px);
   border: 2.5px solid var(--toy-ink, #312144);
-  border-radius: 20px;
-  background: linear-gradient(180deg, #fffdf8 0%, #f9efe0 100%);
+  border-radius: 22px;
+  background: linear-gradient(180deg, #fffdf9 0%, #f8efe0 100%);
   box-shadow:
     inset 0 2px 0 #ffffff,
     0 4px 0 var(--toy-ink, #312144),
-    0 14px 26px -14px #31214455;
+    0 16px 28px -18px #31214455;
   text-align: center;
 }
 
@@ -115,14 +176,166 @@
     transform: scale(1);
   }
   35% {
-    transform: scale(1.04) translateY(-2px);
+    transform: scale(1.03) translateY(-2px);
   }
+}
+
+.esg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.esg-head:has(> :only-child) {
+  justify-content: center;
+}
+
+.esg-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #5b3cc414;
+  color: #4f32ad;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.esg-status-pill--gold {
+  background: #ffd75e66;
+  color: #7a4700;
+}
+
+.esg-status-pill--mint {
+  background: #44c49328;
+  color: #0e6b46;
+}
+
+.esg-pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #7c3aed;
+  box-shadow: 0 0 0 3px #7c3aed2a;
+  animation: esg-pulse-dot 1.8s ease-in-out infinite;
+}
+
+@keyframes esg-pulse-dot {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.55;
+  }
+}
+
+.esg-soon {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--toy-ink-dim, #6e5e7d);
+  font-variant-numeric: tabular-nums;
+}
+
+.esg-soon b {
+  color: var(--toy-ink, #312144);
+  font-weight: 900;
+}
+
+.esg-timers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  text-align: left;
+}
+
+.esg-timer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 2px solid #31214424;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: inset 0 2px 0 #ffffff;
+}
+
+.esg-timer-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.esg-timer-label {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--toy-ink-soft, #4b395c);
+  white-space: nowrap;
+}
+
+.esg-timer-val {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 1;
+  color: var(--toy-ink, #312144);
+  font-variant-numeric: tabular-nums;
+}
+
+.esg-prog {
+  appearance: none;
+  border: 0 solid;
+  border-radius: 999px;
+  overflow: clip;
+  width: 100%;
+  height: 7px;
+  background: #31214414;
+}
+
+.esg-prog::-webkit-progress-bar {
+  background: transparent;
+}
+
+.esg-prog--base::-webkit-progress-value {
+  background: linear-gradient(90deg, #5ca7ff, #3b82f6);
+  border-radius: 999px;
+  transition: inline-size 0.5s linear;
+}
+
+.esg-prog--base::-moz-progress-bar {
+  background: linear-gradient(90deg, #5ca7ff, #3b82f6);
+  border-radius: 999px;
+}
+
+.esg-prog--shelf::-webkit-progress-value {
+  background: linear-gradient(90deg, #ffb84d, #f59e0b);
+  border-radius: 999px;
+  transition: inline-size 0.5s linear;
+}
+
+.esg-prog--shelf::-moz-progress-bar {
+  background: linear-gradient(90deg, #ffb84d, #f59e0b);
+  border-radius: 999px;
+}
+
+.esg-timer-sub {
+  font-size: 10.5px;
+  font-weight: 650;
+  color: #82708f;
 }
 
 .esg-text {
   margin: 0;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 750;
   color: var(--toy-ink-soft, #4b395c);
   line-height: 1.4;
 }
@@ -132,32 +345,8 @@
   font-weight: 900;
 }
 
-.esg-cd {
-  margin: 0;
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 4px 12px;
-  border-radius: 999px;
-  background: #31214410;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--toy-ink-soft, #4b395c);
-  font-variant-numeric: tabular-nums;
-}
-
-.esg-cd b {
-  color: var(--toy-ink, #312144);
-  font-weight: 850;
-}
-
-.esg-dot {
-  opacity: 0.45;
-}
-
-.esg-actions {
+.esg-actions,
+.esg-explore {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -165,9 +354,13 @@
   gap: 8px;
 }
 
+.esg-explore {
+  padding-top: 2px;
+}
+
 .esg-cta {
   width: auto;
-  min-width: 168px;
+  min-width: 172px;
   min-height: 42px;
   height: auto;
   padding: 6px 18px;
@@ -176,6 +369,33 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
+}
+
+.esg-quick-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 42px;
+  padding: 6px 16px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff5a8 0%, #ffc838 100%);
+  color: var(--toy-ink, #312144);
+  font-size: 13px;
+  font-weight: 850;
+  box-shadow: 0 3.5px 0 var(--toy-ink, #312144);
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.esg-quick-btn .esg-icon {
+  color: #b84a00;
+}
+
+.esg-quick-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--toy-ink, #312144);
 }
 
 .esg-icon,
@@ -203,8 +423,14 @@
 }
 
 .esg-sub-btn {
-  min-height: 34px;
-  padding: 0 14px;
+  flex: 1 1 0;
+  min-width: 96px;
+  min-height: 36px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   border: 2px solid var(--toy-ink, #312144);
   border-radius: 999px;
   background: #ffffff;
@@ -213,12 +439,44 @@
   font-weight: 800;
   box-shadow: 0 3px 0 var(--toy-ink, #312144);
   cursor: pointer;
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition: transform 0.12s, box-shadow 0.12s, background 0.15s;
+}
+
+.esg-sub-btn:hover {
+  background: #fff8e2;
+}
+
+.esg-sub-btn b {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #31214412;
+  color: #5b3cc4;
+  font-size: 11px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
 }
 
 .esg-sub-btn:active {
   transform: translateY(2px);
   box-shadow: 0 1px 0 var(--toy-ink, #312144);
+}
+
+@media (max-width: 520px) {
+  .empty-stock-guide {
+    padding: 12px 12px 13px;
+  }
+
+  .esg-timers {
+    gap: 8px;
+  }
+
+  .esg-timer-card {
+    padding: 9px 10px;
+  }
+
+  .esg-timer-val {
+    font-size: 15px;
+  }
 }
 
 /* ---------- 3. Batch Confirm Dialog ---------- */
@@ -489,7 +747,8 @@ html.fast-mode .lu-row {
 
 @media (prefers-reduced-motion: reduce) {
   .fast-tip,
-  .empty-stock-guide.is-nudged {
+  .empty-stock-guide.is-nudged,
+  .esg-pulse {
     animation: none;
   }
 }
