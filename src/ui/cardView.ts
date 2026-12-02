@@ -18,7 +18,7 @@ import { getLang } from '@/core/i18n';
 import { findContemporaries } from '@/core/collections';
 import { isNamesakeCard, loadCollectedPerson, save } from '@/core/store';
 import { ABILITIES, RARITIES } from '@/data/abilities';
-import { panFromElement, sfx, type SoundCue } from '@/render/audio';
+import { cultureSoundIndex, panFromElement, sfx, type SoundCue } from '@/render/audio';
 import { portrait } from '@/render/pixelPortrait';
 import { drawCardBack } from '@/render/packArt';
 import { batchRarityParticles, ceremony, ctaRow, endCeremony, setupTwinkles } from '@/render/effects';
@@ -209,6 +209,7 @@ export function updateAgain(source: ResultSource): void {
 }
 
 let contempSfxTimer: any = 0;
+let eraSfxTimer: any = 0;
 
 function renderContemporaries(p: Person): number {
   if (app.batchOpening || save.keys.length < 2) {
@@ -342,6 +343,8 @@ export function renderPerson(
   byId('shareRow').hidden = (source !== 'binder' && source !== 'spread') || isNamesakeCard(personKey(p));
   clearTimeout(contempSfxTimer);
   contempSfxTimer = 0;
+  clearTimeout(eraSfxTimer);
+  eraSfxTimer = 0;
   const contempCount = renderContemporaries(p);
   favoriteState();
   counters();
@@ -350,9 +353,22 @@ export function renderPerson(
   if (!app.batchOpening) byId('personName').focus({ preventScroll: true });
   setupTwinkles();
   ctaRow.classList.toggle('waiting', reveal);
+  const playEraSignature = (p.historical || p.tier >= 2) && !app.batchOpening && !batch;
+  if (playEraSignature) {
+    const fast = isFastMode();
+    const eraDelay = !reveal ? 55 : p.tier >= 3 ? 980 : p.tier === 2 ? (fast ? 340 : 620) : fast ? 180 : 320;
+    const cultureIdx = cultureSoundIndex(p);
+    eraSfxTimer = setTimeout(() => {
+      eraSfxTimer = 0;
+      if (app.screen === 'result' && app.viewed === p && !app.batchOpening) {
+        sfx('eraCue', cultureIdx);
+      }
+    }, eraDelay);
+  }
   if (contempCount > 0 && !app.batchOpening && !batch && !preserveHistory) {
     const fast = isFastMode();
-    const delay = !reveal ? 140 : p.tier >= 3 ? 1350 : p.tier === 2 ? (fast ? 440 : 780) : fast ? 240 : 420;
+    const baseDelay = !reveal ? 140 : p.tier >= 3 ? 1350 : p.tier === 2 ? (fast ? 440 : 780) : fast ? 240 : 420;
+    const delay = playEraSignature ? baseDelay + 340 : baseDelay;
     contempSfxTimer = setTimeout(() => {
       contempSfxTimer = 0;
       if (app.screen === 'result' && app.viewed === p && !app.batchOpening && !contemporariesBox.hidden) {

@@ -281,7 +281,11 @@ export function bindMarketEvents(): void {
       return;
     }
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-claim],[data-free],[data-base]');
-    if (!button || button.disabled) return;
+    if (!button || button.disabled) {
+      const lockedOffer = (event.target as Element).closest('.offer.free.locked');
+      if (lockedOffer) sfx('softDeny', 0, null, { pan: panFromElement(lockedOffer) });
+      return;
+    }
     const state = marketState();
     if ('free' in button.dataset) {
       claimGoldPack(button, state);

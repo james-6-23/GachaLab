@@ -1,5 +1,12 @@
 import { clamp } from '@/core/rng';
-import { chestComboFrequency, humanize, panFromX, trophyStageProfile } from '@/core/audioMath';
+import {
+  CULTURE_SOUND_KEYS,
+  chestComboFrequency,
+  cultureSoundIndex,
+  humanize,
+  panFromX,
+  trophyStageProfile,
+} from '@/core/audioMath';
 import { save } from '@/core/store';
 
 /* ---------- sound ---------- */
@@ -136,6 +143,19 @@ function tone(type,f0,f1,t,duration,volume,wet=.2,attack=.01){
   filter.type='lowpass';filter.frequency.setValueAtTime(Math.max(f0,f1)*3,t);
   shape(gain,t,attack,Math.max(.02,duration-attack),volume);osc.connect(filter);filter.connect(gain);route(gain,wet);osc.start(t);osc.stop(t+duration+.1);trackSoundEnd(osc,t+duration+.1);
 }
+function pluck(freq,t,duration,volume,{type='triangle',brightness=3.4,slideTo=freq,wet=.45,q=1.2}={}){
+  const osc=AC.createOscillator(),filter=AC.createBiquadFilter(),gain=AC.createGain();
+  osc.type=type as OscillatorType;
+  osc.frequency.setValueAtTime(freq,t);
+  if(slideTo!==freq)osc.frequency.exponentialRampToValueAtTime(slideTo,t+Math.min(.14,duration*.55));
+  filter.type='lowpass';
+  filter.Q.value=q;
+  filter.frequency.setValueAtTime(Math.min(12000,freq*brightness),t);
+  filter.frequency.exponentialRampToValueAtTime(Math.max(320,freq*1.35),t+duration);
+  shape(gain,t,.004,Math.max(.04,duration-.004),volume);
+  osc.connect(filter);filter.connect(gain);route(gain,wet);
+  osc.start(t);osc.stop(t+duration+.1);trackSoundEnd(osc,t+duration+.1);
+}
 const NOTE={D2:73.42,A2:110,D3:146.83,A3:220,D4:293.66,E4:329.63,Fs4:369.99,A4:440,Cs5:554.37,D5:587.33,E5:659.25,Fs5:739.99,A5:880,B5:987.77,Cs6:1108.73,D6:1174.66,E6:1318.51,Fs6:1479.98,A6:1760,B6:1975.53,Cs7:2217.46,D7:2349.32};
 
 export interface SfxOptions {
@@ -157,6 +177,8 @@ export function panFromElement(el?: Element | null): number {
   if (!rect.width && !rect.height) return 0;
   return panFromX(rect.x + rect.width / 2, innerWidth);
 }
+
+export { cultureSoundIndex };
 
 export function sfx(kind: string, tier = 0, cue: SoundCue | null = null, options?: SfxOptions): void {
   const previous = trackedSound;
@@ -245,6 +267,114 @@ function playSoundEffect(kind,tier=0){
       hiss(t,forward?.19:.16,forward?.062:.052,{type:'bandpass',f0:forward?620:2300,f1:forward?2600:680,q:1.2,attack:.02,wet:.42});
       tone('sine',forward?NOTE.D6:NOTE.A6,forward?NOTE.A6:NOTE.D6,t+.016,forward?.15:.13,forward?.036:.03,.52,.018);
       bell(forward?NOTE.A6:NOTE.D6,t+.08,forward?.36:.28,forward?.034:.028,.62);
+    }
+    else if(kind==='eraCue'){ // subtle cultural/historical acoustic signature anchored in D
+      const culture=CULTURE_SOUND_KEYS[clamp(Math.floor(tier),0,CULTURE_SOUND_KEYS.length-1)];
+      if(culture==='prehistoric'){
+        // Earthy wooden pulse + breathy bone-flute / clay ocarina fifth
+        thump(t,185,112,.065,.12);
+        tone('sine',NOTE.D5*.982,NOTE.D5,t+.02,.46,.042,.62,.08);
+        tone('sine',NOTE.A5*.99,NOTE.A5,t+.16,.44,.028,.68,.09);
+        hiss(t+.03,.38,.018,{type:'bandpass',f0:1174,f1:1420,q:4.5,attack:.09,wet:.55});
+      }else if(culture==='egypt_mideast'){
+        // Authentic D Hijaz (Phrygian Dominant) oud/harp flourish: D5 - Eb5 - F#5 - G5 - A5
+        const hijaz=[587.33,622.25,739.99,783.99,880.0];
+        const offsets=[0,.052,.108,.175,.24];
+        hijaz.forEach((f,i)=>pluck(f,t+offsets[i],i===4?.62:.28,.042*(1-i*.04),{type:'sawtooth',brightness:2.6,wet:.55,q:1.8}));
+        bell(NOTE.A5,t+.24,.65,.024,.72);
+      }else if(culture==='east_asia'){
+        // Guzheng pentatonic pluck with graceful upward pitch-bend + bronze bianzhong overtone
+        pluck(NOTE.A5,t,.32,.044,{type:'triangle',brightness:4.2,wet:.52});
+        pluck(NOTE.B5,t+.068,.32,.042,{type:'triangle',brightness:4.2,wet:.52});
+        pluck(NOTE.D6,t+.14,.56,.048,{type:'triangle',brightness:4.4,slideTo:NOTE.E6,wet:.6});
+        bell(NOTE.Fs6,t+.24,.75,.026,.72);
+      }else if(culture==='south_asia'){
+        // Sitar sympathetic drone + meend upward slide into C#6
+        tone('sawtooth',NOTE.D4,NOTE.D4,t,.52,.018,.5,.05);
+        pluck(NOTE.Fs5,t+.02,.34,.04,{type:'sawtooth',brightness:3.8,slideTo:NOTE.A5,wet:.58,q:2.8});
+        pluck(NOTE.A5,t+.15,.44,.042,{type:'sawtooth',brightness:4.0,slideTo:NOTE.Cs6,wet:.62,q:2.5});
+        bell(NOTE.A6,t+.24,.62,.022,.78);
+      }else if(culture==='europe_classic'){
+        // Crisp lute / harpsichord broken triad flourish
+        [NOTE.D5,NOTE.Fs5,NOTE.A5,NOTE.D6].forEach((f,i)=>
+          pluck(f,t+i*.058,i===3?.55:.26,.04,{type:'sawtooth',brightness:4.5,wet:.48,q:1.1}),
+        );
+      }else if(culture==='africa_americas'){
+        // Warm hollow kalimba / wooden marimba thumb-piano motif
+        [NOTE.D5,NOTE.A5,NOTE.Fs5,NOTE.D6].forEach((f,i)=>{
+          pluck(f,t+i*.065,.28,.052,{type:'triangle',brightness:2.1,wet:.38,q:1.6});
+          bell(f*2,t+i*.065,.14,.014,.3);
+        });
+      }else{
+        // Modern: delicate vintage typewriter/telegraph double-click + warm Rhodes Dmaj9 bloom
+        hiss(t,.02,.038,{type:'highpass',f0:3600,q:1.8,attack:.002,wet:.15});
+        hiss(t+.055,.02,.032,{type:'highpass',f0:4200,q:1.8,attack:.002,wet:.15});
+        for(const n of ['D5','Fs5','A5','Cs6']){
+          tone('sine',NOTE[n],NOTE[n],t+.07,.62,.024,.65,.02);
+        }
+        bell(NOTE.E6,t+.11,.55,.022,.72);
+      }
+    }
+    else if(kind==='packSelect'){ // tactile material-graded sound when switching packs in tray (0..3)
+      const rank=clamp(Math.floor(tier),0,3);
+      if(rank===0){
+        // Matte paper-foil pouch shuffle
+        hiss(t,.11,.068,{type:'bandpass',f0:humanize(950,.06),f1:humanize(2300,.06),q:.9,attack:.012,wet:.18});
+        thump(t+.015,humanize(205,.04),105,.06,.11);
+      }else if(rank===1){
+        // Crisp metallic sapphire foil snap
+        hiss(t,.13,.08,{type:'bandpass',f0:humanize(1500,.05),f1:humanize(4200,.05),q:1.2,attack:.008,wet:.28});
+        thump(t+.01,235,96,.07,.13);
+        bell(humanize(NOTE.D6,.004),t+.025,.24,.036,.42);
+      }else if(rank===2){
+        // Resonant amethyst metallic foil + twin overtone
+        hiss(t,.15,.085,{type:'highpass',f0:humanize(2000,.05),f1:humanize(5600,.05),attack:.008,wet:.35});
+        thump(t+.01,190,74,.1,.17);
+        bell(NOTE.Fs6,t+.022,.3,.038,.52);
+        bell(NOTE.A6,t+.068,.36,.032,.58);
+      }else{
+        // Weighty gold embossed box latch + warm golden gleam
+        thump(t,215,72,.13,.24);
+        hiss(t,.055,.08,{type:'bandpass',f0:2800,f1:5600,q:2.4,attack:.004,wet:.28});
+        arp(['D6','Fs6','A6'],.036,.042,.48);
+      }
+    }
+    else if(kind==='packRelease'){ // elastic bounce-back when releasing a partially torn seal
+      thump(t,125,190,.095,.14);
+      hiss(t+.01,.085,.048,{type:'bandpass',f0:2200,f1:900,q:1.0,attack:.008,wet:.18});
+    }
+    else if(kind==='softDeny'){ // gentle wooden toy double-knock for empty/locked actions
+      tone('triangle',255,220,t,.065,.065,.12,.004);
+      tone('triangle',195,168,t+.075,.075,.06,.12,.004);
+    }
+    else if(kind==='pityPulse'){ // subtle heartbeat anticipation when 1-2 pulls from guaranteed SR+/SSR+
+      const high=tier>=3;
+      thump(t,high?92:102,46,.14,high?.22:.16);
+      thump(t+.13,high?100:110,48,.16,high?.26:.18);
+      bell(high?NOTE.D7:NOTE.A6,t+.05,.55,high?.028:.02,.78);
+      if(high)hiss(t+.04,.32,.024,{type:'highpass',f0:4200,f1:8400,attack:.08,wet:.65});
+    }
+    else if(kind==='supplyReady'){ // crisp, friendly collector-shop chime when cooldown supply becomes claimable
+      bell(NOTE.A5,t,.42,.06,.55);
+      bell(NOTE.D6,t+.11,.55,.065,.62);
+      bell(NOTE.Fs6,t+.22,.72,.055,.68);
+    }
+    else if(kind==='shutter'){ // crisp vintage mechanical camera shutter + micro film advance
+      hiss(t,.028,.11,{type:'bandpass',f0:2600,f1:5200,q:1.4,attack:.002,wet:.15});
+      thump(t,280,95,.034,.17);
+      hiss(t+.042,.034,.095,{type:'bandpass',f0:3400,f1:6200,q:1.6,attack:.002,wet:.18});
+      thump(t+.042,230,85,.03,.13);
+      hiss(t+.085,.09,.036,{type:'bandpass',f0:1300,f1:2100,q:2.2,attack:.01,wet:.15});
+    }
+    else if(kind==='speedToggle'){ // snappy upward electric zip for Fast Mode ON, calm downward glide for OFF
+      if(tier>=1){
+        tone('triangle',NOTE.D5,NOTE.D6,t,.11,.065,.26,.005);
+        hiss(t+.01,.075,.048,{type:'highpass',f0:3800,f1:8800,attack:.006,wet:.3});
+        bell(NOTE.A6,t+.052,.24,.046,.42);
+      }else{
+        tone('triangle',NOTE.A5,NOTE.D5,t,.13,.055,.25,.008);
+        bell(NOTE.D5,t+.04,.26,.038,.36);
+      }
     }
     else if(kind==='cell'){const step=[0,2,4,7,9,12,14,16,19,21][tier%10];const f=humanize(880*Math.pow(2,step/12),.003);bell(f,t,.22,.032);bell(f*2,t,.12,.01);}
     else if(kind==='levelParty'){ // the level-up window: a little triumphant tune over two chords, with sparkles

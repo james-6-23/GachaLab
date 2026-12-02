@@ -1,9 +1,19 @@
-import { BASE_CD, BASE_GIFT, BASE_GIFT_N, MARKET_UNLOCK_LEVEL, SHELF_INTERVAL, packCards, packKind } from '@/data/packs';
+import {
+  BASE_CD,
+  BASE_GIFT,
+  BASE_GIFT_N,
+  MARKET_UNLOCK_LEVEL,
+  SHELF_INTERVAL,
+  SHELF_TIER,
+  packCards,
+  packKind,
+  shelfOf,
+} from '@/data/packs';
 import { computeCelebrityAtlas, computeThemeAlbums } from '@/core/collections';
 import { baseLeft, shelfSlot } from '@/core/progression';
 import { getLang } from '@/core/i18n';
 import { marketState, save, storeSave } from '@/core/store';
-import { sfx } from '@/render/audio';
+import { panFromElement, sfx } from '@/render/audio';
 import { icon } from '@/render/icons';
 import {
   invalidatePackMetrics,
@@ -55,8 +65,9 @@ function tickEmptyCountdown(): void {
   const bLeft = baseLeft(m);
   const sLeft = Math.max(0, (shelfSlot(now) + 1) * SHELF_INTERVAL - now);
 
-  // If either base packs became ready or shelf rolled over, re-render full guide & dot.
+  // If either base packs became ready or shelf rolled over, chime gently and refresh guide & dot.
   if (bLeft <= 0 || m.slot !== prevSlot) {
+    sfx('supplyReady');
     app.hooks.updateMarketDot();
     updateEmptyStockGuide(true);
     return;
@@ -338,7 +349,8 @@ export function bindTrayEvents(parkPendingFn: () => void): void {
     const old = save.currentPack;
     const trayCanvas = item.querySelector('canvas')!;
     app.swapping = true;
-    sfx('flip');
+    const swapTier = key === 'base:1' ? 0 : (SHELF_TIER[shelfOf(key)] ?? 0);
+    sfx('packSelect', swapTier, null, { pan: panFromElement(item) });
     try {
       const fromMini = ([...miniPack.items].find((m: any) => m.canvas === trayCanvas) as any) || { phase: 0, roll: 0 };
       const trayRect = trayCanvas.getBoundingClientRect();

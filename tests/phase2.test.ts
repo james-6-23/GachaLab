@@ -15,8 +15,11 @@ import {
 } from '@/core/gacha';
 import { tr } from '@/core/i18n';
 import {
+  CULTURE_SOUND_KEYS,
   MAX_STEREO_PAN,
   chestComboFrequency,
+  cultureSoundIndex,
+  cultureSoundKey,
   humanize,
   panFromX,
   trophyStageProfile,
@@ -233,6 +236,27 @@ describe('Phase 2: Collections, Recurring Pity, Contemporaries, and Healthy Trop
     expect(bronze.sparkle).toBe(false);
     expect(gold.sparkle).toBe(true);
     expect(ur.padNotes?.length).toBeGreaterThan(0);
+  });
+
+  it('maps historical figures and eras to distinct cultural acoustic signatures', () => {
+    const tut = snapshot(findHistorical('Tutankhamun'), 180);
+    const socrates = snapshot(findHistorical('Socrates'), 480);
+    const confucius = snapshot(findHistorical('Confucius'), 480);
+    const einstein = snapshot(findHistorical('Albert Einstein'), 480);
+
+    expect(cultureSoundKey(tut)).toBe('egypt_mideast');
+    expect(cultureSoundKey(socrates)).toBe('europe_classic');
+    expect(cultureSoundKey(confucius)).toBe('east_asia');
+    expect(cultureSoundKey(einstein)).toBe('modern');
+    expect(cultureSoundKey({ year: -12000, region: '东非' })).toBe('prehistoric');
+    expect(cultureSoundKey({ year: -250, region: '南亚' })).toBe('south_asia');
+    expect(cultureSoundKey({ year: 1400, region: '美洲' })).toBe('africa_americas');
+
+    for (const sample of [tut, socrates, confucius, einstein]) {
+      const idx = cultureSoundIndex(sample);
+      expect(idx).toBeGreaterThanOrEqual(0);
+      expect(idx).toBeLessThan(CULTURE_SOUND_KEYS.length);
+    }
   });
 
   it('translates new Phase 1 & Phase 2 phrases to en and zh-Hant', () => {

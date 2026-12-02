@@ -6,6 +6,8 @@ import { RARITIES } from '@/data/abilities';
 import { BASIC_PACK, BATCH_UNLOCK_LEVEL, NAME_PACKS, packCards, packKind } from '@/data/packs';
 import { applyWish, availableWish } from '@/data/wishes';
 import {
+  SR_PITY_HARD,
+  SSR_PITY_HARD,
   advancePackPity,
   collectCard,
   drawFromPack,
@@ -121,11 +123,27 @@ function computePackHighlights(people: Person[]): Map<string, CardHighlight> {
 function nudgeEmptyStockGuide(): void {
   const guide = document.getElementById('emptyStockGuide');
   if (!guide || guide.hidden) return;
-  sfx('tick');
+  sfx('softDeny');
   guide.classList.remove('is-nudged');
   void guide.offsetWidth;
   guide.classList.add('is-nudged');
   guide.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+}
+
+let lastPityPulseAt = 0;
+
+function maybePlayPityPulse(): void {
+  const now = performance.now();
+  if (now - lastPityPulseAt < 1200) return;
+  const cycle = save.pityCycle;
+  if (!cycle) return;
+  if (SSR_PITY_HARD - cycle.sinceSSR <= 2) {
+    lastPityPulseAt = now;
+    sfx('pityPulse', 3);
+  } else if (SR_PITY_HARD - cycle.sinceSR <= 1) {
+    lastPityPulseAt = now;
+    sfx('pityPulse', 2);
+  }
 }
 
 export function setTear(value: number): void {
@@ -233,6 +251,7 @@ export function cancelTearFrame(): void {
 
 function springBack(): void {
   cancelTearFrame();
+  if (app.progress > 0.04) sfx('packRelease');
   if (app.progress === 0 || motion.matches) {
     setTear(0);
     return;
@@ -329,6 +348,7 @@ function moveGrip(event: PointerEvent): void {
     if (dx < 0 && app.grip.start === 0) return;
     app.grip.active = true;
     createPending();
+    maybePlayPityPulse();
     tearStart();
   }
   const value = gripProgress(event.clientX);
@@ -399,6 +419,7 @@ function autoTear(event: MouseEvent): void {
   dismissGuide();
   cancelTearFrame();
   createPending();
+  maybePlayPityPulse();
   animateTear();
 }
 

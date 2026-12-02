@@ -167,11 +167,13 @@ export function bindShareGiftEvents(): void {
     const key = personKey(app.viewed);
     if (isNamesakeCard(key)) return;
     if (isGifted(key)) {
+      sfx('softDeny');
       openDialog('分享', '<p>只能分享自己打开卡包获得的卡片</p>');
       return;
     }
     const code = giftSeal.encode(app.viewed.id, app.viewed.age, save.cardWishes[key] ?? 0);
     sharePicture = giftPicture(app.viewed, code, byId('personName').textContent ?? '');
+    sfx('shutter');
     openDialog(
       '分享',
       `<p class="share-sub">让其他人也拥有这张卡！</p><img class="share-picture" alt="" src="${sharePicture.toDataURL('image/png')}"><p class="share-code">${code}</p><div class="share-actions"><button type="button" class="claim" data-share="save">保存图片</button><button type="button" class="claim" data-share="copy" data-code="${code}">复制代码</button></div><p class="share-note">分享不会使你失去这张卡，其他人可以通过首页的礼物入口领取</p>`,
@@ -189,11 +191,15 @@ export function bindShareGiftEvents(): void {
     const share = (event.target as Element).closest<HTMLElement>('[data-share]');
     const gift = (event.target as Element).closest<HTMLButtonElement>('[data-gift]');
     if (share?.dataset.share === 'copy') {
+      sfx('tick');
       copyText(share.dataset.code ?? '').then((ok) => {
         share.textContent = ok ? '已复制' : '复制失败';
       });
     }
-    if (share?.dataset.share === 'save' && sharePicture) savePicture(sharePicture, share);
+    if (share?.dataset.share === 'save' && sharePicture) {
+      sfx('shutter');
+      savePicture(sharePicture, share);
+    }
     if (gift?.dataset.gift === 'claim') redeemGift((byId('giftInput') as HTMLTextAreaElement).value);
     if (gift?.dataset.gift === 'photo') {
       const today = giftToday();

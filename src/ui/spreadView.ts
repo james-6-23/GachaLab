@@ -6,7 +6,7 @@ import { ABILITIES, RARITIES } from '@/data/abilities';
 import { packKind } from '@/data/packs';
 import { save } from '@/core/store';
 import { icon } from '@/render/icons';
-import { panFromElement, sfx } from '@/render/audio';
+import { cultureSoundIndex, panFromElement, sfx } from '@/render/audio';
 import { portrait } from '@/render/pixelPortrait';
 import {
   band,
@@ -658,9 +658,10 @@ function flipCardIndex(index: number, rapid = false): boolean {
     const cardPan = panFromElement(cardEl);
     sfx('spreadFlip', person.tier + index * 10, null, { pan: cardPan });
     if (person.historical) {
+      const cultureIdx = cultureSoundIndex(person);
       scheduleSpread(() => {
-        if (isSpreadActive()) sfx('famousCue', 0, null, { pan: cardPan });
-      }, 145);
+        if (isSpreadActive()) sfx('eraCue', cultureIdx, null, { pan: cardPan });
+      }, 160);
     }
   }
   updateSpreadHeader();
@@ -722,9 +723,12 @@ export function revealAllSpread(userTriggered = false): void {
   if (!remaining.length) return;
   if (userTriggered) app.hooks.noteFastSkip();
   const best = Math.max(...remaining.map((i) => session.people[i].tier));
-  const hasFamous = remaining.some((i) => !!session.people[i].historical);
+  const topFamous = remaining
+    .map((i) => session.people[i])
+    .filter((p) => p.historical)
+    .sort((a, b) => b.tier - a.tier)[0];
   sfx('spreadFlip', best);
-  if (hasFamous) scheduleSpread(() => sfx('famousCue'), 150);
+  if (topFamous) scheduleSpread(() => sfx('eraCue', cultureSoundIndex(topFamous)), 160);
   const stepMs = motion.matches ? 0 : isFastMode() ? 30 : 58;
   remaining.forEach((idx, k) => {
     const flip = () => {

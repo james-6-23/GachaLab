@@ -291,14 +291,15 @@ export function bindSettingsEvents(): void {
   };
 
   document.getElementById('fastModePill')?.addEventListener('click', () => {
-    savePrefs({ fastMode: !prefs.fastMode, ...(prefs.fastMode ? {} : { fastTipSeen: true }) });
+    const nextFast = !prefs.fastMode;
+    savePrefs({ fastMode: nextFast, ...(nextFast ? { fastTipSeen: true } : {}) });
     hideFastTip(false);
-    sfx('tick');
+    sfx('speedToggle', nextFast ? 1 : 0);
   });
   document.getElementById('fastTipEnable')?.addEventListener('click', () => {
     savePrefs({ fastMode: true, fastTipSeen: true });
     hideFastTip(false);
-    sfx('tick');
+    sfx('speedToggle', 1);
   });
   document.getElementById('fastTipDismiss')?.addEventListener('click', () => {
     hideFastTip(true);
@@ -339,7 +340,7 @@ export function bindSettingsEvents(): void {
       const fast = speedBtn.dataset.prefSpeed === 'fast';
       if (prefs.fastMode !== fast) {
         savePrefs({ fastMode: fast });
-        sfx('tick');
+        sfx('speedToggle', fast ? 1 : 0);
         rerenderSettingsDialog();
       }
       return;

@@ -107,3 +107,35 @@ export function trophyStageProfile(grade: number): TrophyStageAudioProfile {
   const idx = clamp(Math.floor(grade), 0, TROPHY_STAGE_PROFILES.length - 1);
   return TROPHY_STAGE_PROFILES[idx];
 }
+
+export const CULTURE_SOUND_KEYS = [
+  'prehistoric',
+  'egypt_mideast',
+  'east_asia',
+  'south_asia',
+  'europe_classic',
+  'africa_americas',
+  'modern',
+] as const;
+
+export type CultureSoundKey = (typeof CULTURE_SOUND_KEYS)[number];
+
+/**
+ * Classifies a historical/ordinary human card into a distinct acoustic culture/era signature.
+ * Uses year boundaries for prehistoric (< -3000) and modern (>= 1850), and regional musical
+ * traditions in between.
+ */
+export function cultureSoundKey(input: { year: number; region?: string }): CultureSoundKey {
+  if (input.year < -3000) return 'prehistoric';
+  if (input.year >= 1850) return 'modern';
+  const region = input.region ?? '';
+  if (region === '北非' || region === '西亚') return 'egypt_mideast';
+  if (region === '东亚' || region === '东南亚') return 'east_asia';
+  if (region === '南亚') return 'south_asia';
+  if (region === '欧洲') return 'europe_classic';
+  return 'africa_americas';
+}
+
+export function cultureSoundIndex(input: { year: number; region?: string }): number {
+  return CULTURE_SOUND_KEYS.indexOf(cultureSoundKey(input));
+}
