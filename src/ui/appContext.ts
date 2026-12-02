@@ -49,7 +49,15 @@ export function cacheGet<K, V>(map: Map<K, V>, key: K): V | undefined {
   return v;
 }
 
-export type ResultSource = 'home' | 'binder' | 'gift' | 'batch';
+export type ResultSource = 'home' | 'binder' | 'gift' | 'batch' | 'spread';
+
+export interface SpreadSession {
+  people: Person[];
+  packKey: string;
+  newKeys: Set<string>;
+  revealed: boolean[];
+  batch: boolean;
+}
 
 /** Shared mutable runtime state across presentation and UI modules (replaces closure globals). */
 export const app = {
@@ -59,8 +67,11 @@ export const app = {
   binderReturn: null as string | null,
   opening: false,
   batchOpening: false,
+  batchPackKey: null as string | null,
   batchTimer: 0 as any,
   batchCue: null as SoundCue | null,
+  spread: null as SpreadSession | null,
+  spreadTimers: [] as Array<ReturnType<typeof setTimeout>>,
   swapping: false,
   chestBusy: false,
   binderFilter: false,
@@ -94,6 +105,13 @@ export const app = {
     renderBinder: (): void => {},
     paintBinderSort: (): void => {},
     renderPerson: (_p: Person, _source: ResultSource, _animate?: boolean, _cue?: SoundCue | null): void => {},
+    renderSpread: (_people: Person[], _packKey: string, _newKeys: Set<string>, _batch?: boolean): void => {},
+    restoreSpread: (): void => {},
+    clearSpread: (): void => {},
+    isSpreadActive: (): boolean => false,
+    isSpreadRevealing: (): boolean => false,
+    revealAllSpread: (): void => {},
+    openNextFromSpread: (_batch?: boolean): void => {},
     show: (_target: ScreenName): void => {},
     showTrophies: (): void => {},
     addCharge: (_tiers: number[]): void => {},

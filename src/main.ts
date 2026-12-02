@@ -1,4 +1,5 @@
 import { detectLang } from '@/core/i18n';
+import { syncPrefsClasses } from '@/core/prefs';
 import { packKind } from '@/data/packs';
 import { save, storeSave, trophyFirstRun } from '@/core/store';
 import { mountStaticIcons } from '@/render/icons';
@@ -20,6 +21,7 @@ import { setLang } from '@/ui/i18nDom';
 import { bindGlobalViewControls, counters, updateSharedDock, updateSound } from '@/ui/views';
 import { bindDialogEvents } from '@/ui/dialog';
 import { allTags, bindCardViewEvents, prepareCardBackArt } from '@/ui/cardView';
+import { bindSpreadEvents } from '@/ui/spreadView';
 import { bindTrayEvents, syncCurrentPack } from '@/ui/tray';
 import {
   bindPackOpenerEvents,
@@ -46,12 +48,14 @@ import { bindSettingsEvents, fitDock, fitTitle, paintAboutButton, paintLangButto
 import { bindDesktopInteractions } from '@/ui/desktop';
 
 function bootstrap(): void {
+  syncPrefsClasses();
   mountStaticIcons();
 
   // Wire all UI modules and event listeners
   bindGlobalViewControls();
   bindDialogEvents(allTags);
   bindCardViewEvents(showBinder);
+  bindSpreadEvents();
   bindTrayEvents(parkPending);
   bindPackOpenerEvents(playCharge);
   bindBinderEvents();

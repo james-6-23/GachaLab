@@ -1,7 +1,9 @@
 import type { LocaleCode } from '@/types/game';
 import { LANGS, getLang, tr } from '@/core/i18n';
+import { prefs, savePrefs } from '@/core/prefs';
+import { save, storeSave } from '@/core/store';
 import { LANG_ICON, icon } from '@/render/icons';
-import { sfx } from '@/render/audio';
+import { sfx, suspendAudio } from '@/render/audio';
 import {
   kickMini,
   miniCache,
@@ -13,8 +15,8 @@ import {
   wakePack,
 } from '@/render/pack3d';
 import { app, byId } from '@/ui/appContext';
-import { setLang } from '@/ui/i18nDom';
-import { tabIds } from '@/ui/views';
+import { setLang, trNode } from '@/ui/i18nDom';
+import { tabIds, updateSound } from '@/ui/views';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { renderPerson } from '@/ui/cardView';
 import { renderTray } from '@/ui/tray';
@@ -32,6 +34,56 @@ export function paintAboutButton(): void {
   const button = byId('aboutButton');
   button.innerHTML = icon('info');
   button.setAttribute('aria-label', tr('关于'));
+}
+
+export function updateFastModePill(): void {
+  const pill = document.getElementById('fastModePill');
+  if (!pill) return;
+  pill.setAttribute('aria-pressed', String(prefs.fastMode));
+  pill.classList.toggle('is-on', prefs.fastMode);
+}
+
+function settingsBodyHtml(): string {
+  return `<div class="settings-panel">
+    <div class="setting-card">
+      <div class="setting-head">
+        <strong>开卡速度</strong>
+        <p>快速模式大幅缩短撕封口、翻卡与连开耗时</p>
+      </div>
+      <div class="setting-seg" role="group" aria-label="开卡速度">
+        <button type="button" data-pref-speed="normal" aria-pressed="${!prefs.fastMode}"><span>标准模式</span></button>
+        <button type="button" data-pref-speed="fast" aria-pressed="${prefs.fastMode}">${icon('bolt')}<span>快速模式</span></button>
+      </div>
+    </div>
+    <div class="setting-card">
+      <div class="setting-head">
+        <strong>多张卡包展示</strong>
+        <p>多张卡包与连抽开出后全部平铺逐张翻开</p>
+      </div>
+      <div class="setting-seg" role="group" aria-label="多张卡包展示">
+        <button type="button" data-pref-spread="true" aria-pressed="${prefs.multiCardSpread}">${icon('grid')}<span>平铺连开</span></button>
+        <button type="button" data-pref-spread="false" aria-pressed="${!prefs.multiCardSpread}">${icon('stack')}<span>单张堆叠</span></button>
+      </div>
+    </div>
+    <div class="setting-row${prefs.fastMode ? '' : ' is-subtle'}">
+      <div class="setting-head">
+        <strong>快速模式保留高稀有度演出</strong>
+        <p>抽到 SSR / UR 时仍呈现闪耀庆典</p>
+      </div>
+      <button type="button" class="toy-switch" role="switch" aria-checked="${prefs.keepHighCeremony}" data-pref-toggle="keepHighCeremony" aria-label="快速模式保留高稀有度演出"><i></i></button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-head">
+        <strong>游戏音效</strong>
+        <p>开包撕纸、翻卡铃音与升级音效</p>
+      </div>
+      <button type="button" class="toy-switch" role="switch" aria-checked="${save.sound}" data-pref-toggle="sound" aria-label="游戏音效"><i></i></button>
+    </div>
+  </div>`;
+}
+
+export function showSettings(): void {
+  openDialog('设置', settingsBodyHtml());
 }
 
 export function showAbout(): void {
@@ -106,7 +158,7 @@ export function bindSettingsEvents(): void {
 
   // Mobile home buttons: dispatch one click at touch-end instead of relying on delayed Safari clicks.
   {
-    const selector = '#homeView button:not(#pouch),#soundButton,#sharedDock button';
+    const selector = '#homeView button:not(#pouch),#soundButton,#settingsButton,#fastModePill,#sharedDock button';
     let tap: { b: HTMLButtonElement; id: number; x: number; y: number } | null = null;
     let lastTap: { b: HTMLButtonElement; at: number } | null = null;
     const eligible = (b: Element | null): b is HTMLButtonElement =>
@@ -213,6 +265,21 @@ export function bindSettingsEvents(): void {
   document.addEventListener('langchange', paintLangButton);
   document.addEventListener('langchange', paintAboutButton);
 
+  updateFastModePill();
+  document.addEventListener('prefschange', updateFastModePill);
+
+  document.getElementById('fastModePill')?.addEventListener('click', () => {
+    savePrefs({ fastMode: !prefs.fastMode });
+    sfx('tick');
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-open-settings]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      sfx('nav');
+      showSettings();
+    });
+  });
+
   byId('aboutButton').addEventListener('click', () => {
     sfx('nav');
     showAbout();
@@ -227,8 +294,52 @@ export function bindSettingsEvents(): void {
     );
   });
 
+  const rerenderSettingsDialog = () => {
+    const body = byId('dialogBody');
+    body.innerHTML = settingsBodyHtml();
+    if (getLang() !== 'zh') trNode(body);
+  };
+
   byId('dialogBody').addEventListener('click', (event) => {
-    const b = (event.target as Element).closest<HTMLElement>('[data-lang]');
+    const target = event.target as Element;
+    const speedBtn = target.closest<HTMLElement>('[data-pref-speed]');
+    if (speedBtn) {
+      const fast = speedBtn.dataset.prefSpeed === 'fast';
+      if (prefs.fastMode !== fast) {
+        savePrefs({ fastMode: fast });
+        sfx('tick');
+        rerenderSettingsDialog();
+      }
+      return;
+    }
+    const spreadBtn = target.closest<HTMLElement>('[data-pref-spread]');
+    if (spreadBtn) {
+      const spread = spreadBtn.dataset.prefSpread === 'true';
+      if (prefs.multiCardSpread !== spread) {
+        savePrefs({ multiCardSpread: spread });
+        sfx('tick');
+        rerenderSettingsDialog();
+      }
+      return;
+    }
+    const toggleBtn = target.closest<HTMLElement>('[data-pref-toggle]');
+    if (toggleBtn) {
+      const key = toggleBtn.dataset.prefToggle;
+      if (key === 'keepHighCeremony') {
+        savePrefs({ keepHighCeremony: !prefs.keepHighCeremony });
+        sfx('tick');
+        rerenderSettingsDialog();
+      } else if (key === 'sound') {
+        save.sound = !save.sound;
+        storeSave();
+        updateSound();
+        if (save.sound) sfx('tick');
+        else suspendAudio();
+        rerenderSettingsDialog();
+      }
+      return;
+    }
+    const b = target.closest<HTMLElement>('[data-lang]');
     if (!b) return;
     sfx('tick');
     dialog.close();
@@ -261,7 +372,7 @@ export function bindSettingsEvents(): void {
     if (app.screen === 'market') renderMarket();
     if (app.screen === 'trophy') renderTrophies();
     if (app.screen === 'binder') renderBinder();
-    if (app.screen === 'result' && app.viewed) {
+    if (app.screen === 'result' && app.viewed && !app.hooks.isSpreadActive()) {
       if (app.resultSource === 'batch' && app.batchOpening) app.hooks.presentBatchCard(app.viewed);
       else renderPerson(app.viewed, app.resultSource);
     }

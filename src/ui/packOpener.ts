@@ -1,5 +1,6 @@
 import type { Person } from '@/types/game';
 import { clamp } from '@/core/rng';
+import { isFastMode, prefs } from '@/core/prefs';
 import { loadPerson, personKey } from '@/core/person';
 import { BASIC_PACK, BATCH_UNLOCK_LEVEL, NAME_PACKS, packCards } from '@/data/packs';
 import { applyWish, availableWish } from '@/data/wishes';
@@ -18,6 +19,8 @@ import { audio, sfx, tearDrive, tearStart, tearStop, type SoundCue } from '@/ren
 import { pack3d, wakePack } from '@/render/pack3d';
 import { TIER_COLORS, burstFx, ctaRow, emit, endCeremony } from '@/render/effects';
 import { app, byId, mobileRender, motion } from '@/ui/appContext';
+import { getLang } from '@/core/i18n';
+import { trNode } from '@/ui/i18nDom';
 import { counters, show } from '@/ui/views';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { renderCardStack, renderPerson } from '@/ui/cardView';
@@ -44,11 +47,23 @@ export const pendingTier = (): number =>
 
 export const glowTier = pendingTier;
 
-export const canBatchOpen = (): boolean =>
-  save.level.lv >= BATCH_UNLOCK_LEVEL && save.currentPack === BASIC_PACK && shownCount(BASIC_PACK) >= 2;
+export const canBatchOpen = (): boolean => {
+  const kindKey = save.currentPack.split(':')[0];
+  if (NAME_PACKS[kindKey]) return false;
+  return save.level.lv >= BATCH_UNLOCK_LEVEL && shownCount(save.currentPack) >= 2;
+};
 
 export function updateBaseBatchButton(): void {
-  baseBatchButton.hidden = !canBatchOpen();
+  const eligible = canBatchOpen();
+  baseBatchButton.hidden = !eligible;
+  if (!eligible) return;
+  const count = shownCount(save.currentPack);
+  if (save.currentPack === BASIC_PACK) {
+    baseBatchButton.innerHTML = '<span>基础包连抽</span>';
+  } else {
+    baseBatchButton.innerHTML = `<span>连开全部</span><b class="batch-btn-count">×${count}</b>`;
+  }
+  if (getLang() !== 'zh') trNode(baseBatchButton);
 }
 
 export function setTear(value: number): void {
@@ -336,11 +351,14 @@ export function clearBatchPlayback(): void {
 export function stopBaseBatch(): void {
   clearBatchPlayback();
   app.batchOpening = false;
+  app.batchPackKey = null;
   baseBatchButton.disabled = false;
   card.inert = false;
   (byId('favoriteButton') as HTMLButtonElement).disabled = false;
   batchStopButton.hidden = true;
-  if (app.screen === 'result' && app.resultSource === 'batch') {
+  const spreadStop = document.getElementById('spreadBatchStop');
+  if (spreadStop) spreadStop.hidden = true;
+  if (app.screen === 'result' && app.resultSource === 'batch' && !app.hooks.isSpreadActive()) {
     byId('resultProgress').hidden = true;
     ctaRow.hidden = false;
     ctaRow.classList.remove('waiting');
@@ -352,11 +370,13 @@ export function batchVisualFinished(cue: SoundCue, quick = false): void {
   cue.visualFinished = true;
   cue.quick = quick;
   if (!cue.waiting && !document.hidden) {
-    app.batchTimer = setTimeout(advanceBaseBatch, quick ? 520 : 0);
+    const dwell = quick ? (isFastMode() ? 180 : 520) : 0;
+    app.batchTimer = setTimeout(advanceBaseBatch, dwell);
   }
 }
 
 export function waitForBatchCue(cue: SoundCue): void {
+  if (isFastMode()) return;
   if (app.batchCue !== cue || !app.batchOpening || !cue.finished || cue.context?.state !== 'running') return;
   const { context } = cue;
   cue.waiting = true;
@@ -386,9 +406,10 @@ export function presentBatchCard(person: Person): void {
   renderPerson(person, 'batch', true, app.batchCue);
 }
 
-function showBatchCard(person: Person): void {
+function showBatchCard(person: Person, packKey: string): void {
   app.hooks.checkTrophies();
-  app.batchOpening = (save.packs[BASIC_PACK] ?? 0) > 0;
+  app.batchOpening = (save.packs[packKey] ?? 0) > 0;
+  if (!app.batchOpening) app.batchPackKey = null;
   presentBatchCard(person);
   if (!app.batchOpening) baseBatchButton.disabled = false;
 }
@@ -396,19 +417,24 @@ function showBatchCard(person: Person): void {
 function advanceBaseBatch(): void {
   app.batchTimer = 0;
   if (!app.batchOpening || app.screen !== 'result' || document.hidden) return;
-  if (save.currentPack !== BASIC_PACK || !hasPack()) {
+  const targetPack = app.batchPackKey ?? BASIC_PACK;
+  if (save.currentPack !== targetPack || !hasPack()) {
     stopBaseBatch();
     return;
   }
   try {
     createPending();
-    if (!app.pending || save.pending?.pack !== BASIC_PACK) {
+    if (!app.pending || save.pending?.pack !== targetPack) {
       stopBaseBatch();
       return;
     }
-    const person = collectPendingPack(true);
+    const collected = collectPendingPack(true);
     app.pending = null;
-    showBatchCard(person);
+    if (collected.people.length > 1 && prefs.multiCardSpread) {
+      app.hooks.renderSpread(collected.people, collected.packKey, collected.newKeys, true);
+    } else {
+      showBatchCard(collected.person, collected.packKey);
+    }
   } catch (e) {
     console.warn('Batch draw interrupted', e);
     app.pending = savedPending();
@@ -444,7 +470,7 @@ function animateTear(): void {
   pouch.setAttribute('aria-busy', 'true');
   const from = app.progress;
   const started = performance.now();
-  const duration = (motion.matches ? 240 : 760) * (1 - from);
+  const duration = (motion.matches ? 200 : isFastMode() ? 210 : 760) * (1 - from);
   let sparkAt = 0;
   function animate(now: number) {
     try {
@@ -480,7 +506,18 @@ function animateTear(): void {
   app.tearFrame = requestAnimationFrame(animate);
 }
 
-function collectPendingPack(batch = false): Person {
+interface CollectedPack {
+  person: Person;
+  people: Person[];
+  packKey: string;
+  newKeys: Set<string>;
+}
+
+const BATCH_SPREAD_WAVE = 5;
+let batchNeedsSettle = false;
+
+function collectPendingPack(batch = false): CollectedPack {
+  const prevKeys = new Set(save.keys);
   let person = app.pending!;
   const queuePeople: Person[] = [];
   const packKey = save.pending?.pack ?? save.currentPack;
@@ -528,26 +565,63 @@ function collectPendingPack(batch = false): Person {
   }
   save.pending = null;
   const people = [person, ...queuePeople];
+  const newKeys = new Set(people.map((p) => personKey(p)).filter((k) => !prevKeys.has(k)));
   const tiers = people.map((p) => p.tier);
   app.hooks.trophyOnPack(packKey, people);
   pityAfterPack(people);
-  if (batch) tiers.forEach(gainExp);
-  else app.hooks.addCharge(tiers);
+  if (batch) {
+    tiers.forEach(gainExp);
+    batchNeedsSettle = true;
+  } else {
+    app.hooks.addCharge(tiers);
+  }
   storeSave();
   counters();
-  return person;
+  return { person, people, packKey, newKeys };
+}
+
+function collectSpreadWave(batch: boolean): CollectedPack {
+  const first = collectPendingPack(batch);
+  if (!batch || !prefs.multiCardSpread || first.people.length !== 1) return first;
+  const targetPack = first.packKey;
+  const people = first.people.slice();
+  const newKeys = new Set(first.newKeys);
+  while (
+    people.length < BATCH_SPREAD_WAVE &&
+    (save.packs[targetPack] ?? 0) > 0 &&
+    save.currentPack === targetPack
+  ) {
+    app.pending = null;
+    createPending();
+    if (!app.pending || save.pending?.pack !== targetPack) break;
+    const next = collectPendingPack(true);
+    app.pending = null;
+    people.push(...next.people);
+    next.newKeys.forEach((k) => newKeys.add(k));
+  }
+  app.revealQueue = [];
+  app.revealTotal = people.length;
+  return {
+    person: people[0],
+    people,
+    packKey: targetPack,
+    newKeys,
+  };
 }
 
 function finishPack(): void {
   if (app.opening || app.progress < 1 || !app.pending || !hasPack()) return;
   app.opening = true;
   pouch.setAttribute('aria-busy', 'true');
-  const person = collectPendingPack(app.batchOpening);
+  const isBatch = app.batchOpening;
+  const collected = collectSpreadWave(isBatch);
+  const { person, people, packKey, newKeys } = collected;
   const rect = pouch.getBoundingClientRect();
   stage.classList.add('opening');
   pack3d.flyStart = performance.now();
   wakePack();
-  const best = Math.max(person.tier, ...app.revealQueue.map((who) => who.tier));
+  const best = Math.max(...people.map((who) => who.tier));
+  const flyMs = motion.matches ? 45 : isFastMode() ? 120 : 470;
   window.setTimeout(() => {
     stage.classList.remove('opening');
     pack3d.flyStart = 0;
@@ -560,13 +634,24 @@ function finishPack(): void {
       console.warn('Pack reset interrupted', e);
     }
     try {
-      if (app.batchOpening) showBatchCard(person);
-      else renderPerson(person, 'home', true);
+      const useSpread = prefs.multiCardSpread && (people.length > 1 || isBatch);
+      if (useSpread) {
+        if (isBatch && (save.packs[packKey] ?? 0) < 1) {
+          app.batchOpening = false;
+          app.batchPackKey = null;
+          baseBatchButton.disabled = false;
+        }
+        app.hooks.renderSpread(people, packKey, newKeys, isBatch);
+      } else if (isBatch) {
+        showBatchCard(person, packKey);
+      } else {
+        renderPerson(person, 'home', true);
+      }
     } catch (e) {
       console.warn('Card presentation interrupted', e);
       recoverPackInput();
     }
-  }, motion.matches ? 45 : 470);
+  }, flyMs);
   try {
     burstFx(rect, best);
     sfx('burst', best);
@@ -575,10 +660,57 @@ function finishPack(): void {
   }
 }
 
+export function openNextFromSpread(batch = false): void {
+  const targetPack = app.spread?.packKey ?? save.currentPack;
+  if (!targetPack || (save.packs[targetPack] ?? 0) < 1) {
+    stopBaseBatch();
+    app.hooks.prepareNext();
+    return;
+  }
+  if (save.currentPack !== targetPack) {
+    save.currentPack = targetPack;
+    storeSave();
+  }
+  app.batchOpening = batch;
+  app.batchPackKey = batch ? targetPack : null;
+  try {
+    createPending();
+    if (!app.pending) {
+      stopBaseBatch();
+      app.hooks.prepareNext();
+      return;
+    }
+    const collected = collectSpreadWave(batch);
+    app.pending = null;
+    const best = Math.max(...collected.people.map((p) => p.tier));
+    sfx('burst', best);
+    const useSpread = prefs.multiCardSpread && (collected.people.length > 1 || batch);
+    if (useSpread) {
+      if (batch && (save.packs[collected.packKey] ?? 0) < 1) {
+        app.batchOpening = false;
+        app.batchPackKey = null;
+        baseBatchButton.disabled = false;
+      }
+      app.hooks.renderSpread(collected.people, collected.packKey, collected.newKeys, batch);
+    } else if (batch) {
+      showBatchCard(collected.person, collected.packKey);
+    } else {
+      renderPerson(collected.person, 'home', true);
+    }
+  } catch (e) {
+    console.warn('Next spread pack interrupted', e);
+    recoverPackInput();
+    app.hooks.prepareNext();
+  }
+}
+
 export function prepareNext(playChargeFn: () => void): void {
   if (app.opening || app.batchOpening) return;
-  const fromBatch = app.screen === 'result' && app.resultSource === 'batch';
+  const fromBatch = batchNeedsSettle || (app.screen === 'result' && app.resultSource === 'batch');
+  batchNeedsSettle = false;
   if (fromBatch) clearBatchPlayback();
+  app.hooks.clearSpread();
+  app.batchPackKey = null;
   endCeremony();
   app.revealQueue = [];
   renderCardStack(0);
@@ -592,7 +724,7 @@ export function prepareNext(playChargeFn: () => void): void {
     app.hooks.dockToQueue();
     app.hooks.updateMarketDot();
   }
-  setTimeout(playChargeFn, 350);
+  setTimeout(playChargeFn, isFastMode() ? 120 : 350);
   cancelTearFrame();
   setTear(0);
   if (!mobileRender) pouch.focus({ preventScroll: true });
@@ -609,6 +741,7 @@ export function bindPackOpenerEvents(playChargeFn: () => void): void {
   app.hooks.batchVisualFinished = batchVisualFinished;
   app.hooks.presentBatchCard = presentBatchCard;
   app.hooks.stopBaseBatch = stopBaseBatch;
+  app.hooks.openNextFromSpread = openNextFromSpread;
 
   getDialog().addEventListener('click', (event) => {
     if (!(event.target as Element).closest('[data-past]')) return;
@@ -642,6 +775,7 @@ export function bindPackOpenerEvents(playChargeFn: () => void): void {
       return;
     }
     app.batchOpening = true;
+    app.batchPackKey = save.currentPack;
     baseBatchButton.disabled = true;
     try {
       dismissGuide();
@@ -661,7 +795,15 @@ export function bindPackOpenerEvents(playChargeFn: () => void): void {
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!app.batchOpening || app.screen !== 'result' || app.resultSource !== 'batch' || !app.viewed) return;
+    if (
+      !app.batchOpening ||
+      app.screen !== 'result' ||
+      app.resultSource !== 'batch' ||
+      app.hooks.isSpreadActive() ||
+      !app.viewed
+    ) {
+      return;
+    }
     if (document.hidden) {
       clearBatchPlayback();
       endCeremony();

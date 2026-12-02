@@ -1,31 +1,41 @@
 import { TROPHY_GRADES } from '@/data/trophies';
 
 export const shapes: Record<string, string>={
-  star:'<path fill="currentColor" stroke="none" d="M12 1c.7 5.6 4.4 9.3 11 11-6.6 1.7-10.3 5.4-11 11-.7-5.6-4.4-9.3-11-11C7.6 10.3 11.300 6.600 12 1Z"/>',
-  arrow:'<path d="M4 12h15m-5.500-5.500L19 12l-5.500 5.500"/>',
-  back:'<path d="M20 12H5m5.500 5.500L5 12l5.500-5.500"/>',
-  help:'<circle cx="12" cy="12" r="9"/><path d="M9.300 9.200a2.800 2.800 0 0 1 5.500.700c0 1.900-2.800 2.200-2.800 4.100m0 2.900h.010"/>',
-  book:'<rect x="4.500" y="3.500" width="15" height="17" rx="2"/><path d="M8.500 3.500v17m3-12.500h4.500m-4.500 3.500h3.500"/>',
-  heart:'<path d="M20.500 8.700c0 4.300-8.500 9.800-8.500 9.800s-8.500-5.500-8.500-9.800A4.300 4.300 0 0 1 12 7.100a4.300 4.300 0 0 1 8.500 1.600Z"/>',
-  sound:'<path d="M4 9.500v5h3.500l4.500 3.800V5.700L7.500 9.500H4Zm11.500 0a4 4 0 0 1 0 5m2.700-7.300a7.500 7.500 0 0 1 0 9.600"/>',
-  mute:'<path d="M4 9.500v5h3.500l4.500 3.800V5.700L7.500 9.500H4Zm12 .500 4 4m0-4-4 4"/>',
+  star:'<path fill="currentColor" stroke="none" d="M12 1.2c.8 5.4 4.3 9.1 10.8 10.8-6.5 1.7-10 5.4-10.8 10.8-.8-5.4-4.3-9.1-10.8-10.8C7.7 10.3 11.2 6.6 12 1.2Z"/>',
+  arrow:'<path d="M5 12h14m-5.5-5.5L19 12l-5.5 5.5"/>',
+  back:'<path d="M19 12H5m5.5 5.5L5 12l5.5-5.5"/>',
+  close:'<path d="M6.5 6.5 17.5 17.5M17.5 6.5 6.5 17.5"/>',
+  help:'<circle cx="12" cy="12" r="9"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.5.7c0 1.9-2.8 2.2-2.8 4.1m0 2.9h.01"/>',
+  book:'<rect x="4.5" y="3.5" width="15" height="17" rx="3"/><path d="M8.5 3.5v17m3-12.5h4.5m-4.5 3.5h3.5"/>',
+  heart:'<path d="M20.5 8.7c0 4.3-8.5 9.8-8.5 9.8s-8.5-5.5-8.5-9.8A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 8.5 1.6Z"/>',
+  sound:'<path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5H4Zm11.5 0a4 4 0 0 1 0 5m2.7-7.3a7.5 7.5 0 0 1 0 9.6"/>',
+  mute:'<path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5H4Zm12 .5 4 4m0-4-4 4"/>',
   shield:'<path d="M12 3 4 6v6c0 4.5 4 7.5 8 9 4-1.5 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
-  mail:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
-  info:'<circle cx="12" cy="12" r="9"/><path d="M12 10.300v5.200m0-8.100h.010"/>',
+  mail:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m3 7 9 6 9-6"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 10.3v5.2m0-8.1h.01"/>',
+  clock:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v4.8l3.2 2"/>',
+  cards:'<rect x="4" y="6" width="11" height="14" rx="2.5" transform="rotate(-7 9.5 13)"/><rect x="9" y="4" width="11" height="14" rx="2.5" transform="rotate(6 14.5 11)"/>',
+  sparkle:'<path fill="currentColor" stroke="none" d="M12 2.2c.9 4.5 3.3 6.9 7.8 7.8-4.5.9-6.9 3.3-7.8 7.8-.9-4.5-3.3-6.9-7.8-7.8 4.5-.9 6.9-3.3 7.8-7.8ZM18.5 15.2c.4 1.6 1.3 2.5 2.9 2.9-1.6.4-2.5 1.3-2.9 2.9-.4-1.6-1.3-2.5-2.9-2.9 1.6-.4 2.5-1.3 2.9-2.9Z"/>',
+  emptyPack:'<rect x="5" y="3.5" width="14" height="17" rx="3" fill="#fff3cf"/><path d="M5 7.5h14M5 16.5h14"/><circle cx="12" cy="12" r="2.6" fill="#ffd25a"/>',
+  emptyHeart:'<path fill="#ffd5e0" d="M20.5 8.7c0 4.3-8.5 9.8-8.5 9.8s-8.5-5.5-8.5-9.8A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 8.5 1.6Z"/><path d="M9.5 10.5c.6-.7 1.4-.9 2-.6" stroke="#fff"/>',
+  settings:'<circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 .9-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5.9H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>',
+  bolt:'<path fill="currentColor" stroke="currentColor" stroke-width="1.2" d="M13.2 2.4 5.4 13h5.4l-1.2 8.6L18.6 11h-5.4l0-8.6Z"/>',
+  grid:'<rect x="3.5" y="4" width="7" height="7" rx="2"/><rect x="13.5" y="4" width="7" height="7" rx="2"/><rect x="3.5" y="13" width="7" height="7" rx="2"/><rect x="13.5" y="13" width="7" height="7" rx="2"/>',
+  stack:'<rect x="6" y="3.5" width="12" height="15" rx="2.5"/><path d="M4.5 7.5v11A2.5 2.5 0 0 0 7 21h9"/>',
 };
-export const icon=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name]}</svg>`;
+export const icon=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name]}</svg>`;
 
 
 export const ENTRY_ICONS: Record<string, string>={
-  home:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7M5.5 9v11h13V9M9.5 20v-6h5v6"/></svg>`,
-  binder:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="6.5" width="11" height="14" rx="1.8" transform="rotate(-8 9 13.5)"/><rect x="9.5" y="4" width="11" height="14" rx="1.8" transform="rotate(8 15 11)" fill="#1c1630"/><path d="M15.2 8.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z" stroke-width="1.1"/></svg>`,
-  market:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5l1.6-5h12.8l1.6 5"/><path d="M4 9.5a2.67 2.67 0 0 0 5.33 0 2.67 2.67 0 0 0 5.34 0 2.67 2.67 0 0 0 5.33 0"/><path d="M5.5 12.5V20h13v-7.5"/><path d="M10 20v-4.5h4V20"/></svg>`,
-  trophy:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 4h9v5a4.500 4.500 0 0 1-9 0z"/><path d="M7.500 5.500H4.500c0 3 1.200 4.600 3.400 5M16.500 5.500h3c0 3-1.200 4.600-3.400 5"/><path d="M12 13.500V17"/><path d="M8.500 20h7M9.500 17h5v3h-5z"/></svg>`,
-  gift:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="4" y="10" width="16" height="11" rx="2" fill="#dd737d" stroke="#a34658" stroke-width=".8"/><rect x="2.5" y="7.5" width="19" height="4.5" rx="1.3" fill="#ee9b91" stroke="#a34658" stroke-width=".8"/><path d="M10 7.5h4V21h-4z" fill="#f6d57f"/><path d="M12 7.5C8 7.5 5.3 5.9 6.8 3.9 8.3 1.9 11 5 12 7.5Zm0 0c4 0 6.7-1.6 5.2-3.6C15.7 1.9 13 5 12 7.5Z" stroke="#c79538" stroke-width="1.6" stroke-linejoin="round"/><path d="M5.3 9h13.4" stroke="#fff" stroke-opacity=".35" stroke-linecap="round"/></svg>`,
+  home:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M5.2 10.4 12 4.8l6.8 5.6V19a2 2 0 0 1-2 2H7.2a2 2 0 0 1-2-2v-8.6Z" fill="#fff6df" stroke="#2d1e42" stroke-width="1.8" stroke-linejoin="round"/><path d="M2.8 11.2 12 3.6l9.2 7.6" stroke="#2d1e42" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.4 10.8 12 3.8l8.6 7" stroke="#ff6c7e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><rect x="9.6" y="13.5" width="4.8" height="7.5" rx="1.6" fill="#ffd24d" stroke="#2d1e42" stroke-width="1.6"/><circle cx="12" cy="10" r="1.4" fill="#6ac8ff" stroke="#2d1e42" stroke-width="1.2"/></svg>`,
+  binder:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="3" y="6.2" width="11.2" height="14.4" rx="2.6" transform="rotate(-9 8.6 13.4)" fill="#c7a8ff" stroke="#2d1e42" stroke-width="1.7"/><rect x="9.2" y="3.8" width="11.4" height="14.8" rx="2.6" transform="rotate(7 14.9 11.2)" fill="#62beff" stroke="#2d1e42" stroke-width="1.7"/><path d="M15.1 7.6l1.1 2.2 2.4.4-1.8 1.7.4 2.4-2.1-1.1-2.1 1.1.4-2.4-1.8-1.7 2.4-.4z" fill="#ffe162" stroke="#2d1e42" stroke-width="1.2" stroke-linejoin="round"/><circle cx="12.2" cy="6.6" r=".8" fill="#ffffffcc"/></svg>`,
+  market:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="4.6" y="10.2" width="14.8" height="10.4" rx="2.2" fill="#fff3cf" stroke="#2d1e42" stroke-width="1.7"/><rect x="9.8" y="14" width="4.4" height="6.6" rx="1.2" fill="#6cc7ff" stroke="#2d1e42" stroke-width="1.5"/><path d="M3.4 9.2 5.2 4.2h13.6l1.8 5" fill="#ff7383" stroke="#2d1e42" stroke-width="1.7" stroke-linejoin="round"/><path d="M9.3 4.2 8.7 9.2M14.7 4.2l.6 5" stroke="#fff6df" stroke-width="2.1"/><path d="M3.4 9.2a2.87 2.87 0 0 0 5.73 0 2.87 2.87 0 0 0 5.74 0 2.87 2.87 0 0 0 5.73 0" fill="#ff7383" stroke="#2d1e42" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  trophy:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><path d="M7.4 5.8H4.5c0 3 1.2 4.8 3.5 5.2M16.6 5.8h2.9c0 3-1.2 4.8-3.5 5.2" stroke="#2d1e42" stroke-width="2" stroke-linecap="round"/><path d="M7.4 5.8H4.7c0 2.7 1.1 4.3 3.2 4.7M16.6 5.8h2.7c0 2.7-1.1 4.3-3.2 4.7" stroke="#f7b731" stroke-width="1.2" stroke-linecap="round"/><path d="M7.2 4.2h9.6v5.2a4.8 4.8 0 0 1-9.6 0V4.2Z" fill="#ffd954" stroke="#2d1e42" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 14.2v3.1" stroke="#2d1e42" stroke-width="2.2" stroke-linecap="round"/><rect x="8.2" y="17.2" width="7.6" height="3.2" rx="1.2" fill="#f5a623" stroke="#2d1e42" stroke-width="1.6"/><path d="M9.6 6.4v2.6" stroke="#ffffffcc" stroke-width="1.5" stroke-linecap="round"/></svg>`,
+  gift:`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none"><rect x="4" y="10.2" width="16" height="10.6" rx="2.4" fill="#ff758a" stroke="#2d1e42" stroke-width="1.6"/><rect x="2.6" y="7.4" width="18.8" height="4.4" rx="1.6" fill="#ff96a6" stroke="#2d1e42" stroke-width="1.6"/><path d="M10.2 7.4h3.6v13.4h-3.6z" fill="#ffe066" stroke="#2d1e42" stroke-width="1.4"/><path d="M12 7.4C8.2 7.4 5.6 5.8 7 4c1.4-1.8 3.9 1 5 3.4Zm0 0c3.8 0 6.4-1.6 5-3.4-1.4-1.8-3.9 1-5 3.4Z" fill="#ffe066" stroke="#2d1e42" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.4 9.2h3.4" stroke="#ffffffb8" stroke-width="1.3" stroke-linecap="round"/></svg>`,
 };
 
-export const LANG_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3.5" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.6 12.6 8.5 6.3l2.9 6.3M6.6 10.5h3.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><rect x="9.5" y="8.5" width="12" height="12" rx="3" fill="#fffdf8" stroke="currentColor" stroke-width="1.5"/><text x="15.5" y="18.3" text-anchor="middle" font-size="8.6" font-weight="700" fill="currentColor" font-family="system-ui,sans-serif">文</text></svg>';
+export const LANG_ICON='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><ellipse cx="12" cy="12" rx="4.2" ry="9" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.6 9.2h16.8M3.6 14.8h16.8" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
 
 let cupSeq=0;
 export const cupIcon=level=>{

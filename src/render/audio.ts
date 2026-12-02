@@ -119,7 +119,7 @@ function tone(type,f0,f1,t,duration,volume,wet=.2,attack=.01){
   filter.type='lowpass';filter.frequency.setValueAtTime(Math.max(f0,f1)*3,t);
   shape(gain,t,attack,Math.max(.02,duration-attack),volume);osc.connect(filter);filter.connect(gain);route(gain,wet);osc.start(t);osc.stop(t+duration+.1);trackSoundEnd(osc,t+duration+.1);
 }
-const NOTE={D2:73.42,A2:110,D3:146.83,A3:220,D4:293.66,E4:329.63,Fs4:369.99,A4:440,Cs5:554.37,D5:587.33,E5:659.25,Fs5:739.99,A5:880,Cs6:1108.73,D6:1174.66,E6:1318.51,Fs6:1479.98,A6:1760,D7:2349.32};
+const NOTE={D2:73.42,A2:110,D3:146.83,A3:220,D4:293.66,E4:329.63,Fs4:369.99,A4:440,Cs5:554.37,D5:587.33,E5:659.25,Fs5:739.99,A5:880,B5:987.77,Cs6:1108.73,D6:1174.66,E6:1318.51,Fs6:1479.98,A6:1760,Cs7:2217.46,D7:2349.32};
 export function sfx(kind: string, tier = 0, cue: SoundCue | null = null): void {
   const previous = trackedSound;
   trackedSound = cue;
@@ -235,6 +235,104 @@ function playSoundEffect(kind,tier=0){
       thump(t,110,36,1.2,1);hiss(t,1.6,.14,{type:'highpass',f0:6000,f1:9500,attack:.01,wet:.8});
       for(const n of ['D5','Fs5','A5','D6','A6'])bell(NOTE[n],t,2.6,.045,.9);
       pad([NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4,NOTE.A4,NOTE.Cs5],t,3.2,.045);
+    }else if(kind==='spreadDeal'){
+      // Rhythmic cardstock deal swoosh + soft rising pentatonic wooden tap (tier = card slot index)
+      const deg=[NOTE.D5,NOTE.E5,NOTE.Fs5,NOTE.A5,NOTE.B5,NOTE.D6,NOTE.E6,NOTE.Fs6,NOTE.A6,NOTE.D7][tier%10];
+      hiss(t,.085,.075,{type:'bandpass',f0:1100+tier*110,f1:3200+tier*160,q:1.2,attack:.006,wet:.15});
+      tone('triangle',deg*.5,deg*.52,t,.07,.045,.18,.004);
+    }else if(kind==='spreadTease'){
+      // Subtle shimmer telegraphing an SR/SSR/UR waiting face-down in the spread
+      if(tier===2){
+        bell(NOTE.Fs6,t,.45,.045,.65);bell(NOTE.A6,t+.08,.55,.04,.7);
+        hiss(t,.24,.035,{type:'highpass',f0:4200,f1:8000,attack:.06,wet:.4});
+      }else if(tier===3){
+        pad([NOTE.D4,NOTE.A4,NOTE.Fs5],t,.9,.035);
+        arp(['A5','Cs6','E6','A6'],.06,.055,.85);
+        hiss(t,.45,.05,{type:'highpass',f0:3400,f1:8500,attack:.12,wet:.55});
+      }else if(tier>=4){
+        pad([NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4,NOTE.A4],t,1.2,.042);
+        arp(['D5','Fs5','A5','D6','Fs6','A6','D7'],.048,.055,1.0);
+        hiss(t,.6,.06,{type:'highpass',f0:3000,f1:9500,attack:.16,wet:.65});
+      }
+    }else if(kind==='spreadCharge'){
+      // Pre-flip anticipation swell right before an SR / SSR / UR flips
+      if(tier===2){
+        tone('triangle',320,760,t,.2,.055,.35,.12);
+        hiss(t,.2,.06,{type:'bandpass',f0:1400,f1:5200,q:1.3,attack:.12,wet:.35});
+        bell(NOTE.A5,t+.06,.24,.04,.55);
+      }else if(tier===3){
+        tone('sawtooth',130,520,t,.42,.075,.32,.3);
+        tone('sine',260,1040,t,.42,.055,.4,.32);
+        hiss(t,.42,.1,{type:'highpass',f0:1200,f1:7800,attack:.32,wet:.45});
+        for(let i=0;i<5;i++)thump(t+i*.078,100+i*14,52,.09,.1+i*.05);
+        for(let i=0;i<5;i++)bell(NOTE[['D5','Fs5','A5','Cs6','E6'][i]],t+i*.075,.25,.035+i*.006,.5);
+      }else if(tier>=4){
+        tone('sawtooth',98,660,t,.68,.09,.38,.52);
+        tone('sine',196,1320,t,.68,.065,.45,.55);
+        pad([NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4],t,.78,.045);
+        hiss(t,.68,.13,{type:'highpass',f0:1000,f1:9200,attack:.52,wet:.6});
+        for(let i=0;i<7;i++)thump(t+i*.09,90+i*12,44,.11,.12+i*.05);
+        arp(['D5','E5','Fs5','A5','Cs6','D6','Fs6','A6'],.072,.048,.45);
+      }
+    }else if(kind==='spreadFlip'){
+      // Distinct per-card flip & landing voice: tier encoded as (rarityTier) or (rarityTier + slot*10)
+      const rTier=tier%10,slot=Math.floor(tier/10);
+      if(rTier===0){
+        // N: crisp cardstock snap + warm melodic wooden chime (rotates softly across slots)
+        const pitch=[NOTE.D5,NOTE.E5,NOTE.Fs5,NOTE.A5,NOTE.B5][slot%5];
+        hiss(t,.1,.075,{type:'bandpass',f0:900,f1:2600,q:1.0,attack:.012,wet:.12});
+        thump(t+.03,240,120,.055,.09);
+        tone('triangle',pitch,pitch*1.004,t+.035,.18,.065,.22,.004);
+        bell(pitch*2,t+.04,.22,.024,.3);
+      }else if(rTier===1){
+        // R: bright icy flip + crisp sapphire crystal arpeggio
+        hiss(t,.15,.095,{type:'bandpass',f0:1300,f1:4200,q:.9,attack:.018,wet:.28});
+        thump(t+.03,210,85,.12,.18);
+        arp(['D5','Fs5','A5','D6'],.052,.085,.78);
+        bell(NOTE.Fs6,t+.2,.55,.038,.55);
+      }else if(rTier===2){
+        // SR: punchy bass pop + violet shimmer pad + harp arpeggio + twin crystal bloops
+        hiss(t,.24,.12,{type:'highpass',f0:1800,f1:6800,attack:.02,wet:.45});
+        thump(t+.02,155,48,.34,.36);
+        pad([NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4],t+.02,1.6,.042);
+        arp(['D5','Fs5','A5','D6','Fs6','A6'],.048,.09,1.15);
+        tone('sine',587,1174,t+.3,.14,.05,.45,.01);
+        tone('sine',740,1480,t+.44,.15,.045,.45,.01);
+      }else if(rTier===3){
+        // SSR: golden thunder impact + majestic brass/bell fanfare + star sparkle cascade
+        thump(t,150,34,.75,.58);
+        hiss(t,.34,.2,{type:'lowpass',f0:6200,f1:220,wet:.45});
+        hiss(t+.04,.9,.08,{type:'highpass',f0:3800,f1:9200,attack:.04,wet:.65});
+        pad([NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4,NOTE.A4],t,2.6,.05);
+        arp(['D5','Fs5','A5','Cs6','E6','A6','D7'],.046,.092,1.5);
+        for(const n of ['D6','Fs6','A6'])bell(NOTE[n],t+.32,1.9,.055,.85);
+        for(let i=0;i<7;i++)bell(NOTE[['A5','Cs6','E6','Fs6','A6','D7'][i%6]],t+.48+i*.095,.55,.026,.85);
+      }else{
+        // UR: prismatic full-chord drop + waterfall harp cascade + shimmer rain
+        thump(t,110,30,1.2,.82);thump(t+.02,72,28,1.0,.55);
+        hiss(t,.5,.22,{type:'lowpass',f0:8400,f1:280,wet:.6});
+        hiss(t+.03,1.5,.1,{type:'highpass',f0:4500,f1:9600,attack:.03,wet:.8});
+        pad([NOTE.D2,NOTE.A2,NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4,NOTE.A4,NOTE.Cs5,NOTE.E5],t,3.4,.06);
+        for(const n of ['D5','Fs5','A5','D6','Fs6','A6'])bell(NOTE[n],t+.02,2.4,.052,.9);
+        const run=['D5','E5','Fs5','A5','Cs6','D6','Fs6','A6','D7'];
+        run.forEach((n,i)=>bell(NOTE[n],t+.14+i*.042,1.0,.048,.85));
+        run.slice().reverse().forEach((n,i)=>bell(NOTE[n],t+.56+i*.045,.8,.032,.85));
+      }
+    }else if(kind==='famousCue'){
+      // Regal golden-harp flourish when a famous historical figure appears
+      arp(['E6','A6','Cs7'],.062,.048,.85);
+    }else if(kind==='spreadFinale'){
+      // Celebratory resolution chord once all cards in a multi-card pack finish revealing
+      if(tier===2){
+        for(const n of ['A5','D6','Fs6'])bell(NOTE[n],t,.9,.042,.65);
+      }else if(tier===3){
+        for(const n of ['D6','Fs6','A6','D7'])bell(NOTE[n],t,1.35,.05,.8);
+        hiss(t,.45,.04,{type:'highpass',f0:4800,f1:9200,attack:.05,wet:.6});
+      }else if(tier>=4){
+        pad([NOTE.D4,NOTE.A4,NOTE.Fs5,NOTE.A5],t,1.6,.04);
+        for(const n of ['D6','Fs6','A6','Cs7','D7'])bell(NOTE[n],t,1.7,.05,.88);
+        hiss(t,.65,.05,{type:'highpass',f0:5000,f1:9600,attack:.05,wet:.7});
+      }
     }else if(kind==='reveal'){
       if(tier===0){bell(NOTE.A5,t,.32,.05,.25);hiss(t,.05,.03,{type:'highpass',f0:4000});}
       else if(tier===1){arp(['D5','Fs5','A5','D6'],.085,.08,1.1);}

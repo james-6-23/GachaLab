@@ -98,6 +98,7 @@ export function renderTray(): void {
     const nameEl = slot.querySelector('.tray-label');
     const packTitle = packKind(key).name;
     if (nameEl && nameEl.textContent !== packTitle) nameEl.textContent = packTitle;
+    if (slot.title !== packTitle) slot.title = packTitle;
     if (slot.style.visibility !== visibility) slot.style.visibility = visibility;
   }
   updateTrayTotal();
@@ -152,6 +153,7 @@ export function bindTrayEvents(parkPendingFn: () => void): void {
       item.querySelector('.tray-count')!.textContent = packCountLabel(old);
       const swappedName = item.querySelector('.tray-label');
       if (swappedName) swappedName.textContent = packKind(old).name;
+      item.title = packKind(old).name;
       item.setAttribute('aria-label', packKind(old).name + ' ' + packCards(old) + '张');
       updateTrayTotal();
       if (fromMini.canvas) {

@@ -1,5 +1,6 @@
 import type { Person } from '@/types/game';
 import { TAU, clamp, randomFor, rgba } from '@/core/rng';
+import { isFastMode, prefs } from '@/core/prefs';
 import { RARITIES } from '@/data/abilities';
 import { MOUTH_COLORS } from '@/render/pack3d';
 import { sfx, type SoundCue } from '@/render/audio';
@@ -55,6 +56,13 @@ function skyLoop(now){
 /* ---------- particles ---------- */
 export const fx=byId('fx') as HTMLCanvasElement;export const fxCtx=fx.getContext('2d')!;export const flash=byId('flash');
 export const TIER_COLORS=[['#a9b6cc','#c9d3e3','#8e9bb3'],['#2f7bff','#6fb0ff','#1d5fe0'],['#8b4dff','#b98cff','#ff6fd0','#6a35e0'],['#ff9f0a','#ffc93c','#ff7a1a','#ffd978'],['#ff3d7f','#ff9f0a','#ffd60a','#22d39a','#2f9bff','#a855f7']];
+export const VIVID_TIER_COLORS=[
+  ['#d8b474','#f1d08e','#b38b4e','#fff4d6'],
+  ['#1d6bff','#4ba6ff','#00b4ff','#b8e2ff'],
+  ['#7c3aed','#a855f7','#ec4899','#d8b4fe'],
+  ['#f59e0b','#ffbd14','#ff6b00','#ffe57f'],
+  ['#ff2e88','#ff9500','#ffd60a','#10d98e','#2997ff','#9b51ff'],
+];
 let fxDpr=1;export let particles: any[]=[],rings: any[]=[];let fxRunning=false,fxLast=0,fxRaf=0;
 const sprites=new Map<string, HTMLCanvasElement>();
 function sprite(color){
@@ -83,11 +91,11 @@ export function emit(x,y,count,{colors,angle=-Math.PI/2,spread=Math.PI,speed=[80
 }
 export let bubbles: any[]=[],bands: any[]=[],flyers: any[]=[],fxHooks: any[]=[];
 export function startFx(){if(!fxRunning){fxRunning=true;fxLast=performance.now();sizeFx();fx.hidden=false;fxRaf=requestAnimationFrame(fxLoop);}}
-export function ring(x,y,color,radius,span,delay=0){
+export function ring(x,y,color,radius,span,delay=0,width=2.4){
   if(motion.matches)return;
-  rings.push({x,y,color,radius,span,age:-delay,owner:app.chestEffectOwner});if(rings.length>(mobileRender?12:32))rings.shift();startFx();
+  rings.push({x,y,color,radius,span,age:-delay,width,owner:app.chestEffectOwner});if(rings.length>(mobileRender?12:32))rings.shift();startFx();
 }
-export function ripples(x,y,colors,count,radius,span=1.6,gap=.28){for(let i=0;i<count;i++)ring(x,y,colors[i%colors.length],radius*(1-i*.07),span,i*gap);}
+export function ripples(x,y,colors,count,radius,span=1.6,gap=.28,width=2.4){for(let i=0;i<count;i++)ring(x,y,colors[i%colors.length],radius*(1-i*.07),span,i*gap,width);}
 export function bubble(x,y,count,{colors,spreadX=60,spreadY=16,size=[3,10],rise=[30,90],life=[1.8,3.2],window=.8}: any={}){
   if(motion.matches)return;
   for(let i=0;i<count;i++)bubbles.push({x:x+(Math.random()-.5)*2*spreadX,y:y+(Math.random()-.5)*2*spreadY,r:size[0]+Math.random()*(size[1]-size[0]),vy:-(rise[0]+Math.random()*(rise[1]-rise[0])),amp:3+Math.random()*9,freq:.8+Math.random()*1.4,phase:Math.random()*TAU,age:-Math.random()*window,life:life[0]+Math.random()*(life[1]-life[0]),color:colors[Math.floor(Math.random()*colors.length)]});
@@ -130,9 +138,9 @@ export function fxLoop(now){
   rings=rings.filter(r=>(r.age+=ageDt)<r.span);
   for(const r of rings){
     if(r.age<0)continue;
-    const p=r.age/r.span,e=1-Math.pow(1-p,4),a=Math.pow(1-p,1.5);
+    const p=r.age/r.span,e=1-Math.pow(1-p,4),a=Math.pow(1-p,1.45);
     fxCtx.strokeStyle=r.color;
-    fxCtx.globalAlpha=a*.5;fxCtx.lineWidth=1.2;fxCtx.beginPath();fxCtx.arc(r.x,r.y,r.radius*e,0,TAU);fxCtx.stroke();
+    fxCtx.globalAlpha=a*.74;fxCtx.lineWidth=(r.width||2.4)*(1-.35*p);fxCtx.beginPath();fxCtx.arc(r.x,r.y,r.radius*e,0,TAU);fxCtx.stroke();
   }
   bubbles=bubbles.filter(b=>(b.age+=ageDt)<b.life);
   for(const b of bubbles){
@@ -147,8 +155,20 @@ export function fxLoop(now){
     if(p.age<0)continue;
     const damp=Math.exp(-p.drag*dt);
     p.vx*=damp;p.vy=p.vy*damp+p.gravity*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;
-    const t2=p.age/p.life,fade=t2<.15?t2/.15:Math.pow(1-t2,1.3),flicker=.8+.2*Math.sin(p.age*9+p.spin);
-    mote(p.x,p.y,p.size*(1.15-.45*t2),p.color,fade*flicker,p.star);
+    const t2=p.age/p.life,fade=t2<.12?t2/.12:Math.pow(1-t2,1.25),flicker=.82+.18*Math.sin(p.age*9+p.spin);
+    if(p.confetti){
+      const rw=p.size*2.35,rh=p.size*1.15,tilt=Math.max(.18,Math.abs(Math.cos(p.age*p.flip+p.spin)));
+      fxCtx.save();
+      fxCtx.translate(p.x,p.y);
+      fxCtx.rotate(p.spin+p.age*p.turn);
+      fxCtx.scale(1,tilt);
+      fxCtx.globalAlpha=Math.min(1,fade);
+      fxCtx.fillStyle=p.color;
+      fxCtx.fillRect(-rw*.5,-rh*.5,rw,rh);
+      fxCtx.restore();
+    }else{
+      mote(p.x,p.y,p.size*(1.18-.42*t2),p.color,fade*flicker,p.star);
+    }
   }
   flyers=flyers.filter(f=>(f.age+=ageDt)<f.life);
   for(const f of flyers){ // the same motes, flown along a spiral to a target
@@ -182,7 +202,7 @@ const SSR_EFFECT_END=8400,UR_EFFECT_END=10200;
 export function ceremony(person: Person, cue: SoundCue | null = null){
   const play=(effect: string, t=0)=>sfx(effect,t,cue);
   const tier=person.tier,colors=TIER_COLORS[tier],at=(ms: number,run: () => void)=>app.revealTimers.push(setTimeout(run,ms));
-  at(REVEAL_DONE[tier],()=>{ctaRow.classList.remove('waiting');if(app.resultSource!=='batch'&&!app.revealQueue.length)app.hooks.checkTrophies();});
+  const fast=isFastMode();
   const present=()=>{
     byId('cardStage').classList.remove('stack-pending');
     byId('cardStage').classList.add('lit');
@@ -190,6 +210,84 @@ export function ceremony(person: Person, cue: SoundCue | null = null){
     byId('personCard').classList.add('reveal-'+tier);
   };
   const big=Math.max(innerWidth,innerHeight);
+
+  // Fast Mode pacing: brisk reveals for N/R/SR, and either quick-burst or compressed celebration for SSR/UR.
+  if(fast){
+    const vivid=VIVID_TIER_COLORS[tier];
+    if(tier===0){
+      present();play('spreadFlip',0);
+      const [x,y,r]=cardCenter();
+      emit(x,y,10,{colors:vivid,spread:TAU,speed:[40,150],life:[.35,.7],size:[1.5,2.8],gravity:30,drag:2.5,jitter:r.width*.55});
+      at(160,()=>{ctaRow.classList.remove('waiting');if(app.resultSource!=='batch'&&!app.revealQueue.length)app.hooks.checkTrophies();});
+      return;
+    }
+    if(tier===1){
+      present();play('spreadFlip',1);
+      at(120,()=>{
+        flash.className='flash R';void flash.offsetWidth;flash.classList.add('go');
+        const [x,y,r]=cardCenter();
+        ripples(x,y,vivid,2,big*.45,1.05,.18,3);
+        emit(x,y,24,{colors:vivid,spread:TAU,speed:[70,260],life:[.65,1.3],size:[1.8,3.6],gravity:-10,drag:1.9,jitter:r.width*.7});
+      });
+      at(260,()=>{ctaRow.classList.remove('waiting');if(app.resultSource!=='batch'&&!app.revealQueue.length)app.hooks.checkTrophies();});
+      return;
+    }
+    if(tier===2){
+      present();play('spreadCharge',2);
+      band(['#efe4ff','#a855f7','#ec4899','#efe4ff'],{duration:1.0,thick:.42,amp:16,alpha:.5});
+      at(180,()=>{
+        play('spreadFlip',2);
+        flash.className='flash SR';void flash.offsetWidth;flash.classList.add('go');
+        const [x,y,r]=cardCenter();
+        ripples(x,y,vivid,3,big*.65,1.2,.16,3.4);
+        emit(x,y,32,{colors:vivid,spread:TAU,speed:[90,320],life:[.8,1.5],size:[2,4.2],gravity:-20,drag:1.7,jitter:r.width*.9});
+        emit(x,y,14,{colors:vivid,spread:2.2,speed:[120,340],life:[.9,1.5],size:[2.4,4.2],gravity:220,drag:1.2,jitter:r.width*.6,confetti:true});
+      });
+      at(460,()=>{ctaRow.classList.remove('waiting');if(app.resultSource!=='batch'&&!app.revealQueue.length)app.hooks.checkTrophies();});
+      return;
+    }
+    if(!prefs.keepHighCeremony){
+      present();
+      flash.className='flash '+(tier===4?'UR':'SSR');void flash.offsetWidth;flash.classList.add('go');
+      play(tier===4?'urLand':'reveal',4);
+      const [x,y,r]=cardCenter();
+      ripples(x,y,colors,tier===4?5:4,big*(tier===4?.95:.8),1.4,.18);
+      floatDots(x,y,tier,tier===4?64:48,r.width*1.1);
+      const doneAt=tier===4?620:460;
+      at(doneAt,()=>{ctaRow.classList.remove('waiting');if(app.resultSource!=='batch'&&!app.revealQueue.length)app.hooks.checkTrophies();});
+      if(cue)at(doneAt+120,()=>app.hooks.batchVisualFinished(cue));
+      return;
+    }
+    const splash=(text,cls)=>{urSplash.querySelector('b')!.textContent=text;urSplash.className='ur-splash '+cls;void urSplash.offsetWidth;at(120,()=>urSplash.classList.add('go'));};
+    if(tier===3){
+      dimTo(.65);play('urIntro');
+      const gold=['#fff1cc','#ffd36b','#f5a623','#ff7a1a','#ffd36b','#fff1cc'];
+      band(gold,{duration:1.3,thick:1.1,amp:22,alpha:.8});
+      splash('SSR','ssr');
+      at(950,()=>{present();play('flip');});
+      at(1650,()=>{play('reveal',4);const [x,y,r]=cardCenter();ripples(x,y,colors,4,big*.9,1.5,.2);floatDots(x,y,3,64,r.width*1.2);});
+      at(2050,()=>{ctaRow.classList.remove('waiting');if(app.resultSource!=='batch'&&!app.revealQueue.length)app.hooks.checkTrophies();});
+      at(2600,()=>{dimTo(0);if(cue)app.hooks.batchVisualFinished(cue);});
+      return;
+    }
+    dimTo(.85);play('urDrop');
+    const holo=['#e8437f','#f08a2c','#e8c22a','#2fc08c','#3b82f6','#8b5cf6','#e8437f'];
+    rays.classList.remove('go');void rays.offsetWidth;rays.classList.add('go');
+    splash('UR','ur');
+    flash.className='flash UR';void flash.offsetWidth;flash.classList.add('go');
+    band(holo,{duration:1.6,thick:1.3,amp:24,alpha:.85});
+    at(1250,()=>{byId('personCard').classList.add('foil');present();});
+    at(1850,()=>{play('urShimmer');byId('personCard').classList.add('dissolve');});
+    at(2750,()=>{
+      play('urLand');byId('personCard').classList.remove('foil','dissolve');
+      const [x,y,r]=cardCenter();ripples(x,y,colors,5,big,1.7,.2);floatDots(x,y,4,72,r.width*1.3);
+      ctaRow.classList.remove('waiting');if(app.resultSource!=='batch'&&!app.revealQueue.length)app.hooks.checkTrophies();
+    });
+    at(3450,()=>{dimTo(0);rays.classList.remove('go');if(cue)app.hooks.batchVisualFinished(cue);});
+    return;
+  }
+
+  at(REVEAL_DONE[tier],()=>{ctaRow.classList.remove('waiting');if(app.resultSource!=='batch'&&!app.revealQueue.length)app.hooks.checkTrophies();});
   if(tier===0){present();play('reveal',0);return;}
   if(tier===1){
     present();play('flip');

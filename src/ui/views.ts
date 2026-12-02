@@ -47,6 +47,7 @@ export function show(target: ScreenName): void {
   }
   if (target !== app.screen) {
     clearTransientFx();
+    if (app.screen === 'result') app.hooks.clearSpread();
     if (app.screen === 'home') {
       app.hooks.clearTrophyText();
       swap3d.finish?.();
@@ -86,6 +87,7 @@ export function updateSound(): void {
   const button = byId('soundButton');
   const label = save.sound ? '关闭音效' : '开启音效';
   button.innerHTML = icon(save.sound ? 'sound' : 'mute');
+  button.classList.toggle('is-muted', !save.sound);
   button.setAttribute('aria-label', label);
   button.title = label;
 }
@@ -95,6 +97,10 @@ export function counters(): void {
   const count = `已开启 <strong>${number(save.draws)}</strong> 包`;
   const suffix = hasStorageIssue() ? ' · 当前浏览器未能保存进度' : '';
   byId('homeCount').innerHTML = count + suffix;
+  const deskCards = document.getElementById('deskCardsCount');
+  if (deskCards) deskCards.textContent = number(save.keys.length);
+  const deskFav = document.getElementById('deskFavCount');
+  if (deskFav) deskFav.textContent = number(save.favorites.length);
   const fresh = !save.draws && !save.keys.length;
   const body = document.body.classList;
   if (fresh) body.add('fresh');

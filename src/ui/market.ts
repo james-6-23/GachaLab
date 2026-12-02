@@ -11,17 +11,24 @@ import {
 import { baseLeft, goldNeed, goldTaken, shelfSlot } from '@/core/progression';
 import { marketState, save, storeSave } from '@/core/store';
 import { sfx } from '@/render/audio';
+import { icon } from '@/render/icons';
 import { mountMiniPack, unmountMiniPack } from '@/render/pack3d';
-import { floatDots } from '@/render/effects';
+import { VIVID_TIER_COLORS, floatDots, ripples } from '@/render/effects';
 import { app, byId } from '@/ui/appContext';
+import { renderStatPill, setRegionHtml } from '@/ui/components';
 import { show } from '@/ui/views';
 
 const FREE_CLAIM_LABEL = '免费领取<i class="entry-badge" aria-hidden="true">1</i>';
 let marketTimer: any = 0;
 
+function goldClaimableCount(m: MarketState, lv: number): number {
+  if (goldTaken(m, lv)) return 0;
+  return Math.floor((lv - goldNeed(m)) / 10) + 1;
+}
+
 export function updateMarketDot(): void {
   const m = marketState();
-  const free = (goldTaken(m, save.level.lv) ? 0 : 1) + (baseLeft(m) ? 0 : 1) + m.offers.length - m.claimed.length;
+  const free = goldClaimableCount(m, save.level.lv) + (baseLeft(m) ? 0 : 1) + m.offers.length - m.claimed.length;
   const button = byId('marketButton');
   let badge = button.querySelector<HTMLElement>('.entry-badge');
   if (!badge) {
@@ -32,6 +39,13 @@ export function updateMarketDot(): void {
   badge.textContent = String(free);
   badge.hidden = !free;
   button.classList.toggle('nudge', free > 0);
+  const summaryEl = document.getElementById('marketSummary');
+  setRegionHtml(
+    summaryEl,
+    free > 0
+      ? `<button type="button" class="market-claim-all" id="marketClaimAll" data-claim-all><span class="market-claim-all-icon" aria-hidden="true">${icon('sparkle')}</span><span>一键领取</span><b>${free}</b></button>`
+      : renderStatPill({ icon: 'star', label: '全部已领', value: '✓', tone: 'mint' }),
+  );
 }
 
 function renderBaseOffer(): void {
@@ -114,6 +128,115 @@ function claimGoldPack(button: HTMLButtonElement, state: MarketState): void {
   updateMarketDot();
 }
 
+function claimAllMarket(trigger: HTMLButtonElement): void {
+  const state = marketState();
+  const grid = byId('marketGrid');
+  if (grid.dataset.slot !== state.slot) {
+    renderMarket(state);
+    return;
+  }
+
+  const fxQueue: Array<{ button: HTMLButtonElement; tier: number; kind: 'gold' | 'base' | 'shelf' }> = [];
+  let totalClaimed = 0;
+
+  // 1. Claim all unlocked Golden Celebrity Pack level milestones
+  let goldClaimed = 0;
+  while (!goldTaken(state, save.level.lv)) {
+    state.goldClaimLevel = goldNeed(state);
+    save.packs[MARKET_FREE] = (save.packs[MARKET_FREE] ?? 0) + 1;
+    goldClaimed++;
+    totalClaimed++;
+  }
+  if (goldClaimed > 0) {
+    const goldBtn = byId('marketFree').querySelector<HTMLButtonElement>('[data-free]');
+    if (goldBtn) {
+      goldBtn.disabled = true;
+      byId('freeTimer').textContent = goldNeed(state) + '级可免费领取';
+      fxQueue.push({ button: goldBtn, tier: SHELF_TIER.gold, kind: 'gold' });
+    }
+  }
+
+  // 2. Claim free Basic Pack bundle if ready
+  if (!baseLeft(state)) {
+    state.baseAt = Date.now();
+    save.packs[BASE_GIFT] = (save.packs[BASE_GIFT] ?? 0) + BASE_GIFT_N;
+    totalClaimed++;
+    const baseBtn = document.querySelector<HTMLButtonElement>('#baseOffer [data-base]');
+    if (baseBtn) {
+      baseBtn.disabled = true;
+      baseBtn.textContent = '已领取';
+      fxQueue.push({ button: baseBtn, tier: 0, kind: 'base' });
+    }
+  }
+
+  // 3. Claim all remaining regular shelf offers
+  state.offers.forEach((key, i) => {
+    if (!key || state.claimed.includes(i)) return;
+    state.claimed.push(i);
+    const k = key.split(':')[0];
+    if ((k === 'past' || k === 'namesake') && !save.freeUsed.includes(k)) save.freeUsed.push(k);
+    save.packs[key] = (save.packs[key] ?? 0) + 1;
+    totalClaimed++;
+    const btn = grid.querySelector<HTMLButtonElement>(`[data-claim="${i}"]`);
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '已领取';
+      fxQueue.push({ button: btn, tier: SHELF_TIER[shelfOf(key)] ?? 0, kind: 'shelf' });
+    }
+  });
+
+  if (!totalClaimed) {
+    updateMarketDot();
+    return;
+  }
+
+  trigger.disabled = true;
+  storeSave();
+  sfx('claim');
+  const maxTier = Math.max(0, ...fxQueue.map((item) => item.tier));
+  if (totalClaimed >= 3) {
+    setTimeout(() => sfx('spreadFinale', Math.max(2, maxTier)), 180);
+  }
+  for (let i = 0; i < totalClaimed; i++) {
+    app.hooks.trophyBump('market');
+  }
+
+  fxQueue.forEach(({ button, tier, kind }, idx) => {
+    const delay = idx * 45;
+    setTimeout(() => {
+      const offer = animateMarketClaim(button, tier);
+      const rect = offer.querySelector('.offer-pack')?.getBoundingClientRect();
+      if (rect && rect.width) {
+        ripples(
+          rect.x + rect.width / 2,
+          rect.y + rect.height / 2,
+          VIVID_TIER_COLORS[tier] ?? VIVID_TIER_COLORS[0],
+          tier >= 2 ? 2 : 1,
+          rect.width * 1.15,
+          0.75,
+          0.1,
+          2.6,
+        );
+      }
+      setTimeout(() => {
+        if (kind === 'gold') {
+          offer.classList.remove('claiming');
+          const locked = goldTaken(state, save.level.lv);
+          offer.classList.toggle('locked', locked);
+          button.disabled = locked;
+        } else if (kind === 'base') {
+          offer.classList.add('taken');
+          tickMarket();
+        } else {
+          offer.classList.add('taken');
+        }
+      }, 480);
+    }, delay);
+  });
+
+  updateMarketDot();
+}
+
 export function showMarket(): void {
   if (app.opening || app.batchOpening || app.chestBusy || app.screen === 'market') return;
   sfx('nav');
@@ -136,6 +259,11 @@ export function bindMarketEvents(): void {
 
   byId('marketButton').addEventListener('click', showMarket);
   byId('marketView').addEventListener('click', (event) => {
+    const claimAllBtn = (event.target as Element).closest<HTMLButtonElement>('[data-claim-all]');
+    if (claimAllBtn && !claimAllBtn.disabled) {
+      claimAllMarket(claimAllBtn);
+      return;
+    }
     const button = (event.target as Element).closest<HTMLButtonElement>('[data-claim],[data-free],[data-base]');
     if (!button || button.disabled) return;
     const state = marketState();

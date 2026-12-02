@@ -7,6 +7,7 @@ import { gainExp, save, storeSave, tn } from '@/core/store';
 import { cupIcon } from '@/render/icons';
 import { sfx } from '@/render/audio';
 import { app, byId } from '@/ui/appContext';
+import { renderProgressMeter, setRegionHtml } from '@/ui/components';
 import { show } from '@/ui/views';
 import { chargeItem, flushTrophyExp, levelShown, setTrophyUpgradePending } from '@/ui/levelChest';
 
@@ -115,6 +116,10 @@ export function renderTrophies(states: TrophyState[] = computeTrophyStates(save,
   const got = states.reduce((n, s) => n + s.reached, 0);
   const all = states.reduce((n, s) => n + s.track.steps.length, 0);
   byId('trophyCount').innerHTML = `<b>${got}</b> / ${all}`;
+  setRegionHtml(
+    document.getElementById('trophyProgress'),
+    renderProgressMeter(got, all, { tone: 'gold', label: '奖杯进度' }),
+  );
   byId('trophyList').innerHTML = rows
     .map((s, i) => {
       const { track } = s;

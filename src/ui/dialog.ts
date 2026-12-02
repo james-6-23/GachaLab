@@ -97,24 +97,43 @@ export function abilityDetails(i: number, back: (() => void) | null = null): voi
 export function bindDialogEvents(allTagsFn: () => void): void {
   app.hooks.openDialog = openDialog;
 
-  dialog.addEventListener('click', (event) => {
-    if (event.target !== dialog) return;
-    const bounds = dialog.getBoundingClientRect();
-    if (
-      event.clientX < bounds.left ||
-      event.clientX > bounds.right ||
-      event.clientY < bounds.top ||
-      event.clientY > bounds.bottom
-    ) {
-      if (dialogBack) {
-        const back = dialogBack;
-        dialogBack = null;
-        back();
-      } else {
-        dialog.close();
-      }
+  const dismissDialog = () => {
+    if (dialogBack) {
+      const back = dialogBack;
+      dialogBack = null;
+      back();
+    } else {
+      dialog.close();
     }
+  };
+
+  document.getElementById('dialogClose')?.addEventListener('click', () => {
+    sfx('tick');
+    dismissDialog();
   });
+
+  // Fallback light-dismiss for browsers without native <dialog closedby="any"> (e.g., Safari)
+  if (!('closedBy' in HTMLDialogElement.prototype)) {
+    const isOutside = (event: PointerEvent) => {
+      const bounds = dialog.getBoundingClientRect();
+      return (
+        event.clientX < bounds.left ||
+        event.clientX > bounds.right ||
+        event.clientY < bounds.top ||
+        event.clientY > bounds.bottom
+      );
+    };
+    let pressedOutside = false;
+    dialog.addEventListener('pointerdown', (event) => {
+      pressedOutside = event.target === dialog && isOutside(event);
+    });
+    dialog.addEventListener('pointerup', (event) => {
+      if (pressedOutside && event.target === dialog && isOutside(event)) {
+        dismissDialog();
+      }
+      pressedOutside = false;
+    });
+  }
 
   dialog.addEventListener('click', (event) => {
     const tag = (event.target as Element).closest<HTMLElement>('#dialogBody [data-ability]');

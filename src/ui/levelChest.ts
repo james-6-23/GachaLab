@@ -251,7 +251,7 @@ function expBubble(item: any, src: { x: number; top: number }): void {
   el.innerHTML = `<i></i><span>${item.label.slice(0, cut)}</span><b>${item.label.slice(cut + 1)}</b>`;
   document.body.appendChild(el);
   const half = el.offsetWidth / 2 + 8;
-  const minLeft = innerWidth >= 960 && src.x < 260 ? 252 + half + 6 : half;
+  const minLeft = innerWidth >= 960 && src.x < 268 ? 260 + half + 6 : half;
   el.style.left = Math.max(minLeft, Math.min(innerWidth - half, src.x)) + 'px';
   el.style.top = src.top - 8 + 'px';
   stack.unshift(el);

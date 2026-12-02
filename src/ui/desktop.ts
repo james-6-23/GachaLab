@@ -60,16 +60,30 @@ export function bindDesktopInteractions(): void {
       return;
     }
 
-    // Escape: stop batch open or return from result card
+    // Escape: stop batch open, skip spread reveal, or return from result/spread view
     if (key === 'Escape') {
       if (app.screen === 'result') {
         event.preventDefault();
+        if (app.hooks.isSpreadActive()) {
+          if (app.batchOpening) {
+            sfx('tick');
+            app.hooks.stopBaseBatch();
+            app.hooks.restoreSpread();
+          } else if (app.hooks.isSpreadRevealing()) {
+            app.hooks.revealAllSpread();
+          } else {
+            sfx('nav');
+            app.hooks.prepareNext();
+          }
+          return;
+        }
         if (app.batchOpening) {
           sfx('tick');
           app.hooks.stopBaseBatch();
         } else {
           const back = byId<HTMLButtonElement>('resultBack');
-          if (!back.hidden && !back.disabled) back.click();
+          if (!back.hidden && !back.disabled && back.style.visibility !== 'hidden') back.click();
+          else app.hooks.prepareNext();
         }
       }
       return;
@@ -106,6 +120,19 @@ export function bindDesktopInteractions(): void {
         return;
       }
       if (app.screen === 'result') {
+        if (app.hooks.isSpreadActive()) {
+          event.preventDefault();
+          if (app.hooks.isSpreadRevealing()) {
+            app.hooks.revealAllSpread();
+          } else if (app.batchOpening) {
+            sfx('tick');
+            app.hooks.stopBaseBatch();
+            app.hooks.restoreSpread();
+          } else {
+            byId<HTMLButtonElement>('spreadPrimaryBtn').click();
+          }
+          return;
+        }
         if (app.batchOpening) {
           event.preventDefault();
           sfx('tick');
@@ -123,7 +150,7 @@ export function bindDesktopInteractions(): void {
 
     // Arrow navigation on result stack & binder pagination
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
-      if (app.screen === 'result' && !app.batchOpening) {
+      if (app.screen === 'result' && !app.batchOpening && !app.hooks.isSpreadActive()) {
         event.preventDefault();
         void advanceResult(key === 'ArrowRight' ? 1 : -1);
         return;
@@ -143,7 +170,13 @@ export function bindDesktopInteractions(): void {
     }
 
     // F to favorite viewed card
-    if ((key === 'f' || key === 'F') && app.screen === 'result' && !app.batchOpening && !event.repeat) {
+    if (
+      (key === 'f' || key === 'F') &&
+      app.screen === 'result' &&
+      !app.batchOpening &&
+      !app.hooks.isSpreadActive() &&
+      !event.repeat
+    ) {
       const fav = byId<HTMLButtonElement>('favoriteButton');
       if (!fav.hidden && !fav.disabled) {
         event.preventDefault();

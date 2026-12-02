@@ -7,7 +7,7 @@
 <meta name="description" content="Open card packs and discover people from across human history.">
 <title>1 in 100 Billion</title>
 <link rel="preload" href="/fonts/archive-750.woff" as="font" type="font/woff" crossorigin>
-<style>html.booting{background:#efeee9}html.booting #frame{opacity:0}</style>
+<style>html.booting{background:#fdf5e6}html.booting #frame{opacity:0}</style>
 <link rel="stylesheet" href="/src/styles/index.css">
 </head>
 <body>
@@ -23,6 +23,8 @@
 <header class="topbar">
   <span></span>
   <nav class="tools" aria-label="游戏菜单">
+    <button type="button" class="speed-pill" id="fastModePill" aria-pressed="false" title="切换快速模式"><span class="speed-pill-icon" data-icon="bolt" aria-hidden="true"></span><span id="fastModePillLabel">快速模式</span></button>
+    <button type="button" class="icon-button settings-trigger" id="settingsButton" data-open-settings data-icon="settings" aria-label="设置" title="设置"></button>
     <button class="icon-button" id="soundButton" aria-label="关闭音效" title="关闭音效"></button>
   </nav>
 </header>
@@ -73,8 +75,9 @@
       <p class="desk-hint" aria-hidden="true">点击、拖动封口或按 Space 开包</p>
     </div>
     <aside class="tray-wrap" id="trayWrap" hidden aria-label="我的卡包">
-      <div class="tray-head" aria-hidden="true"><span>我的卡包</span><b id="trayTotal"></b></div>
+      <div class="tray-head" aria-hidden="true"><span class="tray-head-title"><span class="tray-head-icon" data-icon="cards"></span><span>我的卡包</span></span><b id="trayTotal"></b></div>
       <div class="tray-shell"><div class="tray" id="tray" role="list" aria-label="我的卡包"></div></div>
+      <p class="tray-foot" aria-hidden="true">点击卡包即可切换</p>
     </aside>
   </section>
   <section class="result" id="resultView" hidden aria-label="抽到的人生档案">
@@ -84,21 +87,62 @@
     <div class="share-row" id="shareRow" hidden><button type="button" class="share-button" id="shareButton"></button></div>
     <div class="cta-row"><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
     <p class="desk-result-hint" aria-hidden="true">Space 继续 · F 收藏 · Esc 返回</p>
+    <div class="spread-stage" id="spreadStage" hidden>
+      <div class="spread-bar">
+        <div class="spread-bar-left">
+          <div class="spread-title" id="spreadTitle"></div>
+          <span class="spread-progress" id="spreadProgress"></span>
+          <div class="spread-summary" id="spreadSummary" hidden></div>
+        </div>
+        <div class="spread-bar-right">
+          <button type="button" class="spread-skip" id="spreadRevealAll" hidden>全部翻开</button>
+          <button type="button" class="batch-stop spread-stop" id="spreadBatchStop" hidden>停止连开</button>
+        </div>
+      </div>
+      <div class="spread-grid" id="spreadGrid" role="list"></div>
+      <div class="spread-actions" id="spreadActions" hidden>
+        <button type="button" class="back spread-back-btn" id="spreadBackBtn" hidden><span data-icon="back"></span><span>返回开包</span></button>
+        <button type="button" class="primary spread-primary-btn" id="spreadPrimaryBtn"></button>
+        <button type="button" class="base-batch spread-batch-btn" id="spreadBatchBtn" hidden></button>
+      </div>
+      <p class="spread-hint" id="spreadHint" aria-hidden="true">点击卡片查看完整档案 · Space 继续 · Esc 返回</p>
+    </div>
   </section>
   <section class="market" id="marketView" hidden aria-labelledby="marketTitle">
-    <h2 id="marketTitle">市场</h2>
+    <header class="toy-page-head">
+      <div class="toy-page-title">
+        <span class="toy-page-badge toy-page-badge--market" data-entry="market" aria-hidden="true"></span>
+        <h2 id="marketTitle">市场</h2>
+      </div>
+      <div class="toy-page-stats" id="marketSummary"></div>
+    </header>
     <div class="market-featured" id="marketFeatured">
       <div class="market-free" id="marketFree"></div>
     </div>
-    <div class="market-bar"><p class="market-timer" id="marketTimer"></p></div>
+    <div class="market-bar"><span class="market-bar-icon" data-icon="clock" aria-hidden="true"></span><p class="market-timer" id="marketTimer"></p></div>
     <div class="market-grid" id="marketGrid"></div>
   </section>
   <section class="market trophy" id="trophyView" hidden aria-labelledby="trophyTitle">
-    <h2 id="trophyTitle">奖杯<span class="trophy-count" id="trophyCount"></span></h2>
+    <header class="toy-page-head toy-page-head--trophy">
+      <div class="toy-page-title">
+        <span class="toy-page-badge toy-page-badge--trophy" data-entry="trophy" aria-hidden="true"></span>
+        <h2 id="trophyTitle">奖杯<span class="trophy-count" id="trophyCount"></span></h2>
+      </div>
+      <div class="toy-page-progress" id="trophyProgress"></div>
+    </header>
     <div class="trophy-list" id="trophyList"></div>
   </section>
   <section class="binder" id="binderView" hidden aria-labelledby="binderTitle">
-    <h2 id="binderTitle">图鉴</h2><p id="binderCount"></p>
+    <header class="toy-page-head toy-page-head--binder">
+      <div class="toy-page-title">
+        <span class="toy-page-badge toy-page-badge--binder" data-entry="binder" aria-hidden="true"></span>
+        <div class="toy-page-heading">
+          <h2 id="binderTitle">图鉴</h2>
+          <p id="binderCount" class="binder-sr-count"></p>
+        </div>
+      </div>
+      <div class="toy-page-stats" id="binderStats"></div>
+    </header>
     <div class="binder-controls">
       <div class="binder-tabs"><button id="allTab" aria-pressed="true">全部</button><button id="favoritesTab" aria-pressed="false">已收藏</button></div>
       <div class="binder-sort">
@@ -106,8 +150,8 @@
         <select id="binderSort" aria-label="图鉴排序" title="从高到低排序"></select>
         <svg class="binder-sort-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
       </div>
+      <div class="tier-filter" id="tierFilter"></div>
     </div>
-    <div class="tier-filter" id="tierFilter"></div>
     <div id="binderList" class="binder-list"></div>
     <nav class="pager" id="binderPager" hidden aria-label="翻页"></nav>
   </section>
@@ -126,14 +170,18 @@
       <button type="button" class="entry" id="trophyButton"><span class="entry-icon" data-entry="trophy"></span><span>奖杯</span><kbd class="desk-kbd" aria-hidden="true">3</kbd></button>
       <button type="button" class="entry" id="marketButton"><span class="entry-icon" data-entry="market"></span><span>市场</span><kbd class="desk-kbd" aria-hidden="true">4</kbd></button>
     </nav>
-    <div class="home-foot"><div class="foot-left"><button type="button" class="about-button" id="aboutButton" aria-label="About"></button><button type="button" class="lang-button" id="langButton" aria-label="语言"></button></div><p class="counter" id="homeCount"></p><button type="button" class="lang-button gift-button" id="giftButton" aria-label="礼物"><span class="gift-color-icon" data-entry="gift"></span><span>礼物</span></button></div>
+    <div class="desk-hud" id="deskHud" aria-hidden="true">
+      <div class="desk-hud-stat"><span>已收录</span><b id="deskCardsCount">0</b></div>
+      <div class="desk-hud-stat"><span>已收藏</span><b id="deskFavCount">0</b></div>
+    </div>
+    <div class="home-foot"><div class="foot-left"><button type="button" class="about-button dock-settings-btn" id="dockSettingsButton" data-open-settings data-icon="settings" aria-label="设置" title="设置"></button><button type="button" class="about-button" id="aboutButton" aria-label="About"></button><button type="button" class="lang-button" id="langButton" aria-label="语言"></button></div><p class="counter" id="homeCount"></p><button type="button" class="lang-button gift-button" id="giftButton" aria-label="礼物"><span class="gift-color-icon" data-entry="gift"></span><span>礼物</span></button></div>
   </footer>
 </div>
 <div class="flash" id="flash" aria-hidden="true"></div>
 <div class="ur-splash" id="urSplash" aria-hidden="true"><i></i><u></u><b>UR</b></div>
 <canvas id="fx" aria-hidden="true"></canvas>
-<dialog id="dialog" aria-labelledby="dialogTitle">
-  <div class="dialog-head"><h2 id="dialogTitle" tabindex="-1"></h2></div>
+<dialog id="dialog" aria-labelledby="dialogTitle" closedby="any">
+  <div class="dialog-head"><h2 id="dialogTitle" tabindex="-1"></h2><button type="button" class="dialog-close" id="dialogClose" data-icon="close" aria-label="关闭"></button></div>
   <div class="dialog-body" id="dialogBody"></div>
 </dialog>
 <script type="module" src="/src/main.ts"></script>

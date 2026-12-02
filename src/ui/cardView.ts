@@ -1,5 +1,6 @@
 import type { AbilityTag, AttributeValue, Person } from '@/types/game';
 import { clamp, randomFor } from '@/core/rng';
+import { isFastMode } from '@/core/prefs';
 import { exceededPercent, lifespanTier } from '@/core/scoring';
 import {
   badge,
@@ -146,7 +147,7 @@ export function prepareCardBackArt(): void {
       cardBackArtStarted = false;
       return;
     }
-    cardStage.style.setProperty('--card-back-art', `url(${URL.createObjectURL(blob)})`);
+    byId('resultView').style.setProperty('--card-back-art', `url(${URL.createObjectURL(blob)})`);
   });
 }
 
@@ -185,7 +186,7 @@ export function updateAgain(source: ResultSource): void {
   const stopBtn = byId('batchStopButton');
   if (stopBtn) stopBtn.hidden = !(source === 'batch' && app.batchOpening);
   if (source === 'batch') {
-    const left = save.packs['base:1'] ?? 0;
+    const left = save.packs[app.batchPackKey ?? 'base:1'] ?? 0;
     progressEl.hidden = !app.batchOpening;
     if (app.batchOpening) progressEl.textContent = `×${left}`;
     label.textContent = '返回开包';
@@ -247,12 +248,13 @@ export function renderPerson(
   const portraitBox = card.querySelector('.portrait')!;
   const baseCanvas = portraitBox.querySelector('canvas')!;
   portrait(baseCanvas, p);
-  byId('resultBackLabel').textContent = source === 'binder' ? '返回图鉴' : source === 'gift' ? '返回' : '返回开包';
+  byId('resultBackLabel').textContent =
+    source === 'binder' ? '返回图鉴' : source === 'spread' ? '返回平铺' : source === 'gift' ? '返回' : '返回开包';
   updateAgain(source);
-  ctaRow.hidden = source === 'binder' || source === 'gift' || app.batchOpening;
+  ctaRow.hidden = source === 'binder' || source === 'gift' || source === 'spread' || app.batchOpening;
   card.inert = app.batchOpening;
   (byId('favoriteButton') as HTMLButtonElement).disabled = app.batchOpening;
-  byId('shareRow').hidden = source !== 'binder' || isNamesakeCard(personKey(p));
+  byId('shareRow').hidden = (source !== 'binder' && source !== 'spread') || isNamesakeCard(personKey(p));
   favoriteState();
   counters();
   show('result');
@@ -335,7 +337,9 @@ function resetTilt(): void {
 function canAdvanceResult(): boolean {
   return (
     app.screen === 'result' &&
+    !app.hooks.isSpreadActive() &&
     app.resultSource !== 'binder' &&
+    app.resultSource !== 'spread' &&
     !app.batchOpening &&
     !getDialog().open &&
     !ctaRow.classList.contains('waiting') &&
@@ -367,7 +371,7 @@ export async function advanceResult(direction = -1): Promise<void> {
           { transform: start, opacity: 1 },
           { transform: `translate3d(${exit}px,16px,0) rotate(${direction * 13}deg)`, opacity: 0 },
         ],
-        { duration: 220, easing: 'cubic-bezier(.18,.65,.37,1)', fill: 'forwards' },
+        { duration: isFastMode() ? 110 : 220, easing: 'cubic-bezier(.18,.65,.37,1)', fill: 'forwards' },
       );
       try {
         await slide.finished;
@@ -453,6 +457,7 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
   byId('resultBack').addEventListener('click', () => {
     sfx('nav');
     if (app.resultSource === 'binder') showBinderFn();
+    else if (app.resultSource === 'spread') app.hooks.restoreSpread();
     else app.hooks.prepareNext();
   });
 

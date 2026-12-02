@@ -8,6 +8,7 @@ import { icon } from '@/render/icons';
 import { sfx } from '@/render/audio';
 import { portrait } from '@/render/pixelPortrait';
 import { app, byId } from '@/ui/appContext';
+import { renderEmptyState, renderStatPill, setRegionHtml } from '@/ui/components';
 import { mainViewport, show, tabScroll, toggleFavorite, updateFavoriteButton } from '@/ui/views';
 import { cardScoreDetails } from '@/ui/dialog';
 import { renderPerson } from '@/ui/cardView';
@@ -56,6 +57,16 @@ function keyTier(key: string): number {
 
 export function updateBinderCount(): void {
   byId('binderCount').textContent = `已收录 ${number(save.keys.length)} 张卡 · ${number(save.favorites.length)} 张已收藏`;
+  const tiers = new Set<number>();
+  for (const key of save.keys) {
+    tiers.add(keyTier(key));
+    if (tiers.size >= RARITIES.length) break;
+  }
+  const pills =
+    renderStatPill({ icon: 'cards', label: '已收录', value: number(save.keys.length), tone: 'sky', compact: true }) +
+    renderStatPill({ icon: 'heart', label: '已收藏', value: number(save.favorites.length), tone: 'coral', compact: true }) +
+    renderStatPill({ icon: 'sparkle', label: '稀有度', value: `${tiers.size}/${RARITIES.length}`, tone: 'gold', compact: true });
+  setRegionHtml(document.getElementById('binderStats'), pills);
 }
 
 let binderRenderEpoch = 0;
@@ -84,7 +95,17 @@ export function renderBinder(): void {
   pager.hidden = pages <= 1;
   pager.innerHTML = `<button type="button" data-page="-1" aria-label="上一页" ${app.binderPage ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span><b>${app.binderPage + 1}</b> / ${pages}</span><button type="button" data-page="1" aria-label="下一页" ${app.binderPage < pages - 1 ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
   if (keys.length === 0) {
-    list.innerHTML = `<p class="empty">${app.binderFilter ? '暂无收藏' : '暂无卡片'}</p>`;
+    list.innerHTML = app.binderFilter
+      ? renderEmptyState({
+          icon: 'emptyHeart',
+          title: '暂无收藏',
+          subtitle: '点击卡片上的爱心即可加入收藏',
+        })
+      : renderEmptyState({
+          icon: 'emptyPack',
+          title: '暂无卡片',
+          subtitle: '拆开你的第一包，收集历史人物吧！',
+        });
     return;
   }
   const start = app.binderPage * BINDER_PAGE;
