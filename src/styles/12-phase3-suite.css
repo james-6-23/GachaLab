@@ -1,0 +1,488 @@
+/* ==========================================================================
+   Phase 3 Suite:
+   - Bundle A: Binder Search/Filters, Collection Reward Claims, Trophy Filters,
+               Save Backup & Restore
+   - Bundle B: Market Pick-3 Choice, Chronicle Workshop, Wish Resonance,
+               World Civilization SVG Map
+   - Bundle C: Personal Archive & Luck Statistics Dashboard
+   ========================================================================== */
+
+/* ---------- Bundle A: Binder Search, Famous Toggle, Region Filter ---------- */
+.binder-controls {
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.binder-chip-toggle {
+  height: 36px;
+  padding: 0 12px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: #fffdf8;
+  color: var(--toy-ink, #312144);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 2px 0 var(--toy-ink, #312144);
+  transition: transform 0.12s, background 0.15s;
+}
+
+.binder-chip-toggle[aria-pressed='true'] {
+  background: linear-gradient(180deg, #ffe78a 0%, #ffb72b 100%);
+  color: #3a2206;
+}
+
+.binder-chip-toggle:active {
+  transform: translateY(1.5px);
+}
+
+.binder-search-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 200px;
+  min-width: 170px;
+  max-width: 310px;
+}
+
+.binder-search-icon {
+  position: absolute;
+  left: 11px;
+  width: 15px;
+  height: 15px;
+  color: var(--toy-ink-dim, #6e5e7d);
+  pointer-events: none;
+}
+
+.binder-search-input {
+  width: 100%;
+  height: 36px;
+  padding: 0 30px 0 32px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--toy-ink, #312144);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: inset 0 2px 0 #f2e8d6;
+}
+
+.binder-search-input::placeholder {
+  color: #8c7b9b;
+  font-weight: 600;
+}
+
+.binder-search-input:focus-visible {
+  outline: 2.5px solid #6b4ce6;
+  outline-offset: 2px;
+}
+
+.binder-search-clear {
+  position: absolute;
+  right: 7px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #31214418;
+  color: var(--toy-ink, #312144);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.binder-search-clear[hidden] {
+  display: none;
+}
+
+.binder-region-wrap {
+  flex: 0 0 auto;
+}
+
+.binder-region-wrap select {
+  padding-inline-start: 12px;
+}
+
+.binder-search-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #5b3cc414;
+  color: #4f32ad;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.binder-search-count[hidden] {
+  display: none;
+}
+
+.binder-mode-btn {
+  position: relative;
+}
+
+.mode-reward-dot {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  margin-inline-start: 5px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ff3b30;
+  color: #ffffff;
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 0 0 1.5px #ffffff;
+}
+
+/* ---------- Bundle A: Collection Reward Claims (Atlas & Themes) ---------- */
+.chapter-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  overflow: hidden;
+}
+
+.chapter-card-main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 14px 16px 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+
+.chapter-card.has-reward,
+.theme-card.has-reward {
+  border-color: #d98200;
+  box-shadow:
+    inset 0 2px 0 #fff8db,
+    0 5px 0 var(--toy-ink, #312144),
+    0 0 0 3px #ffd34e55;
+}
+
+.chapter-reward-next,
+.chapter-reward-done {
+  padding: 7px 16px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--toy-ink-dim, #6e5e7d);
+  border-top: 1.5px dashed #e6d8c3;
+  background: #fff9ec88;
+}
+
+.chapter-reward-done {
+  color: #0e6b46;
+  background: #e9fbf3;
+}
+
+.reward-claim-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 12px 12px;
+  padding: 8px 14px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff099 0%, #ffb72b 100%);
+  color: #3a2206;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow:
+    inset 0 2px 0 #ffffffcc,
+    0 3px 0 var(--toy-ink, #312144);
+  transition: transform 0.12s, filter 0.14s;
+}
+
+.reward-claim-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+.reward-claim-btn:hover {
+  filter: brightness(1.05);
+}
+
+.reward-claim-btn:active {
+  transform: translateY(2px);
+}
+
+.reward-claim-btn--sm {
+  margin: 0;
+  padding: 5px 12px;
+  font-size: 11.5px;
+}
+
+.chapter-milestones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+
+.chapter-ms-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 14px;
+  background: #fffdf8;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--toy-ink, #312144);
+  box-shadow: 0 2px 0 var(--toy-ink, #312144);
+}
+
+.chapter-ms-pill.is-ready {
+  background: #fff7d6;
+  border-color: #d98200;
+}
+
+.chapter-ms-pill.is-claimed {
+  background: #ecfaf3;
+  opacity: 0.85;
+}
+
+.chapter-ms-goal {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #31214412;
+  font-weight: 900;
+}
+
+.chapter-ms-reward {
+  color: var(--toy-ink-soft, #4b3a5e);
+}
+
+.chapter-ms-state {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0e6b46;
+}
+
+.theme-reward-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1.5px dashed #e6d8c3;
+}
+
+.theme-reward-label {
+  font-size: 12px;
+  font-weight: 750;
+  color: var(--toy-ink-soft, #4b3a5e);
+}
+
+.theme-reward-done {
+  font-size: 12px;
+  font-weight: 850;
+  color: #0e6b46;
+}
+
+/* ---------- Bundle A: Trophy Filter Bar & Next-Step EXP Tag ---------- */
+.trophy-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 18px;
+  background: #fffdf8e8;
+  box-shadow: 0 3px 0 var(--toy-ink, #312144);
+}
+
+.trophy-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--toy-ink, #312144);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.1s, background 0.15s;
+}
+
+.tf-pill b {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #31214414;
+  font-variant-numeric: tabular-nums;
+}
+
+.tf-pill[aria-pressed='true'] {
+  background: linear-gradient(180deg, #ffe78a 0%, #ffb72b 100%);
+  color: #3a2206;
+  box-shadow: 0 2px 0 var(--toy-ink, #312144);
+}
+
+.tf-pill--cat[aria-pressed='true'] {
+  background: linear-gradient(180deg, #d7c7ff 0%, #9b74ff 100%);
+  color: #ffffff;
+}
+
+.t-exp-pill {
+  margin-inline-start: auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e9f8ee;
+  border: 1.5px solid #59c17a;
+  color: #166c33;
+  font-size: 10.5px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+/* ---------- Bundle A: Save Backup & Restore in Settings ---------- */
+.setting-backup-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.backup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.backup-btn,
+.backup-file-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--toy-ink, #312144);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--toy-ink, #312144);
+  transition: transform 0.1s, background 0.14s;
+}
+
+.backup-btn:active,
+.backup-file-label:active {
+  transform: translateY(1.5px);
+}
+
+.backup-btn--primary {
+  background: linear-gradient(180deg, #6bbdff 0%, #2f7fe6 100%);
+  color: #ffffff;
+}
+
+.backup-btn--confirm {
+  background: linear-gradient(180deg, #ffe78a 0%, #ffb72b 100%);
+  color: #3a2206;
+}
+
+.backup-btn--danger {
+  background: #fff2f2;
+  color: #b42318;
+  border-color: #d9534f;
+  box-shadow: 0 2px 0 #b42318;
+}
+
+.backup-import-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1.5px dashed #e2d5c0;
+}
+
+.backup-import-box[hidden] {
+  display: none;
+}
+
+.backup-textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 12px;
+  background: #fffdf9;
+  color: var(--toy-ink, #312144);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  resize: vertical;
+}
+
+.backup-import-row {
+  display: flex;
+  gap: 8px;
+}
+
+.backup-import-row > * {
+  flex: 1;
+}
+
+.backup-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: #eefaf2;
+  border: 1.5px solid #59c17a;
+  font-size: 12px;
+  font-weight: 700;
+  color: #14532d;
+}
+
+.backup-preview[hidden] {
+  display: none;
+}
+
+.backup-status {
+  margin: 0;
+  min-height: 16px;
+  font-size: 12px;
+  font-weight: 750;
+  color: #0e6b46;
+}
+
+.backup-status.is-error {
+  color: #b42318;
+}

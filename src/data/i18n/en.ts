@@ -122,6 +122,11 @@ delete enPack.wishMap;})();
   enPack.pats.contempNote = 'In $1, these figures in your collection lived in the same era';
   enPack.pats.overlapYears = '~$1 yrs overlap';
   enPack.pats.tlMore = 'Load more ($1 left)';
+  enPack.pats.matchCards = '$1 matching';
+  enPack.pats.milestoneNeed = 'At $1 collected: $2';
+  enPack.pats.claimStageReward = 'Claim milestone ($1): $2';
+  enPack.pats.chroniclePlus = 'Chronicles +$1';
+  enPack.pats.chronicleCount = 'Chronicles $1';
   enPack.pats.monthN = (m: string) => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m) - 1] ?? m;
   Object.assign(enPack.words, {
     '今日礼物已领完': 'Daily gift limit reached',
@@ -300,6 +305,47 @@ delete enPack.wishMap;})();
     '按时代筛选时间轴': 'Filter timeline by era',
     '该时代暂无记录': 'No cards in this era yet',
     '拆开更多卡包，让历史长河丰盈起来吧！': 'Open more packs to populate this chapter of history!',
+    '仅看名人': 'Historical only',
+    '搜姓名、国家、职业、时代、愿望…': 'Search name, country, role, era, wish…',
+    '清除搜索': 'Clear search',
+    '搜索图鉴卡片': 'Search collection cards',
+    '全部大区': 'All regions',
+    '按大区筛选': 'Filter by region',
+    '首页': 'First page',
+    '末页': 'Last page',
+    '没有匹配的卡片': 'No matching cards',
+    '试试清空关键词或放宽筛选条件': 'Try clearing your search or broadening filters',
+    '领取奖励': 'Claim reward',
+    '已领奖励 ✓': 'Claimed ✓',
+    '可领奖励 ★': 'Claimable ★',
+    '已领取 ✓': 'Claimed ✓',
+    '全部阶段奖励已领取 ✓': 'All milestone rewards claimed ✓',
+    '即将达成': 'Almost done',
+    '进行中': 'In progress',
+    '已完成': 'Completed',
+    '全类别': 'All types',
+    '开包进度': 'Packs & levels',
+    '收集广度': 'Breadth',
+    '属性天赋': 'Stats & talents',
+    '运气习惯': 'Luck & habits',
+    '该筛选下暂无奖杯': 'No trophies in this filter',
+    '切换其他状态或类别查看全部成就进度': 'Switch status or category to view more trophies',
+    '存档备份与恢复': 'Save backup & restore',
+    '导出 JSON 文件': 'Export JSON',
+    '复制存档码': 'Copy backup code',
+    '导入存档': 'Import save',
+    '清空重来': 'Reset save',
+    '再点一次确认清空': 'Tap again to reset',
+    '选择备份文件': 'Choose backup file',
+    '校验并导入': 'Validate & import',
+    '确认覆盖当前存档': 'Confirm & overwrite save',
+    '已导出存档 JSON 文件 ✓': 'Exported save JSON file ✓',
+    '已复制存档码到剪贴板 ✓': 'Copied backup code to clipboard ✓',
+    '复制失败，请使用「导出 JSON 文件」': 'Copy failed — try Export JSON instead',
+    '无法识别存档内容，请检查是否粘贴完整': 'Invalid save data — check that the full code was pasted',
+    '校验通过，点击确认即可恢复存档': 'Validated — click confirm to restore this save',
+    '文件格式无效，请选择正确的备份文件': 'Invalid file format — select a valid backup JSON file',
+    '警告：清空前建议先导出备份，再次点击将重置全部进度': 'Warning: export a backup first — click again to erase all progress',
   });
 
   // Warren Buffett wishes

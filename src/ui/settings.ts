@@ -1,7 +1,16 @@
-import type { LocaleCode } from '@/types/game';
+import type { LocaleCode, SaveData } from '@/types/game';
 import { LANGS, getLang, tr } from '@/core/i18n';
 import { prefs, savePrefs } from '@/core/prefs';
-import { save, storeSave } from '@/core/store';
+import { clearCardMetaCache } from '@/core/collections';
+import {
+  encodeSaveCode,
+  exportSavePayload,
+  parseSaveImport,
+  replaceSaveData,
+  resetSaveData,
+  save,
+  storeSave,
+} from '@/core/store';
 import { LANG_ICON, icon } from '@/render/icons';
 import { sfx, suspendAudio } from '@/render/audio';
 import {
@@ -85,6 +94,30 @@ function settingsBodyHtml(): string {
         <p>开包撕纸、翻卡铃音与升级音效</p>
       </div>
       <button type="button" class="toy-switch" role="switch" aria-checked="${save.sound}" data-pref-toggle="sound" aria-label="游戏音效"><i></i></button>
+    </div>
+    <div class="setting-card setting-backup-card">
+      <div class="setting-head">
+        <strong>存档备份与恢复</strong>
+        <p>当前进度：${save.level.lv} 级 · ${save.keys.length} 张卡 · 史料 ${save.chronicles ?? 0}</p>
+      </div>
+      <div class="backup-actions">
+        <button type="button" class="backup-btn" data-save-action="download">导出 JSON 文件</button>
+        <button type="button" class="backup-btn" data-save-action="copy">复制存档码</button>
+        <button type="button" class="backup-btn" data-save-action="toggle-import">导入存档</button>
+        <button type="button" class="backup-btn backup-btn--danger" data-save-action="reset">清空重来</button>
+      </div>
+      <div class="backup-import-box" id="backupImportBox" hidden>
+        <textarea id="backupImportInput" class="backup-textarea" rows="3" placeholder="粘贴 100B2:... 存档码或 JSON 内容，或点击下方选择备份文件"></textarea>
+        <div class="backup-import-row">
+          <label class="backup-file-label">
+            <input type="file" id="backupFileInput" accept=".json,.txt,application/json,text/plain" hidden>
+            <span>选择备份文件</span>
+          </label>
+          <button type="button" class="backup-btn backup-btn--primary" data-save-action="parse-import">校验并导入</button>
+        </div>
+        <div class="backup-preview" id="backupPreview" hidden></div>
+      </div>
+      <p class="backup-status" id="backupStatus" role="status"></p>
     </div>
   </div>`;
 }
@@ -327,14 +360,127 @@ export function bindSettingsEvents(): void {
     );
   });
 
+  let pendingImportSave: SaveData | null = null;
+  let resetArmed = false;
+
   const rerenderSettingsDialog = () => {
+    pendingImportSave = null;
+    resetArmed = false;
     const body = byId('dialogBody');
     body.innerHTML = settingsBodyHtml();
     if (getLang() !== 'zh') trNode(body);
   };
 
+  const setBackupStatus = (msg: string, isError = false) => {
+    const el = document.getElementById('backupStatus');
+    if (!el) return;
+    el.textContent = tr(msg);
+    el.classList.toggle('is-error', isError);
+  };
+
+  const applySaveAndReload = (next: SaveData | null) => {
+    clearCardMetaCache();
+    if (next) replaceSaveData(next);
+    else resetSaveData();
+    location.reload();
+  };
+
+  byId('dialogBody').addEventListener('change', (event) => {
+    const fileInput = (event.target as Element).closest<HTMLInputElement>('#backupFileInput');
+    if (!fileInput || !fileInput.files?.[0]) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = typeof reader.result === 'string' ? reader.result : '';
+      const area = document.getElementById('backupImportInput') as HTMLTextAreaElement | null;
+      if (area) area.value = text;
+      const parsed = parseSaveImport(text);
+      const preview = document.getElementById('backupPreview');
+      if (!parsed) {
+        pendingImportSave = null;
+        if (preview) preview.hidden = true;
+        sfx('softDeny');
+        setBackupStatus('文件格式无效，请选择正确的备份文件', true);
+        return;
+      }
+      pendingImportSave = parsed;
+      sfx('tick');
+      if (preview) {
+        preview.hidden = false;
+        preview.innerHTML = `<span>已解析：<b>${parsed.level.lv} 级</b> · <b>${parsed.keys.length}</b> 张卡 · <b>${parsed.draws}</b> 包</span><button type="button" class="backup-btn backup-btn--confirm" data-save-action="confirm-import">确认覆盖当前存档</button>`;
+        if (getLang() !== 'zh') trNode(preview);
+      }
+      setBackupStatus('校验通过，点击确认即可恢复存档');
+    };
+    reader.readAsText(fileInput.files[0]);
+  });
+
   byId('dialogBody').addEventListener('click', (event) => {
     const target = event.target as Element;
+    const saveAction = target.closest<HTMLElement>('[data-save-action]')?.dataset.saveAction;
+    if (saveAction) {
+      if (saveAction === 'download') {
+        sfx('shutter');
+        const blob = new Blob([exportSavePayload(save)], { type: 'application/json;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const stamp = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `gachalab-save-${stamp}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setBackupStatus('已导出存档 JSON 文件 ✓');
+      } else if (saveAction === 'copy') {
+        const code = encodeSaveCode(save);
+        navigator.clipboard?.writeText(code).then(
+          () => {
+            sfx('tick');
+            setBackupStatus('已复制存档码到剪贴板 ✓');
+          },
+          () => {
+            sfx('softDeny');
+            setBackupStatus('复制失败，请使用「导出 JSON 文件」', true);
+          },
+        );
+      } else if (saveAction === 'toggle-import') {
+        sfx('tick');
+        const box = document.getElementById('backupImportBox');
+        if (box) box.hidden = !box.hidden;
+      } else if (saveAction === 'parse-import') {
+        const area = document.getElementById('backupImportInput') as HTMLTextAreaElement | null;
+        const parsed = parseSaveImport(area?.value ?? '');
+        const preview = document.getElementById('backupPreview');
+        if (!parsed) {
+          pendingImportSave = null;
+          if (preview) preview.hidden = true;
+          sfx('softDeny');
+          setBackupStatus('无法识别存档内容，请检查是否粘贴完整', true);
+          return;
+        }
+        pendingImportSave = parsed;
+        sfx('tick');
+        if (preview) {
+          preview.hidden = false;
+          preview.innerHTML = `<span>已解析：<b>${parsed.level.lv} 级</b> · <b>${parsed.keys.length}</b> 张卡 · <b>${parsed.draws}</b> 包</span><button type="button" class="backup-btn backup-btn--confirm" data-save-action="confirm-import">确认覆盖当前存档</button>`;
+          if (getLang() !== 'zh') trNode(preview);
+        }
+        setBackupStatus('校验通过，点击确认即可恢复存档');
+      } else if (saveAction === 'confirm-import' && pendingImportSave) {
+        sfx('trophyUnlock', 2);
+        applySaveAndReload(pendingImportSave);
+      } else if (saveAction === 'reset') {
+        const btn = target.closest<HTMLButtonElement>('[data-save-action="reset"]');
+        if (!resetArmed) {
+          resetArmed = true;
+          sfx('softDeny');
+          if (btn) btn.textContent = tr('再点一次确认清空');
+          setBackupStatus('警告：清空前建议先导出备份，再次点击将重置全部进度', true);
+        } else {
+          sfx('nav');
+          applySaveAndReload(null);
+        }
+      }
+      return;
+    }
     const speedBtn = target.closest<HTMLElement>('[data-pref-speed]');
     if (speedBtn) {
       const fast = speedBtn.dataset.prefSpeed === 'fast';

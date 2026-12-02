@@ -1,8 +1,10 @@
 import type { LocaleCode } from '@/types/game';
 import { number } from '@/core/rng';
-import { birthplaceMarkup, cardGrade, loadPerson, nameOf, personKey, safe, serial } from '@/core/person';
-import { getLang } from '@/core/i18n';
+import { birthplaceMarkup, cardGrade, nameOf, personKey, safe, serial } from '@/core/person';
+import { getLang, tr } from '@/core/i18n';
+import { countClaimableCollectionRewards, getCardMeta, matchesCardSearch } from '@/core/collections';
 import { RARITIES } from '@/data/abilities';
+import { REGIONS } from '@/data/world';
 import { loadCollectedPerson, save } from '@/core/store';
 import { icon } from '@/render/icons';
 import { sfx } from '@/render/audio';
@@ -22,10 +24,14 @@ import {
 const BINDER_PAGE = 20;
 const tierFilter = byId('tierFilter');
 const binderSortSelect = byId<HTMLSelectElement>('binderSort');
+const binderRegionSelect = byId<HTMLSelectElement>('binderRegionSelect');
+const binderSearchInput = byId<HTMLInputElement>('binderSearch');
+const binderSearchClear = byId<HTMLButtonElement>('binderSearchClear');
+const binderFamousBtn = byId<HTMLButtonElement>('binderFamousBtn');
+const binderSearchCount = byId('binderSearchCount');
 const binderModes = byId('binderModes');
 const binderControls = byId('binderControls');
 const binderAtlas = byId('binderAtlas');
-const binderStats = new Map<string, { tier: number; values: number[] }>();
 
 const BINDER_SORT_LABELS: Record<LocaleCode, string[]> = {
   zh: ['图鉴排序', '从高到低排序', '最新收录', '体质', '智力', '幸福', '名气', '相貌', '运气', '一生寿命'],
@@ -48,20 +54,41 @@ export function paintBinderSort(): void {
   binderSortSelect.title = hint;
   binderSortSelect.replaceChildren(...options.map((name, i) => new Option(name, String(i))));
   binderSortSelect.value = selection;
-}
 
-function collectionStats(key: string): { tier: number; values: number[] } {
-  let cached = binderStats.get(key);
-  if (!cached) {
-    const p = loadPerson(key);
-    cached = { tier: p.tier, values: [...p.attributes.map((stat) => stat.score), p.life ?? -1] };
-    binderStats.set(key, cached);
-  }
-  return cached;
+  const regionVal = app.binderRegion || '';
+  const allLabel = tr('全部大区');
+  binderRegionSelect.setAttribute('aria-label', tr('按大区筛选'));
+  binderRegionSelect.replaceChildren(
+    new Option(allLabel, ''),
+    ...REGIONS.map((r) => new Option(tr(r), r)),
+  );
+  binderRegionSelect.value = regionVal;
 }
 
 function keyTier(key: string): number {
-  return collectionStats(key).tier;
+  return getCardMeta(key)?.tier ?? 0;
+}
+
+function updateModeRewardDots(): void {
+  const counts = countClaimableCollectionRewards(save.keys, save.claimedRewards);
+  const setBadge = (mode: 'famous' | 'themes', count: number) => {
+    const btn = binderModes.querySelector<HTMLButtonElement>(`[data-binder-mode="${mode}"]`);
+    if (!btn) return;
+    let badge = btn.querySelector<HTMLElement>('.mode-reward-dot');
+    if (count > 0) {
+      if (!badge) {
+        badge = document.createElement('i');
+        badge.className = 'mode-reward-dot';
+        badge.setAttribute('aria-hidden', 'true');
+        btn.appendChild(badge);
+      }
+      badge.textContent = String(count);
+    } else {
+      badge?.remove();
+    }
+  };
+  setBadge('famous', counts.famous);
+  setBadge('themes', counts.themes);
 }
 
 export function updateBinderCount(): void {
@@ -89,6 +116,7 @@ export function renderBinder(): void {
     btn.setAttribute('aria-pressed', String(btn.dataset.binderMode === mode));
   });
   updateBinderCount();
+  updateModeRewardDots();
   if (mode !== 'cards') {
     binderControls.hidden = true;
     list.hidden = true;
@@ -102,12 +130,39 @@ export function renderBinder(): void {
   binderAtlas.hidden = true;
 
   const favored = new Set(save.favorites);
+  const query = app.binderSearch.trim();
+  const hasFilters = !!(
+    app.binderFilter ||
+    app.binderTier !== null ||
+    app.binderFamousOnly ||
+    app.binderRegion ||
+    query
+  );
+  if (binderSearchInput.value !== app.binderSearch) binderSearchInput.value = app.binderSearch;
+  binderSearchClear.hidden = !app.binderSearch;
+  binderFamousBtn.setAttribute('aria-pressed', String(app.binderFamousOnly));
+  binderRegionSelect.value = app.binderRegion || '';
+
   let keys = app.binderFilter ? save.keys.filter((key) => favored.has(key)) : save.keys;
   if (app.binderTier !== null) keys = keys.filter((key) => keyTier(key) === app.binderTier);
+  if (app.binderFamousOnly) keys = keys.filter((key) => !!getCardMeta(key)?.historical);
+  if (app.binderRegion) keys = keys.filter((key) => getCardMeta(key)?.region === app.binderRegion);
+  if (query) {
+    keys = keys.filter((key) => {
+      const m = getCardMeta(key);
+      return m ? matchesCardSearch(m, query, save.nameOverrides?.[key]) : false;
+    });
+  }
+
+  binderSearchCount.hidden = !hasFilters;
+  if (hasFilters) {
+    binderSearchCount.textContent = tr(`匹配 ${number(keys.length)} 张`);
+  }
+
   const sortIndex = Number(binderSortSelect.value) - 1;
   const ordered = keys.slice().reverse();
   if (sortIndex >= 0) {
-    ordered.sort((a, b) => collectionStats(b).values[sortIndex] - collectionStats(a).values[sortIndex]);
+    ordered.sort((a, b) => (getCardMeta(b)?.sortValues[sortIndex] ?? -1) - (getCardMeta(a)?.sortValues[sortIndex] ?? -1));
   }
   tierFilter.classList.toggle('active', app.binderTier !== null);
   tierFilter.querySelectorAll<HTMLElement>('button').forEach((button) =>
@@ -118,13 +173,15 @@ export function renderBinder(): void {
   const pages = Math.max(1, Math.ceil(keys.length / BINDER_PAGE));
   app.binderPage = Math.min(app.binderPage, pages - 1);
   pager.hidden = pages <= 1;
-  pager.innerHTML = `<button type="button" data-page="-1" aria-label="上一页" ${app.binderPage ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span><b>${app.binderPage + 1}</b> / ${pages}</span><button type="button" data-page="1" aria-label="下一页" ${app.binderPage < pages - 1 ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  pager.innerHTML = `<button type="button" data-page-to="0" aria-label="首页" title="首页" ${app.binderPage ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3 6 8l5 5M4 3v10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-page="-1" aria-label="上一页" ${app.binderPage ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span><b>${app.binderPage + 1}</b> / ${pages}</span><button type="button" data-page="1" aria-label="下一页" ${app.binderPage < pages - 1 ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-page-to="${pages - 1}" aria-label="末页" title="末页" ${app.binderPage < pages - 1 ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3 5 5-5 5M12 3v10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
   if (keys.length === 0) {
-    list.innerHTML = app.binderFilter
+    list.innerHTML = hasFilters && save.keys.length > 0
       ? renderEmptyState({
-          icon: 'emptyHeart',
-          title: '暂无收藏',
-          subtitle: '点击卡片上的爱心即可加入收藏',
+          icon: app.binderFilter ? 'emptyHeart' : 'emptyPack',
+          title: app.binderFilter && !query && !app.binderFamousOnly && !app.binderRegion && app.binderTier === null ? '暂无收藏' : '没有匹配的卡片',
+          subtitle: app.binderFilter && !query && !app.binderFamousOnly && !app.binderRegion && app.binderTier === null
+            ? '点击卡片上的爱心即可加入收藏'
+            : '试试清空关键词或放宽筛选条件',
         })
       : renderEmptyState({
           icon: 'emptyPack',
@@ -228,6 +285,37 @@ export function bindBinderEvents(): void {
     app.binderPage = 0;
     renderBinder();
   });
+  let searchTimer: any = 0;
+  binderSearchInput.addEventListener('input', () => {
+    clearTimeout(searchTimer);
+    app.binderSearch = binderSearchInput.value;
+    binderSearchClear.hidden = !app.binderSearch;
+    searchTimer = setTimeout(() => {
+      app.binderPage = 0;
+      renderBinder();
+    }, 110);
+  });
+  binderSearchClear.addEventListener('click', () => {
+    clearTimeout(searchTimer);
+    sfx('tick');
+    app.binderSearch = '';
+    binderSearchInput.value = '';
+    app.binderPage = 0;
+    renderBinder();
+    binderSearchInput.focus({ preventScroll: true });
+  });
+  binderFamousBtn.addEventListener('click', () => {
+    sfx('tick');
+    app.binderFamousOnly = !app.binderFamousOnly;
+    app.binderPage = 0;
+    renderBinder();
+  });
+  binderRegionSelect.addEventListener('change', () => {
+    sfx('tick');
+    app.binderRegion = binderRegionSelect.value;
+    app.binderPage = 0;
+    renderBinder();
+  });
   binderSortSelect.addEventListener('change', () => {
     sfx('tick');
     app.binderPage = 0;
@@ -237,6 +325,15 @@ export function bindBinderEvents(): void {
     tabScroll.binder = 0;
   });
   byId('binderPager').addEventListener('click', (event) => {
+    const jump = (event.target as Element).closest<HTMLButtonElement>('[data-page-to]');
+    if (jump && !jump.disabled) {
+      sfx('tick');
+      app.binderPage = Math.max(0, Number(jump.dataset.pageTo));
+      renderBinder();
+      mainViewport.scrollTop = 0;
+      tabScroll.binder = 0;
+      return;
+    }
     const b = (event.target as Element).closest<HTMLButtonElement>('[data-page]');
     if (!b || b.disabled) return;
     sfx('tick');

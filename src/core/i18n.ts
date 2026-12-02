@@ -53,6 +53,11 @@ const I18N_PATS=[
   ['contempNote',/^(.+)，以下图鉴人物可能与 Ta 活在同一时代$/],
   ['overlapYears',/^同世约 ([\d,]+) 年$/],
   ['tlMore',/^加载更多（剩余 ([\d,]+) 人）$/],
+  ['matchCards',/^匹配 ([\d,]+) 张$/],
+  ['milestoneNeed',/^满 ([\d,]+) 人可领：(.+)$/],
+  ['claimStageReward',/^领取阶段奖励（([\d,]+)人）：(.+)$/],
+  ['chroniclePlus',/^史料 \+([\d,]+)$/],
+  ['chronicleCount',/^史料 ([\d,]+)$/],
   ['monthN',/^([\d,]+)月$/],
   ['packN',/^(.+包) ([\d,]+)张$/],['rarePack',/^稀有(.+)包$/],['pack',/^(.+)包$/], // the generic ones last
 ];

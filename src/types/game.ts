@@ -163,6 +163,12 @@ export interface MarketState {
   baseAt: number;
 }
 
+export interface MarketChoiceState {
+  slot: string;
+  options: string[];
+  picked: number | null;
+}
+
 export interface LevelState {
   lv: number;
   charge: number;
@@ -214,6 +220,11 @@ export interface SaveData {
   pitySR: PityState;
   urPity: number;
   pityCycle: PityCycleState;
+  claimedRewards: string[];
+  chronicles: number;
+  wishFocus: string | null;
+  wishResonated: number;
+  marketChoice: MarketChoiceState | null;
 }
 
 export interface TrophyStats {

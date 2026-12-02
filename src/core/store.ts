@@ -1,4 +1,12 @@
-import type { MarketState, PendingPack, Person, PityCycleState, PityState, SaveData } from '@/types/game';
+import type {
+  MarketChoiceState,
+  MarketState,
+  PendingPack,
+  Person,
+  PityCycleState,
+  PityState,
+  SaveData,
+} from '@/types/game';
 import {
   BASE_CARD_WEIGHTS,
   BASE_START,
@@ -63,6 +71,11 @@ export function createFreshSave(): SaveData {
     pitySR: { off: false, boost: 0 },
     urPity: 0,
     pityCycle: { sinceSR: 0, sinceSSR: 0 },
+    claimedRewards: [],
+    chronicles: 0,
+    wishFocus: null,
+    wishResonated: 0,
+    marketChoice: null,
     currentPack: 'base:1',
     market: null,
     gifted: [],
@@ -76,15 +89,9 @@ export function createFreshSave(): SaveData {
   };
 }
 
-export function loadSave(): { save: SaveData; trophyFirstRun: boolean } {
-  const fresh = createFreshSave();
-  let trophyFirstRun = true;
+export function normalizeSave(raw: any): { save: SaveData; trophyFirstRun: boolean } | null {
+  if (!raw || typeof raw !== 'object') return null;
   try {
-    const rawStr = typeof localStorage !== 'undefined' ? localStorage.getItem(STORE) : null;
-    if (!rawStr) return { save: fresh, trophyFirstRun: true };
-    const raw = JSON.parse(rawStr);
-    if (!raw) return { save: fresh, trophyFirstRun: true };
-
     const keys: string[] = Array.isArray(raw.keys) ? [...new Set<string>(raw.keys.filter(validKey))] : [];
     const present = new Set(keys);
     const favorites: string[] = Array.isArray(raw.favorites)
@@ -127,6 +134,17 @@ export function loadSave(): { save: SaveData; trophyFirstRun: boolean } {
           }
         : null;
 
+    const rmc = raw.marketChoice;
+    const marketChoice: MarketChoiceState | null =
+      rmc && Array.isArray(rmc.options) && rmc.options.length === 3 && rmc.options.every(validPackKey)
+        ? {
+            slot: str(rmc.slot),
+            options: rmc.options.slice(),
+            picked:
+              Number.isInteger(rmc.picked) && rmc.picked >= 0 && rmc.picked < 3 ? rmc.picked : null,
+          }
+        : null;
+
     const rt = raw.trophy;
     const cnt = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0);
     const cmap = (o: any, max: number): Record<string, number> =>
@@ -148,7 +166,7 @@ export function loadSave(): { save: SaveData; trophyFirstRun: boolean } {
             day: typeof rt.day === 'string' ? rt.day.slice(0, 12) : '',
           }
         : null;
-    trophyFirstRun = !rawTrophy || !rawTrophy.n;
+    const trophyFirstRun = !rawTrophy || !rawTrophy.n;
     const trophy = {
       seen: rawTrophy?.seen ?? {},
       n: rawTrophy?.n ?? rawTrophy?.legacy ?? {},
@@ -193,6 +211,13 @@ export function loadSave(): { save: SaveData; trophyFirstRun: boolean } {
       ? raw.gifted.filter((key: string) => present.has(key))
       : [];
     const urPity = readUrPity(raw.urPity, keys, gifted);
+
+    const claimedRewards: string[] = Array.isArray(raw.claimedRewards)
+      ? [...new Set<string>(raw.claimedRewards.filter((id: unknown): id is string => typeof id === 'string' && id.length > 0 && id.length < 48))].slice(0, 200)
+      : [];
+    const chronicles = Number.isSafeInteger(raw.chronicles) && raw.chronicles >= 0 ? Math.min(1e7, raw.chronicles) : 0;
+    const wishFocus = typeof raw.wishFocus === 'string' && raw.wishFocus.length > 0 && raw.wishFocus.length < 24 ? raw.wishFocus : null;
+    const wishResonated = Number.isSafeInteger(raw.wishResonated) && raw.wishResonated >= 0 ? raw.wishResonated : 0;
 
     const readPending = (p: any): PendingPack | null =>
       validPack(p?.cards)
@@ -265,12 +290,119 @@ export function loadSave(): { save: SaveData; trophyFirstRun: boolean } {
         pitySR: readPity(raw.pitySR, 0.5, keys),
         urPity,
         pityCycle: readPityCycle(raw.pityCycle),
+        claimedRewards,
+        chronicles,
+        wishFocus,
+        wishResonated,
+        marketChoice,
       },
     };
+  } catch {
+    return null;
+  }
+}
+
+export function loadSave(): { save: SaveData; trophyFirstRun: boolean } {
+  const fresh = createFreshSave();
+  try {
+    const rawStr = typeof localStorage !== 'undefined' ? localStorage.getItem(STORE) : null;
+    if (!rawStr) return { save: fresh, trophyFirstRun: true };
+    const parsed = JSON.parse(rawStr);
+    const normalized = normalizeSave(parsed);
+    if (!normalized) {
+      _storageIssue = true;
+      return { save: fresh, trophyFirstRun: true };
+    }
+    return normalized;
   } catch {
     _storageIssue = true;
     return { save: fresh, trophyFirstRun: true };
   }
+}
+
+const SAVE_CODE_PREFIX = '100B2:';
+
+function utf8ToBase64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlToUtf8(code: string): string {
+  const padded = code.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(code.length / 4) * 4, '=');
+  const bin = atob(padded);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+/** Exports the save as formatted human-readable JSON envelope for file backup. */
+export function exportSavePayload(data: SaveData = save): string {
+  return JSON.stringify(
+    {
+      app: '100bcards-gachalab',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      save: data,
+    },
+    null,
+    2,
+  );
+}
+
+/** Encodes the save into a compact UTF-8-safe single-line backup code. */
+export function encodeSaveCode(data: SaveData = save): string {
+  return SAVE_CODE_PREFIX + utf8ToBase64Url(JSON.stringify(data));
+}
+
+/**
+ * Validates and parses either a JSON backup payload (envelope or raw SaveData)
+ * or a `100B2:` compact backup code. Returns null if malformed or unrecognized.
+ */
+export function parseSaveImport(input: string): SaveData | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  try {
+    let raw: any;
+    if (trimmed.startsWith(SAVE_CODE_PREFIX)) {
+      raw = JSON.parse(base64UrlToUtf8(trimmed.slice(SAVE_CODE_PREFIX.length)));
+    } else {
+      const parsed = JSON.parse(trimmed);
+      raw = parsed && typeof parsed === 'object' && parsed.save && typeof parsed.save === 'object' ? parsed.save : parsed;
+    }
+    if (!raw || typeof raw !== 'object') return null;
+    const hasKnownShape =
+      Array.isArray(raw.keys) ||
+      (raw.level && typeof raw.level === 'object') ||
+      (raw.packs && typeof raw.packs === 'object');
+    if (!hasKnownShape) return null;
+    const normalized = normalizeSave(raw);
+    return normalized ? normalized.save : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Replaces the active live save in-place and persists to localStorage. */
+export function replaceSaveData(next: SaveData): void {
+  for (const key of Object.keys(save) as Array<keyof SaveData>) {
+    delete (save as any)[key];
+  }
+  Object.assign(save, next);
+  applyLevel();
+  storeSave();
+}
+
+/** Resets the live save to a clean fresh account and persists to localStorage. */
+export function resetSaveData(): void {
+  replaceSaveData(createFreshSave());
+}
+
+export function addChronicles(amount: number): number {
+  if (!Number.isFinite(amount) || amount <= 0) return save.chronicles ?? 0;
+  save.chronicles = Math.min(1e7, (save.chronicles ?? 0) + Math.floor(amount));
+  return save.chronicles;
 }
 
 const loaded = loadSave();

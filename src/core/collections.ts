@@ -2,7 +2,8 @@ import type { Person } from '@/types/game';
 import { PRESENT_MONTH } from '@/core/rng';
 import { loadPerson, personKey } from '@/core/person';
 import { RARITIES, ATTRIBUTES } from '@/data/abilities';
-import { HISTORICAL_ROWS, retiredHistoricalIds } from '@/data/historical/rows';
+import { HISTORICAL_ROWS, historicalById, retiredHistoricalIds } from '@/data/historical/rows';
+import { packKind } from '@/data/packs';
 
 export interface CelebrityEntry {
   id: number;
@@ -116,6 +117,7 @@ export interface CardMeta {
   key: string;
   id: number;
   name: string;
+  originalName: string;
   birth: number;
   birthMonth: number;
   endMonth: number;
@@ -128,22 +130,56 @@ export interface CardMeta {
   region: string;
   place: string;
   nation: string;
+  era: string;
   role: string;
+  wish: string;
+  wishKind: string;
   historical: boolean;
   attrScores: number[];
+  /** Unified sort values for Binder ([...6 attributes, lifespan]) — avoids duplicate loadPerson parsing. */
+  sortValues: number[];
+  /** Pre-lowercased searchable text blob covering name, English name, place, era, role, and wish. */
+  searchText: string;
 }
 
 const cardMetaCache = new Map<string, CardMeta>();
+
+export function clearCardMetaCache(): void {
+  cardMetaCache.clear();
+}
 
 export function getCardMeta(key: string): CardMeta | null {
   let meta = cardMetaCache.get(key);
   if (meta) return meta;
   try {
     const p = loadPerson(key);
+    const attrScores = p.attributes.map((a) => a.score);
+    const histRow = p.historical ? historicalById.get(p.id) : null;
+    const originalName = histRow?.[16] ? String(histRow[16]) : p.name;
+    const nation = p.nation || p.place;
+    const role = p.role || '';
+    const era = p.era || '';
+    const wish = p.wish || '';
+    const wishKind = p.wishKind || '';
+    const searchText = [
+      p.name,
+      originalName,
+      nation,
+      p.place,
+      p.region,
+      era,
+      role,
+      wish,
+      p.historical?.title ?? '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
     meta = {
       key,
       id: p.id,
       name: p.name,
+      originalName,
       birth: p.birth,
       birthMonth: p.birthMonth,
       endMonth: p.life !== null ? p.birthMonth + p.life : PRESENT_MONTH,
@@ -155,16 +191,29 @@ export function getCardMeta(key: string): CardMeta | null {
       score: p.score,
       region: p.region,
       place: p.place,
-      nation: p.nation || p.place,
-      role: p.role || '',
+      nation,
+      era,
+      role,
+      wish,
+      wishKind,
       historical: !!p.historical,
-      attrScores: p.attributes.map((a) => a.score),
+      attrScores,
+      sortValues: [...attrScores, p.life ?? -1],
+      searchText,
     };
     cardMetaCache.set(key, meta);
     return meta;
   } catch {
     return null;
   }
+}
+
+export function matchesCardSearch(meta: CardMeta, query: string, nameOverride?: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const hay = nameOverride ? `${meta.searchText} ${nameOverride.toLowerCase()}` : meta.searchText;
+  return tokens.every((tok) => hay.includes(tok));
 }
 
 interface StaticCelebrityRow {
@@ -575,4 +624,139 @@ export function findContemporaries(target: Person, ownedKeys: string[], limit = 
     .sort((a, b) => b.rank - a.rank)
     .slice(0, limit)
     .map((entry) => entry.match);
+}
+
+/* ---------- Collection Milestone Rewards (Theme Albums & Celebrity Atlas) ---------- */
+
+export interface CollectionReward {
+  id: string;
+  target: number;
+  packKey: string;
+  packCount: number;
+  chests: number;
+  chronicles: number;
+  label: string;
+}
+
+const THEME_REWARD_PACKS: Record<string, { packKey: string; packCount: number; chests: number; chronicles: number }> = {
+  'five-eras': { packKey: 'ancient:3', packCount: 1, chests: 1, chronicles: 12 },
+  'seven-worlds': { packKey: 'rare:3', packCount: 1, chests: 1, chronicles: 12 },
+  'five-rarities': { packKey: 'superRare:1', packCount: 1, chests: 2, chronicles: 20 },
+  'life-stages': { packKey: 'elder:5', packCount: 1, chests: 1, chronicles: 10 },
+  'six-peaks': { packKey: 'genius:5', packCount: 1, chests: 1, chronicles: 15 },
+  longevity: { packKey: 'elder:5', packCount: 1, chests: 1, chronicles: 14 },
+  'birth-months': { packKey: 'mega:10', packCount: 1, chests: 1, chronicles: 16 },
+  'famous-club': { packKey: 'famous:1', packCount: 1, chests: 2, chronicles: 20 },
+};
+
+const CHAPTER_REWARD_PACK: Record<string, string> = {
+  pharaohs: 'egRare:3',
+  greek: 'grRare:3',
+  'china-ancient': 'cnRare:3',
+  scientists: 'genius:5',
+  philosophers: 'antiquity:3',
+  rulers: 'famous:1',
+  generals: 'warrior:5',
+  statesmen: 'asiaFamous:1',
+  religion: 'ancient:3',
+  culture: 'beauty:5',
+};
+
+function formatRewardLabel(packKey: string, packCount: number, chests: number, chronicles: number): string {
+  const parts: string[] = [`${packKind(packKey).name} ×${packCount}`];
+  if (chests > 0) parts.push(`宝箱 ×${chests}`);
+  if (chronicles > 0) parts.push(`史料 +${chronicles}`);
+  return parts.join(' · ');
+}
+
+export function getThemeReward(albumId: string): CollectionReward {
+  const cfg = THEME_REWARD_PACKS[albumId] ?? { packKey: 'rare:3', packCount: 1, chests: 1, chronicles: 12 };
+  return {
+    id: `theme:${albumId}`,
+    target: 1,
+    ...cfg,
+    label: formatRewardLabel(cfg.packKey, cfg.packCount, cfg.chests, cfg.chronicles),
+  };
+}
+
+export function getChapterMilestones(chapter: Pick<CelebrityChapter, 'id' | 'total'>): CollectionReward[] {
+  const packKey = CHAPTER_REWARD_PACK[chapter.id] ?? 'famous:1';
+  const total = Math.max(1, chapter.total);
+  if (total <= 12) {
+    const mid = Math.max(2, Math.floor(total / 2));
+    return [
+      {
+        id: `atlas:${chapter.id}:${mid}`,
+        target: mid,
+        packKey,
+        packCount: 1,
+        chests: 0,
+        chronicles: 10,
+        label: formatRewardLabel(packKey, 1, 0, 10),
+      },
+      {
+        id: `atlas:${chapter.id}:full`,
+        target: total,
+        packKey: 'goldFamous:1',
+        packCount: 1,
+        chests: 2,
+        chronicles: 25,
+        label: formatRewardLabel('goldFamous:1', 1, 2, 25),
+      },
+    ];
+  }
+  const t1 = Math.min(total, 5);
+  const t2 = Math.min(total, Math.max(15, Math.round(total * 0.25)));
+  const list: CollectionReward[] = [
+    {
+      id: `atlas:${chapter.id}:${t1}`,
+      target: t1,
+      packKey,
+      packCount: 1,
+      chests: 1,
+      chronicles: 12,
+      label: formatRewardLabel(packKey, 1, 1, 12),
+    },
+  ];
+  if (t2 > t1 && t2 < total) {
+    list.push({
+      id: `atlas:${chapter.id}:${t2}`,
+      target: t2,
+      packKey: 'famous:1',
+      packCount: 1,
+      chests: 1,
+      chronicles: 18,
+      label: formatRewardLabel('famous:1', 1, 1, 18),
+    });
+  }
+  list.push({
+    id: `atlas:${chapter.id}:full`,
+    target: total,
+    packKey: 'goldFamous:1',
+    packCount: 1,
+    chests: 3,
+    chronicles: 40,
+    label: formatRewardLabel('goldFamous:1', 1, 3, 40),
+  });
+  return list;
+}
+
+export function countClaimableCollectionRewards(
+  keys: string[],
+  claimedIds: string[] = [],
+): { themes: number; famous: number; total: number } {
+  const claimed = new Set(claimedIds);
+  const albums = computeThemeAlbums(keys);
+  let themes = 0;
+  for (const a of albums) {
+    if (a.done && !claimed.has(`theme:${a.id}`)) themes++;
+  }
+  const { chapters } = computeCelebrityAtlas(keys);
+  let famous = 0;
+  for (const ch of chapters) {
+    for (const m of getChapterMilestones(ch)) {
+      if (ch.collected >= m.target && !claimed.has(m.id)) famous++;
+    }
+  }
+  return { themes, famous, total: themes + famous };
 }

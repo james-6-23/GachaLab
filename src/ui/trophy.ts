@@ -1,15 +1,72 @@
 import type { Person, TrophyState } from '@/types/game';
 import { number } from '@/core/rng';
-import { packCards, packKind } from '@/data/packs';
+import { getLang } from '@/core/i18n';
+import { LEVEL_CHARGE, packCards, packKind } from '@/data/packs';
 import { stepGoal, stepGrade } from '@/data/trophies';
 import { computeTrophyStates, dayKey } from '@/core/progression';
 import { gainExp, save, storeSave, tn } from '@/core/store';
 import { cupIcon } from '@/render/icons';
 import { sfx } from '@/render/audio';
 import { app, byId } from '@/ui/appContext';
-import { renderProgressMeter, setRegionHtml } from '@/ui/components';
+import { renderEmptyState, renderProgressMeter, setRegionHtml } from '@/ui/components';
+import { trNode } from '@/ui/i18nDom';
 import { show } from '@/ui/views';
 import { chargeItem, flushTrophyExp, levelShown, setTrophyUpgradePending } from '@/ui/levelChest';
+
+const TROPHY_CATEGORY_MAP: Record<string, 'progress' | 'breadth' | 'stats' | 'habits'> = {
+  open: 'progress',
+  cards: 'progress',
+  level: 'progress',
+  r: 'progress',
+  sr: 'progress',
+  ssr: 'progress',
+  ur: 'progress',
+  rainbow: 'progress',
+  kinds: 'progress',
+  ten: 'progress',
+  gold: 'progress',
+  blue: 'progress',
+  total: 'progress',
+  places: 'breadth',
+  home: 'breadth',
+  eras: 'breadth',
+  old: 'breadth',
+  now: 'breadth',
+  roles: 'breadth',
+  elders: 'breadth',
+  century: 'breadth',
+  babies: 'breadth',
+  talents: 'stats',
+  gifted: 'stats',
+  genius: 'stats',
+  peak: 'stats',
+  hex: 'stats',
+  body: 'stats',
+  mind: 'stats',
+  joy: 'stats',
+  fame: 'stats',
+  looks: 'stats',
+  luck: 'stats',
+  twin: 'habits',
+  hot: 'habits',
+  dry: 'habits',
+  night: 'habits',
+  evening: 'habits',
+  dawn: 'habits',
+  streak: 'habits',
+  market: 'habits',
+  refresh: 'habits',
+  past: 'habits',
+  namesake: 'habits',
+  fav: 'habits',
+  shares: 'habits',
+  gifts: 'habits',
+  ads: 'habits',
+};
+
+function trophyCategoryOf(id: string): 'progress' | 'breadth' | 'stats' | 'habits' {
+  return TROPHY_CATEGORY_MAP[id] ?? 'habits';
+}
 
 const trophyBanner = byId('trophyBanner');
 const bannerQueue: Array<{ track: TrophyState['track']; level: number }> = [];
@@ -111,9 +168,6 @@ export function trophyOnPack(packKey: string, people: Person[]): void {
 }
 
 export function renderTrophies(states: TrophyState[] = computeTrophyStates(save, levelShown.lv)): void {
-  const rows = states
-    .slice()
-    .sort((a, b) => Number(a.done) - Number(b.done) || b.ratio - a.ratio || b.reached - a.reached);
   const got = states.reduce((n, s) => n + s.reached, 0);
   const all = states.reduce((n, s) => n + s.track.steps.length, 0);
   byId('trophyCount').innerHTML = `<b>${got}</b> / ${all}`;
@@ -121,13 +175,78 @@ export function renderTrophies(states: TrophyState[] = computeTrophyStates(save,
     document.getElementById('trophyProgress'),
     renderProgressMeter(got, all, { tone: 'gold', label: '奖杯进度' }),
   );
-  byId('trophyList').innerHTML = rows
+
+  const nearCount = states.filter((s) => !s.done && s.ratio >= 0.5).length;
+  const doneCount = states.filter((s) => s.done).length;
+  const activeCount = states.length - doneCount;
+
+  const filtersEl = document.getElementById('trophyFilters');
+  if (filtersEl) {
+    const statusPills: Array<[typeof app.trophyStatus, string, number]> = [
+      ['all', '全部', states.length],
+      ['near', '即将达成', nearCount],
+      ['active', '进行中', activeCount],
+      ['done', '已完成', doneCount],
+    ];
+    const catPills: Array<[typeof app.trophyCategory, string]> = [
+      ['all', '全类别'],
+      ['progress', '开包进度'],
+      ['breadth', '收集广度'],
+      ['stats', '属性天赋'],
+      ['habits', '运气习惯'],
+    ];
+    filtersEl.innerHTML = `
+      <div class="trophy-filter-row" role="group" aria-label="奖杯状态筛选">
+        ${statusPills
+          .map(
+            ([id, label, cnt]) =>
+              `<button type="button" class="tf-pill" data-trophy-status="${id}" aria-pressed="${app.trophyStatus === id}"><span>${label}</span><b>${cnt}</b></button>`,
+          )
+          .join('')}
+      </div>
+      <div class="trophy-filter-row trophy-filter-row--cats" role="group" aria-label="奖杯类别筛选">
+        ${catPills
+          .map(
+            ([id, label]) =>
+              `<button type="button" class="tf-pill tf-pill--cat" data-trophy-cat="${id}" aria-pressed="${app.trophyCategory === id}">${label}</button>`,
+          )
+          .join('')}
+      </div>
+    `;
+    if (getLang() !== 'zh') trNode(filtersEl);
+  }
+
+  let rows = states.slice();
+  if (app.trophyStatus === 'near') rows = rows.filter((s) => !s.done && s.ratio >= 0.5);
+  else if (app.trophyStatus === 'active') rows = rows.filter((s) => !s.done);
+  else if (app.trophyStatus === 'done') rows = rows.filter((s) => s.done);
+  if (app.trophyCategory !== 'all') {
+    rows = rows.filter((s) => trophyCategoryOf(s.track.id) === app.trophyCategory);
+  }
+  rows.sort((a, b) => Number(a.done) - Number(b.done) || b.ratio - a.ratio || b.reached - a.reached);
+
+  const listEl = byId('trophyList');
+  if (rows.length === 0) {
+    listEl.innerHTML = renderEmptyState({
+      icon: 'emptyPack',
+      title: '该筛选下暂无奖杯',
+      subtitle: '切换其他状态或类别查看全部成就进度',
+    });
+    if (getLang() !== 'zh') trNode(listEl);
+    return;
+  }
+
+  listEl.innerHTML = rows
     .map((s, i) => {
       const { track } = s;
       const pips = track.steps.map((_, k) => `<i class="${k < s.reached ? 'on' : ''}"></i>`).join('');
-      return `<div class="trophy-row${s.done ? ' done' : ''}${s.reached ? '' : ' none'}" style="--i:${Math.min(i, 14)}">${cupIcon(stepGrade(track, s.reached - 1))}<div class="t-main"><div class="t-head"><b>${track.name}</b><span class="t-pips">${pips}</span></div><div class="t-goal">${track.goal(s.target)}</div>${s.done ? '' : `<div class="t-bar"><i style="width:${Math.round(s.ratio * 100)}%"></i></div>`}</div>${s.done ? '' : `<span class="t-num">${number(Math.min(s.value, s.target))}/${number(s.target)}</span>`}</div>`;
+      const nextGrade = !s.done ? stepGrade(track, s.level) : -1;
+      const nextExp = nextGrade >= 0 ? (LEVEL_CHARGE[nextGrade] ?? 0) : 0;
+      const expTag = nextExp > 0 ? `<span class="t-exp-pill">exp+${nextExp}</span>` : '';
+      return `<div class="trophy-row${s.done ? ' done' : ''}${s.reached ? '' : ' none'}" style="--i:${Math.min(i, 14)}">${cupIcon(stepGrade(track, s.reached - 1))}<div class="t-main"><div class="t-head"><b>${track.name}</b><span class="t-pips">${pips}</span>${expTag}</div><div class="t-goal">${track.goal(s.target)}</div>${s.done ? '' : `<div class="t-bar"><i style="width:${Math.round(s.ratio * 100)}%"></i></div>`}</div>${s.done ? '' : `<span class="t-num">${number(Math.min(s.value, s.target))}/${number(s.target)}</span>`}</div>`;
     })
     .join('');
+  if (getLang() !== 'zh') trNode(listEl);
 }
 
 export function showTrophies(): void {
@@ -148,6 +267,28 @@ export function bindTrophyEvents(): void {
 
   trophyBanner.addEventListener('click', () => {
     if (!app.opening && (app.screen !== 'result' || !app.revealQueue.length)) showTrophies();
+  });
+
+  document.getElementById('trophyFilters')?.addEventListener('click', (event) => {
+    const statusBtn = (event.target as Element).closest<HTMLButtonElement>('[data-trophy-status]');
+    if (statusBtn) {
+      const next = statusBtn.dataset.trophyStatus as typeof app.trophyStatus;
+      if (app.trophyStatus !== next) {
+        sfx('tick');
+        app.trophyStatus = next;
+        renderTrophies();
+      }
+      return;
+    }
+    const catBtn = (event.target as Element).closest<HTMLButtonElement>('[data-trophy-cat]');
+    if (catBtn) {
+      const next = catBtn.dataset.trophyCat as typeof app.trophyCategory;
+      if (app.trophyCategory !== next) {
+        sfx('tick');
+        app.trophyCategory = next;
+        renderTrophies();
+      }
+    }
   });
 
   byId('trophyButton').addEventListener('click', showTrophies);

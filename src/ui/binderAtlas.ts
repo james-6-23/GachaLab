@@ -6,19 +6,23 @@ import {
   computeCelebrityAtlas,
   computeThemeAlbums,
   computeTimeline,
+  getChapterMilestones,
+  getThemeReward,
+  type CollectionReward,
   type EraId,
 } from '@/core/collections';
 import { RARITIES } from '@/data/abilities';
-import { loadCollectedPerson, save } from '@/core/store';
+import { addChronicles, loadCollectedPerson, save, storeSave } from '@/core/store';
 import { icon } from '@/render/icons';
-import { sfx } from '@/render/audio';
+import { panFromElement, sfx } from '@/render/audio';
+import { floatDots, ripples } from '@/render/effects';
 import { portrait } from '@/render/pixelPortrait';
 import { app, byId } from '@/ui/appContext';
 import { renderEmptyState } from '@/ui/components';
 import { trNode } from '@/ui/i18nDom';
 import { renderPerson } from '@/ui/cardView';
 
-export type BinderMode = 'cards' | 'famous' | 'themes' | 'timeline';
+export type BinderMode = 'cards' | 'famous' | 'themes' | 'timeline' | 'map';
 
 const FAMOUS_PAGE_SIZE = 36;
 const TIMELINE_BATCH_SIZE = 40;
@@ -61,6 +65,7 @@ async function paintAtlasPortraits(container: HTMLElement, epoch: number): Promi
 function renderFamousAtlas(container: HTMLElement, epoch: number): void {
   const { chapters, collectedUnique, totalUnique } = computeCelebrityAtlas(save.keys);
   const lang = getLang();
+  const claimedSet = new Set(save.claimedRewards ?? []);
 
   if (!atlasState.chapterId) {
     const pct = totalUnique ? Math.round((collectedUnique / totalUnique) * 100) : 0;
@@ -69,7 +74,7 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
         <div class="atlas-hero-top">
           <div>
             <h3 class="atlas-hero-title">人类群星名人录</h3>
-            <p class="atlas-hero-sub">按专题与领域收录载入史册的真实人物</p>
+            <p class="atlas-hero-sub">按专题与领域收录载入史册的真实人物，达成阶段目标可领卡包与史料</p>
           </div>
           <div class="atlas-hero-stat"><strong>${number(collectedUnique)}</strong> / ${number(totalUnique)}<span> (${pct}%)</span></div>
         </div>
@@ -79,15 +84,26 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
         ${chapters
           .map((ch) => {
             const done = ch.total > 0 && ch.collected >= ch.total;
-            return `<button type="button" class="chapter-card${done ? ' is-done' : ''}" data-chapter="${ch.id}" role="listitem">
-              <div class="chapter-head">
-                <strong class="chapter-name">${safe(ch.name)}</strong>
-                <span class="chapter-count">${done ? '已集齐 ✓' : `${ch.collected} / ${ch.total}`}</span>
-              </div>
-              <p class="chapter-sub">${safe(ch.subtitle)}</p>
-              <progress class="atlas-progress atlas-progress--sm" value="${ch.collected}" max="${Math.max(1, ch.total)}" aria-label="${safe(ch.name)}进度"></progress>
-              <div class="chapter-hint"><span class="chapter-hint-label">常见来源：</span><span>${safe(ch.packHint)}</span></div>
-            </button>`;
+            const milestones = getChapterMilestones(ch);
+            const claimable = milestones.find((m) => ch.collected >= m.target && !claimedSet.has(m.id));
+            const nextMilestone = milestones.find((m) => ch.collected < m.target);
+            const rewardFoot = claimable
+              ? `<button type="button" class="reward-claim-btn" data-claim-reward="${claimable.id}"><span aria-hidden="true">${icon('sparkle')}</span><span>领取阶段奖励（${claimable.target}人）：${safe(claimable.label)}</span></button>`
+              : nextMilestone
+                ? `<div class="chapter-reward-next">满 ${nextMilestone.target} 人可领：${safe(nextMilestone.label)}</div>`
+                : `<div class="chapter-reward-done">全部阶段奖励已领取 ✓</div>`;
+            return `<article class="chapter-card${done ? ' is-done' : ''}${claimable ? ' has-reward' : ''}" role="listitem">
+              <button type="button" class="chapter-card-main" data-chapter="${ch.id}">
+                <div class="chapter-head">
+                  <strong class="chapter-name">${safe(ch.name)}</strong>
+                  <span class="chapter-count">${done ? '已集齐 ✓' : `${ch.collected} / ${ch.total}`}</span>
+                </div>
+                <p class="chapter-sub">${safe(ch.subtitle)}</p>
+                <progress class="atlas-progress atlas-progress--sm" value="${ch.collected}" max="${Math.max(1, ch.total)}" aria-label="${safe(ch.name)}进度"></progress>
+                <div class="chapter-hint"><span class="chapter-hint-label">常见来源：</span><span>${safe(ch.packHint)}</span></div>
+              </button>
+              ${rewardFoot}
+            </article>`;
           })
           .join('')}
       </div>
@@ -118,6 +134,7 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
     atlasState.famousPage * FAMOUS_PAGE_SIZE,
     (atlasState.famousPage + 1) * FAMOUS_PAGE_SIZE,
   );
+  const chapterMilestones = getChapterMilestones(chapter);
 
   container.innerHTML = `
     <div class="atlas-chapter-bar">
@@ -131,6 +148,25 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
         <button type="button" data-famous-filter="owned" aria-pressed="${atlasState.famousFilter === 'owned'}">已收录</button>
         <button type="button" data-famous-filter="missing" aria-pressed="${atlasState.famousFilter === 'missing'}">未收录</button>
       </div>
+    </div>
+    <div class="chapter-milestones" role="list" aria-label="章节阶段奖励">
+      ${chapterMilestones
+        .map((m) => {
+          const unlocked = chapter.collected >= m.target;
+          const claimed = claimedSet.has(m.id);
+          return `<div class="chapter-ms-pill${claimed ? ' is-claimed' : unlocked ? ' is-ready' : ''}" role="listitem">
+            <span class="chapter-ms-goal">${m.target} 人</span>
+            <span class="chapter-ms-reward">${safe(m.label)}</span>
+            ${
+              claimed
+                ? '<span class="chapter-ms-state">已领取 ✓</span>'
+                : unlocked
+                  ? `<button type="button" class="reward-claim-btn reward-claim-btn--sm" data-claim-reward="${m.id}">领取</button>`
+                  : `<span class="chapter-ms-state">${chapter.collected}/${m.target}</span>`
+            }
+          </div>`;
+        })
+        .join('')}
     </div>
     ${
       slice.length === 0
@@ -187,6 +223,7 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
 function renderThemeAlbums(container: HTMLElement): void {
   const albums = computeThemeAlbums(save.keys);
   const completed = albums.filter((a) => a.done).length;
+  const claimedSet = new Set(save.claimedRewards ?? []);
   const lang = getLang();
 
   container.innerHTML = `
@@ -194,7 +231,7 @@ function renderThemeAlbums(container: HTMLElement): void {
       <div class="atlas-hero-top">
         <div>
           <h3 class="atlas-hero-title">主题收集册</h3>
-          <p class="atlas-hero-sub">每个卡槽都可逐个填满，点击已点亮的卡槽即可直达代表卡片</p>
+          <p class="atlas-hero-sub">每个卡槽都可逐个填满，达成整册可领取限定卡包、宝箱与史料奖励</p>
         </div>
         <div class="atlas-hero-stat"><strong>${completed}</strong> / ${albums.length}<span> 已达成</span></div>
       </div>
@@ -202,14 +239,17 @@ function renderThemeAlbums(container: HTMLElement): void {
     </div>
     <div class="theme-grid" role="list">
       ${albums
-        .map(
-          (album) => `<article class="theme-card${album.done ? ' is-done' : ''}" role="listitem">
+        .map((album) => {
+          const reward = getThemeReward(album.id);
+          const claimed = claimedSet.has(reward.id);
+          const canClaim = album.done && !claimed;
+          return `<article class="theme-card${album.done ? ' is-done' : ''}${canClaim ? ' has-reward' : ''}" role="listitem">
             <div class="theme-head">
               <div>
                 <h4>${safe(album.name)}</h4>
                 <p>${safe(album.description)}</p>
               </div>
-              <span class="theme-status">${album.done ? '已达成 ✓' : `${album.current} / ${album.target}`}</span>
+              <span class="theme-status">${claimed ? '已领奖励 ✓' : album.done ? '可领奖励 ★' : `${album.current} / ${album.target}`}</span>
             </div>
             <progress class="atlas-progress atlas-progress--sm" value="${album.current}" max="${album.target}" aria-label="${safe(album.name)}进度"></progress>
             <div class="theme-slots">
@@ -228,8 +268,18 @@ function renderThemeAlbums(container: HTMLElement): void {
                 })
                 .join('')}
             </div>
-          </article>`,
-        )
+            <div class="theme-reward-bar">
+              <span class="theme-reward-label">达成奖励：${safe(reward.label)}</span>
+              ${
+                canClaim
+                  ? `<button type="button" class="reward-claim-btn reward-claim-btn--sm" data-claim-reward="${reward.id}"><span aria-hidden="true">${icon('sparkle')}</span><span>领取奖励</span></button>`
+                  : claimed
+                    ? '<span class="theme-reward-done">已领取 ✓</span>'
+                    : ''
+              }
+            </div>
+          </article>`;
+        })
         .join('')}
     </div>
   `;
@@ -310,10 +360,60 @@ export function renderBinderAtlas(mode: Exclude<BinderMode, 'cards'>): void {
   else renderTimelineView(container, epoch);
 }
 
+function resolveClaimableReward(rewardId: string): CollectionReward | null {
+  save.claimedRewards ??= [];
+  if (save.claimedRewards.includes(rewardId)) return null;
+  if (rewardId.startsWith('theme:')) {
+    const albumId = rewardId.slice('theme:'.length);
+    const album = computeThemeAlbums(save.keys).find((a) => a.id === albumId);
+    if (!album || !album.done) return null;
+    return getThemeReward(albumId);
+  }
+  if (rewardId.startsWith('atlas:')) {
+    const [, chapterId] = rewardId.split(':');
+    const chapter = computeCelebrityAtlas(save.keys).chapters.find((c) => c.id === chapterId);
+    if (!chapter) return null;
+    const ms = getChapterMilestones(chapter).find((m) => m.id === rewardId);
+    if (!ms || chapter.collected < ms.target) return null;
+    return ms;
+  }
+  return null;
+}
+
+function claimCollectionReward(rewardId: string, trigger: HTMLElement): boolean {
+  const reward = resolveClaimableReward(rewardId);
+  if (!reward) return false;
+  save.claimedRewards ??= [];
+  save.claimedRewards.push(reward.id);
+  save.packs[reward.packKey] = (save.packs[reward.packKey] ?? 0) + reward.packCount;
+  if (reward.chests > 0) save.chests = (save.chests ?? 0) + reward.chests;
+  if (reward.chronicles > 0) addChronicles(reward.chronicles);
+  storeSave();
+  sfx('trophyUnlock', 3, null, { pan: panFromElement(trigger) });
+  const r = trigger.getBoundingClientRect();
+  if (r.width) {
+    floatDots(r.x + r.width / 2, r.y + r.height / 2, 3, 28, 70);
+    ripples(r.x + r.width / 2, r.y + r.height / 2, '#f5b726', 2, 110, 0.75, 0.09);
+  }
+  app.hooks.renderTray();
+  app.hooks.renderLevel();
+  app.hooks.updateMarketDot();
+  return true;
+}
+
 export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
   const container = byId('binderAtlas');
   container.addEventListener('click', (event) => {
     const target = event.target as Element;
+
+    const claimBtn = target.closest<HTMLButtonElement>('[data-claim-reward]');
+    if (claimBtn) {
+      event.stopPropagation();
+      if (claimCollectionReward(claimBtn.dataset.claimReward!, claimBtn)) {
+        rerenderBinder();
+      }
+      return;
+    }
 
     const chapterBtn = target.closest<HTMLElement>('[data-chapter]');
     if (chapterBtn) {

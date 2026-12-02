@@ -145,6 +145,7 @@
       </div>
       <div class="toy-page-progress" id="trophyProgress"></div>
     </header>
+    <div class="trophy-filters" id="trophyFilters"></div>
     <div class="trophy-list" id="trophyList"></div>
   </section>
   <section class="binder" id="binderView" hidden aria-labelledby="binderTitle">
@@ -166,12 +167,23 @@
     </div>
     <div class="binder-controls" id="binderControls">
       <div class="binder-tabs"><button id="allTab" aria-pressed="true">全部</button><button id="favoritesTab" aria-pressed="false">已收藏</button></div>
+      <button type="button" class="binder-chip-toggle" id="binderFamousBtn" aria-pressed="false">仅看名人</button>
+      <div class="binder-search-wrap">
+        <svg class="binder-search-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3.2 3.2"/></svg>
+        <input type="search" id="binderSearch" class="binder-search-input" placeholder="搜姓名、国家、职业、时代、愿望…" autocomplete="off" aria-label="搜索图鉴卡片">
+        <button type="button" id="binderSearchClear" class="binder-search-clear" aria-label="清除搜索" hidden>×</button>
+      </div>
+      <div class="binder-sort binder-region-wrap">
+        <select id="binderRegionSelect" aria-label="按大区筛选"></select>
+        <svg class="binder-sort-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
+      </div>
       <div class="binder-sort">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2 4h12M2 8h9M2 12h6"/></svg>
         <select id="binderSort" aria-label="图鉴排序" title="从高到低排序"></select>
         <svg class="binder-sort-chevron" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 4.5 3 3 3-3"/></svg>
       </div>
       <div class="tier-filter" id="tierFilter"></div>
+      <span class="binder-search-count" id="binderSearchCount" hidden></span>
     </div>
     <div id="binderList" class="binder-list"></div>
     <nav class="pager" id="binderPager" hidden aria-label="翻页"></nav>
