@@ -10,9 +10,7 @@ import {
 } from '@/data/packs';
 import { baseLeft, goldNeed, goldTaken, shelfSlot } from '@/core/progression';
 import {
-  CHRONICLE_WORKSHOP,
   PICK3_SLOT_TAGS,
-  WISH_THEMES,
   packDisplayName,
   packTierOfKey,
 } from '@/core/gameplay';
@@ -30,7 +28,6 @@ import { show } from '@/ui/views';
 
 const FREE_CLAIM_LABEL = '免费领取<i class="entry-badge" aria-hidden="true">1</i>';
 let marketTimer: any = 0;
-let workshopFilter: 'all' | 'era' | 'culture' = 'all';
 
 function goldClaimableCount(m: MarketState, lv: number): number {
   if (goldTaken(m, lv)) return 0;
@@ -113,12 +110,6 @@ function renderMarketExtras(): void {
 
   const choice = marketChoiceState();
   const picked = choice.picked;
-  const chronicles = save.chronicles ?? 0;
-  const activeWish = save.wishFocus ?? null;
-  const filteredWorkshop =
-    workshopFilter === 'all'
-      ? CHRONICLE_WORKSHOP
-      : CHRONICLE_WORKSHOP.filter((w) => w.category === workshopFilter);
 
   host.innerHTML = `
     <div class="market-extra-block market-pick3-block">
@@ -140,61 +131,6 @@ function renderMarketExtras(): void {
               <div class="offer-pack"><canvas data-mini="${key}" aria-hidden="true"></canvas></div>
               <div class="offer-name">${safe(name)}</div>
               <button type="button" class="claim" data-pick3="${idx}" ${picked !== null ? 'disabled' : ''}>${isPicked ? '已选择 ✓' : lockedOut ? '已错过' : '选这一包'}</button>
-            </div>`;
-          })
-          .join('')}
-      </div>
-    </div>
-
-    <div class="market-extra-block market-wish-block">
-      <div class="meb-head">
-        <div>
-          <h3 class="meb-title">心愿共鸣 <span class="meb-badge meb-badge--soft">已共鸣 ${save.wishResonated ?? 0} 次</span></h3>
-          <p class="meb-sub">选定一类人生心愿后，开包更易遇见怀揣同类愿望的人物，命中时额外获赠 +2 史料</p>
-        </div>
-        ${activeWish ? '<button type="button" class="meb-clear-btn" data-wish-focus="">关闭共鸣</button>' : ''}
-      </div>
-      <div class="wish-theme-grid" role="group" aria-label="心愿共鸣主题">
-        ${WISH_THEMES.map(
-          (w) => `<button type="button" class="wish-theme-pill" data-wish-focus="${w.id}" aria-pressed="${activeWish === w.id}">
-            <strong>${w.name}</strong>
-            <small>${w.subtitle}</small>
-          </button>`,
-        ).join('')}
-      </div>
-    </div>
-
-    <div class="market-extra-block market-workshop-block">
-      <div class="meb-head">
-        <div>
-          <h3 class="meb-title">史料工坊 · 定向兑换</h3>
-          <p class="meb-sub">每次开包、重复名人拓片与收集里程碑均会沉淀史料，可随时定向兑换所需主题包</p>
-        </div>
-        <div class="workshop-balance" aria-label="当前史料余额">
-          <span class="wb-icon" aria-hidden="true">${icon('sparkle')}</span>
-          <span>史料</span>
-          <strong id="chronicleBalance">${chronicles}</strong>
-        </div>
-      </div>
-      <div class="workshop-tabs" role="group" aria-label="史料工坊分类">
-        <button type="button" class="tf-pill" data-ws-filter="all" aria-pressed="${workshopFilter === 'all'}">全部定向</button>
-        <button type="button" class="tf-pill" data-ws-filter="era" aria-pressed="${workshopFilter === 'era'}">时代定向</button>
-        <button type="button" class="tf-pill" data-ws-filter="culture" aria-pressed="${workshopFilter === 'culture'}">文明与名人</button>
-      </div>
-      <div class="workshop-grid" role="list">
-        ${filteredWorkshop
-          .map((item) => {
-            const afford = chronicles >= item.cost;
-            const shelf = shelfOf(item.packKey);
-            return `<div class="ws-card shelf-${shelf}${afford ? '' : ' is-short'}" role="listitem">
-              <div class="ws-pack"><canvas data-mini="${item.packKey}" aria-hidden="true"></canvas></div>
-              <div class="ws-body">
-                <span class="ws-tag">${item.tag}</span>
-                <strong class="ws-name">${safe(packDisplayName(item.packKey))}</strong>
-                <button type="button" class="ws-buy-btn" data-ws-buy="${item.packKey}" data-ws-cost="${item.cost}" ${afford ? '' : 'disabled'}>
-                  <span>${item.cost} 史料兑换</span>
-                </button>
-              </div>
             </div>`;
           })
           .join('')}
@@ -427,54 +363,6 @@ export function bindMarketEvents(): void {
       setTimeout(() => {
         renderMarketExtras();
       }, 360);
-      return;
-    }
-
-    // Wish Resonance toggle
-    const wishBtn = target.closest<HTMLButtonElement>('[data-wish-focus]');
-    if (wishBtn) {
-      const next = wishBtn.dataset.wishFocus || null;
-      save.wishFocus = save.wishFocus === next ? null : next;
-      storeSave();
-      sfx(save.wishFocus ? 'contemporaryEncounter' : 'tick', 1, null, { pan: panFromElement(wishBtn) });
-      renderMarketExtras();
-      return;
-    }
-
-    // Workshop category filter
-    const wsFilter = target.closest<HTMLButtonElement>('[data-ws-filter]');
-    if (wsFilter) {
-      const next = wsFilter.dataset.wsFilter as 'all' | 'era' | 'culture';
-      if (workshopFilter !== next) {
-        sfx('tick');
-        workshopFilter = next;
-        renderMarketExtras();
-      }
-      return;
-    }
-
-    // Chronicle Workshop exchange
-    const wsBuy = target.closest<HTMLButtonElement>('[data-ws-buy]');
-    if (wsBuy) {
-      const key = wsBuy.dataset.wsBuy!;
-      const cost = Number(wsBuy.dataset.wsCost);
-      if (wsBuy.disabled || (save.chronicles ?? 0) < cost) {
-        sfx('softDeny', 0, null, { pan: panFromElement(wsBuy) });
-        return;
-      }
-      save.chronicles = Math.max(0, (save.chronicles ?? 0) - cost);
-      save.packs[key] = (save.packs[key] ?? 0) + 1;
-      storeSave();
-      const tier = packTierOfKey(key);
-      sfx('claim', tier, null, { pan: panFromElement(wsBuy) });
-      const rect = wsBuy.closest('.ws-card')?.getBoundingClientRect();
-      if (rect && rect.width) {
-        floatDots(rect.x + rect.width / 2, rect.y + rect.height / 2, tier, 24, 52);
-        ripples(rect.x + rect.width / 2, rect.y + rect.height / 2, VIVID_TIER_COLORS[tier] ?? VIVID_TIER_COLORS[0], 2, 95, 0.7, 0.08);
-      }
-      app.hooks.trophyBump('market');
-      app.hooks.renderTray();
-      renderMarketExtras();
       return;
     }
 

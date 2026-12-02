@@ -11,6 +11,7 @@ const TAB_KEYS: Readonly<Record<string, string>> = {
   '2': 'binderButton',
   '3': 'trophyButton',
   '4': 'marketButton',
+  '5': 'workshopButton',
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {

@@ -553,6 +553,7 @@ export function bindSettingsEvents(): void {
     renderLevel();
     app.hooks.paintBinderSort();
     if (app.screen === 'market') renderMarket();
+    if (app.screen === 'workshop') app.hooks.renderWorkshop();
     if (app.screen === 'trophy') renderTrophies();
     if (app.screen === 'binder') renderBinder();
     if (app.screen === 'result' && app.viewed && !app.hooks.isSpreadActive()) {

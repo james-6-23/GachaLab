@@ -250,6 +250,7 @@ html.tab-layout #frame > main {
 
   body[data-screen='binder'] .frame,
   body[data-screen='market'] .frame,
+  body[data-screen='workshop'] .frame,
   body[data-screen='trophy'] .frame {
     max-width: min(92vw, 760px);
   }

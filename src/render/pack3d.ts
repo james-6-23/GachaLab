@@ -391,7 +391,7 @@ export function miniLoop(now){
     if(performance.now()<miniInputUntil){clearTimeout(miniInputTimer);miniInputTimer=setTimeout(kickMini,Math.ceil(miniInputUntil-performance.now())+1);continue;}
     const kept=cacheGet(miniCache,item.key+'|'+item.phase+'|'+w);
     if(kept){if(c.width!==w){c.width=w;c.height=Math.round(c.clientHeight*2);}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(kept,0,0);item.fallback=false;}
-    else if(rendered>=(mobileRender?1:2)){more=true;continue;}
+    else if(rendered>=(mobileRender?2:5)){more=true;continue;}
     else{
       rendered++;if(!miniPack.tried)initMiniPack();
       if(miniPack.ok&&!miniPack.gl.isContextLost()){drawMini(item,(item.phase*1.3+.6)*1000);item.fallback=false;}

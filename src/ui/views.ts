@@ -15,17 +15,19 @@ export const views: Record<ScreenName, HTMLElement> = {
   binder: byId('binderView'),
   market: byId('marketView'),
   trophy: byId('trophyView'),
+  workshop: byId('workshopView'),
 };
 
 export const mainViewport = document.querySelector('#frame>main') as HTMLElement;
 export const sharedDock = byId('sharedDock');
-export const tabIds: Record<'home' | 'binder' | 'trophy' | 'market', string> = {
+export const tabIds: Record<'home' | 'binder' | 'trophy' | 'market' | 'workshop', string> = {
   home: 'homeButton',
   binder: 'binderButton',
   trophy: 'trophyButton',
   market: 'marketButton',
+  workshop: 'workshopButton',
 };
-export const tabScroll: Record<string, number> = { home: 0, binder: 0, trophy: 0, market: 0 };
+export const tabScroll: Record<string, number> = { home: 0, binder: 0, trophy: 0, market: 0, workshop: 0 };
 
 export function updateSharedDock(target: ScreenName): void {
   const isTab = Object.prototype.hasOwnProperty.call(tabIds, target);

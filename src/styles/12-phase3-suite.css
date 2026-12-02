@@ -488,10 +488,14 @@
 }
 
 /* ---------- Bundle B: Market Pick-3, Wish Resonance & Chronicle Workshop ---------- */
-.market-extras {
+.market-extras,
+.workshop-body-stack {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.market-extras {
   margin-top: 20px;
 }
 

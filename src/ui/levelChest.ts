@@ -145,7 +145,7 @@ export function renderDock(): void {
     return open;
   });
   if (changed) {
-    (document.querySelector('.home-entries') as HTMLElement).style.gridTemplateColumns = `repeat(${3 + Number(shown[0])},1fr)`;
+    (document.querySelector('.home-entries') as HTMLElement).style.gridTemplateColumns = `repeat(${4 + Number(shown[0])},1fr)`;
     dockReady = true;
     requestAnimationFrame(() => app.hooks.fitDock());
   }

@@ -150,6 +150,10 @@ select:focus-visible {
   background: linear-gradient(180deg, #fff6c9 0%, #ffdf73 100%);
 }
 
+.toy-page-badge--workshop {
+  background: linear-gradient(180deg, #f3ecff 0%, #d4beff 100%);
+}
+
 .toy-page-head h2 {
   margin: 0 !important;
   font-size: 24px;

@@ -136,7 +136,17 @@
     </div>
     <div class="market-bar"><span class="market-bar-icon" data-icon="clock" aria-hidden="true"></span><p class="market-timer" id="marketTimer"></p></div>
     <div class="market-grid" id="marketGrid"></div>
-    <section class="market-extras" id="marketExtras" aria-label="精选与工坊"></section>
+    <section class="market-extras" id="marketExtras" aria-label="精选三选一"></section>
+  </section>
+  <section class="market workshop" id="workshopView" hidden aria-labelledby="workshopTitle">
+    <header class="toy-page-head">
+      <div class="toy-page-title">
+        <span class="toy-page-badge toy-page-badge--workshop" data-entry="workshop" aria-hidden="true"></span>
+        <h2 id="workshopTitle">工坊</h2>
+      </div>
+      <div class="toy-page-stats" id="workshopSummary"></div>
+    </header>
+    <div class="workshop-body-stack" id="workshopBody"></div>
   </section>
   <section class="market trophy" id="trophyView" hidden aria-labelledby="trophyTitle">
     <header class="toy-page-head toy-page-head--trophy">
@@ -205,6 +215,7 @@
       <button type="button" class="entry" id="binderButton" aria-label="图鉴"><span class="entry-icon" data-entry="binder" aria-hidden="true"></span><span>图鉴</span><kbd class="desk-kbd" aria-hidden="true">2</kbd></button>
       <button type="button" class="entry" id="trophyButton" aria-label="奖杯"><span class="entry-icon" data-entry="trophy" aria-hidden="true"></span><span>奖杯</span><kbd class="desk-kbd" aria-hidden="true">3</kbd></button>
       <button type="button" class="entry" id="marketButton" aria-label="市场"><span class="entry-icon" data-entry="market" aria-hidden="true"></span><span>市场</span><kbd class="desk-kbd" aria-hidden="true">4</kbd></button>
+      <button type="button" class="entry" id="workshopButton" aria-label="工坊"><span class="entry-icon" data-entry="workshop" aria-hidden="true"></span><span>工坊</span><kbd class="desk-kbd" aria-hidden="true">5</kbd></button>
     </nav>
     <button type="button" class="desk-hud" id="deskHud" aria-label="查看我的历史档案与欧气统计" title="点击查看我的历史档案">
       <div class="desk-hud-stat"><span>已收录</span><b id="deskCardsCount">0</b></div>

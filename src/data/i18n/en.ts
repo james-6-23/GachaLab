@@ -400,6 +400,8 @@ delete enPack.wishMap;})();
     '已开卡包': 'Packs Opened',
     '点亮大区': 'Regions Lit',
     '史料余额': 'Chronicles',
+    '工坊': 'Workshop',
+    '未开启': 'Off',
   });
 
   // Warren Buffett wishes

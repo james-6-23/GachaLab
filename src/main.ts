@@ -34,6 +34,7 @@ import {
 } from '@/ui/packOpener';
 import { bindBinderEvents, showBinder } from '@/ui/binder';
 import { bindMarketEvents, updateMarketDot } from '@/ui/market';
+import { bindWorkshopEvents } from '@/ui/workshop';
 import { bindShareGiftEvents } from '@/ui/shareGift';
 import {
   bindLevelChestEvents,
@@ -61,6 +62,7 @@ async function bootstrap(): Promise<void> {
   bindPackOpenerEvents(playCharge);
   bindBinderEvents();
   bindMarketEvents();
+  bindWorkshopEvents();
   bindShareGiftEvents();
   bindLevelChestEvents();
   bindTrophyEvents();

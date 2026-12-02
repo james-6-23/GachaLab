@@ -585,6 +585,7 @@ h2 {
   /* 5. Spacious Multi-Column Galleries: Binder, Market, Trophy */
   #binderView,
   #marketView,
+  #workshopView,
   #trophyView {
     max-width: 1120px;
     width: 100%;
