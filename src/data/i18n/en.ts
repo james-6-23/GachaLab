@@ -136,6 +136,7 @@ delete enPack.wishMap;})();
     '隐私政策': 'Privacy policy',
     '联系': 'Contact',
     '主页': 'Home',
+    '1000亿分之一 · 返回开包': '1 in 100 Billion · Back to Open',
     '投资家': 'Investor',
     '基础包连抽': 'Open all basic packs',
     '停止连抽': 'Stop auto-open',

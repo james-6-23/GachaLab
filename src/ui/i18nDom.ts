@@ -113,6 +113,10 @@ export async function setLang(code: LocaleCode, persist = true): Promise<void> {
   if (heading.lastChild) heading.lastChild.nodeValue = tr('分之一');
   byId('gameTagline').textContent = tr('从地球历史上的所有人类中抽一个！');
   document.title = tr('1000亿分之一');
+  const openTabText = code === 'en' ? 'Open' : code === 'zh-Hant' ? '開包' : '开包';
+  const homeTabLabel = document.getElementById('homeTabLabel');
+  if (homeTabLabel) homeTabLabel.textContent = openTabText;
+  document.getElementById('homeButton')?.setAttribute('aria-label', openTabText);
   if (persist) {
     try {
       localStorage.setItem(LANG_KEY, code);
