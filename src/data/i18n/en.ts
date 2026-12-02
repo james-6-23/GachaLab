@@ -373,6 +373,7 @@ delete enPack.wishMap;})();
     '中南半岛与南洋群岛': 'Indochina & Maritime Southeast Asia',
     '澳洲大陆、新西兰与波利尼西亚': 'Australia, New Zealand & Polynesia',
     '精选三选一': 'Curated Pick-1-of-3',
+    '下轮刷新': 'Next refresh',
     '本轮可选 1 包': 'Choose 1 pack',
     '本轮已选择 ✓': 'Chosen ✓',
     '三选一待选': 'Pick 1 of 3',

@@ -88,6 +88,13 @@ function renderBaseOffer(): void {
   mountMiniPack(box.querySelector('canvas'), BASE_GIFT, 1.1, 0.05);
 }
 
+function formatHms(seconds: number): string {
+  const s = Math.max(0, Math.ceil(seconds));
+  return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60]
+    .map((v) => String(v).padStart(2, '0'))
+    .join(':');
+}
+
 function tickMarket(): void {
   const now = Date.now();
   const m = marketState(now);
@@ -96,12 +103,16 @@ function tickMarket(): void {
     return;
   }
   const shelfEnd = (shelfSlot(now) + 1) * SHELF_INTERVAL;
-  const pad = (s: number) => [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((v) => String(v).padStart(2, '0')).join(':');
-  byId('marketTimer').innerHTML = `货架重置 <b>${pad(Math.ceil((shelfEnd - now) / 1000))}</b>`;
+  const shelfLeftStr = formatHms((shelfEnd - now) / 1000);
+  byId('marketTimer').innerHTML = `货架重置 <b>${shelfLeftStr}</b>`;
+  const pick3Timer = document.getElementById('pick3Timer');
+  if (pick3Timer && pick3Timer.textContent !== shelfLeftStr) {
+    pick3Timer.textContent = shelfLeftStr;
+  }
   const left = baseLeft(m);
   const box = byId('baseOffer');
   if (box && box.classList.contains('taken') !== left > 0) renderBaseOffer();
-  else if (left) byId('baseTimer').innerHTML = `重置 <b>${pad(Math.ceil(left / 1000))}</b>`;
+  else if (left) byId('baseTimer').innerHTML = `重置 <b>${formatHms(left / 1000)}</b>`;
 }
 
 function renderMarketExtras(): void {
@@ -109,8 +120,11 @@ function renderMarketExtras(): void {
   if (!host) return;
   host.querySelectorAll('canvas').forEach(unmountMiniPack);
 
-  const choice = marketChoiceState();
+  const now = Date.now();
+  const choice = marketChoiceState(now);
   const picked = choice.picked;
+  const shelfEnd = (shelfSlot(now) + 1) * SHELF_INTERVAL;
+  const countdown = formatHms((shelfEnd - now) / 1000);
 
   host.innerHTML = `
     <div class="market-extra-block market-pick3-block">
@@ -119,6 +133,7 @@ function renderMarketExtras(): void {
           <h3 class="meb-title">精选三选一 <span class="meb-badge${picked === null ? ' is-ready' : ''}">${picked === null ? '本轮可选 1 包' : '本轮已选择 ✓'}</span></h3>
           <p class="meb-sub">每 15 分钟随货架同步刷新，在国家稀有、时代主题与高阶名人之间权衡其一</p>
         </div>
+        <span class="pick3-timer" aria-live="off"><span class="pick3-timer-icon" aria-hidden="true">${icon('clock')}</span><span>下轮刷新</span><b id="pick3Timer">${countdown}</b></span>
       </div>
       <div class="pick3-grid" role="list">
         ${choice.options

@@ -578,6 +578,43 @@
   color: #3a2206 !important;
 }
 
+.pick3-timer {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--toy-ink-dim, #6e5e7d);
+  font-size: 11.5px;
+  font-weight: 750;
+  box-shadow: 0 2px 0 var(--toy-ink, #312144);
+  white-space: nowrap;
+}
+
+.pick3-timer-icon {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  color: #4674d6;
+}
+
+.pick3-timer-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pick3-timer b {
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  color: var(--toy-ink, #312144);
+  letter-spacing: 0.03em;
+}
+
 .pick3-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
