@@ -16,6 +16,7 @@ import { kickMini, mountMiniPack, unmountMiniPack } from '@/render/pack3d';
 import { app, byId } from '@/ui/appContext';
 import { renderStatPill, setRegionHtml } from '@/ui/components';
 import { trNode } from '@/ui/i18nDom';
+import { flyPacksToOpen } from '@/ui/packTransfer';
 import { show } from '@/ui/views';
 
 let workshopFilter: 'all' | 'era' | 'culture' = 'all';
@@ -161,6 +162,7 @@ export function bindWorkshopEvents(): void {
       storeSave();
       const tier = packTierOfKey(key);
       sfx('claim', tier, null, { pan: panFromElement(wsBuy) });
+      flyPacksToOpen([{ packKey: key, sourceEl: wsBuy, count: 1, tier }]);
       const rect = wsBuy.closest('.ws-card')?.getBoundingClientRect();
       if (rect && rect.width) {
         floatDots(rect.x + rect.width / 2, rect.y + rect.height / 2, tier, 24, 52);

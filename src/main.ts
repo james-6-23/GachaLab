@@ -48,6 +48,7 @@ import { bindTrophyEvents, checkTrophies } from '@/ui/trophy';
 import { bindSettingsEvents, fitDock, fitTitle, paintAboutButton, paintLangButton } from '@/ui/settings';
 import { bindDesktopInteractions } from '@/ui/desktop';
 import { bindArchiveProfileEvents } from '@/ui/archiveProfile';
+import { initOpenStockBadge, settlePackTransfers } from '@/ui/packTransfer';
 
 async function bootstrap(): Promise<void> {
   syncPrefsClasses();
@@ -69,6 +70,7 @@ async function bootstrap(): Promise<void> {
   bindSettingsEvents();
   bindDesktopInteractions();
   bindArchiveProfileEvents();
+  initOpenStockBadge();
 
   // Initialize 3D pack surface, procedural paper textures, and FX canvas
   if (!initPack3d()) showPackFallback();
@@ -110,6 +112,7 @@ async function bootstrap(): Promise<void> {
         }
       }
       cancelChestFlights();
+      settlePackTransfers();
       clearTransientFx();
       clearMouthFx();
       clearTimeout(labelWarmTimer);

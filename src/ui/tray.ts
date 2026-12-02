@@ -30,6 +30,7 @@ import {
 } from '@/render/pack3d';
 import { app, byId, motion } from '@/ui/appContext';
 import { trNode } from '@/ui/i18nDom';
+import { updateOpenStockBadge } from '@/ui/packTransfer';
 
 const tray = byId('tray');
 const trayWrap = byId('trayWrap');
@@ -225,6 +226,7 @@ export function renderPile(): void {
   stage.classList.toggle('no-packs', total < 1);
   app.hooks.updateBaseBatchButton();
   updateEmptyStockGuide();
+  updateOpenStockBadge(false);
 }
 
 export function updateTrayTotal(): void {

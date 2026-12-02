@@ -24,6 +24,7 @@ import { VIVID_TIER_COLORS, floatDots, ripples } from '@/render/effects';
 import { app, byId } from '@/ui/appContext';
 import { renderStatPill, setRegionHtml } from '@/ui/components';
 import { trNode } from '@/ui/i18nDom';
+import { flyPacksToOpen, type PackFlightItem } from '@/ui/packTransfer';
 import { show } from '@/ui/views';
 
 const FREE_CLAIM_LABEL = '免费领取<i class="entry-badge" aria-hidden="true">1</i>';
@@ -183,6 +184,7 @@ function claimGoldPack(button: HTMLButtonElement, state: MarketState): void {
   sfx('claim', SHELF_TIER.gold, null, { pan: panFromElement(button) });
   app.hooks.trophyBump('market');
   const offer = animateMarketClaim(button, SHELF_TIER.gold);
+  flyPacksToOpen([{ packKey: MARKET_FREE, sourceEl: button, count: 1, tier: SHELF_TIER.gold }]);
   button.disabled = true;
   byId('freeTimer').textContent = goldNeed(state) + '级可免费领取';
   setTimeout(() => {
@@ -203,6 +205,7 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
   }
 
   const fxQueue: Array<{ button: HTMLButtonElement; tier: number; kind: 'gold' | 'base' | 'shelf' }> = [];
+  const flightItems: PackFlightItem[] = [];
   let totalClaimed = 0;
 
   // 1. Claim all unlocked Golden Celebrity Pack level milestones
@@ -219,6 +222,7 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
       goldBtn.disabled = true;
       byId('freeTimer').textContent = goldNeed(state) + '级可免费领取';
       fxQueue.push({ button: goldBtn, tier: SHELF_TIER.gold, kind: 'gold' });
+      flightItems.push({ packKey: MARKET_FREE, sourceEl: goldBtn, count: goldClaimed, tier: SHELF_TIER.gold });
     }
   }
 
@@ -232,6 +236,7 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
       baseBtn.disabled = true;
       baseBtn.textContent = '已领取';
       fxQueue.push({ button: baseBtn, tier: 0, kind: 'base' });
+      flightItems.push({ packKey: BASE_GIFT, sourceEl: baseBtn, count: BASE_GIFT_N, tier: 0 });
     }
   }
 
@@ -245,9 +250,11 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
     totalClaimed++;
     const btn = grid.querySelector<HTMLButtonElement>(`[data-claim="${i}"]`);
     if (btn) {
+      const shelfTier = SHELF_TIER[shelfOf(key)] ?? 0;
       btn.disabled = true;
       btn.textContent = '已领取';
-      fxQueue.push({ button: btn, tier: SHELF_TIER[shelfOf(key)] ?? 0, kind: 'shelf' });
+      fxQueue.push({ button: btn, tier: shelfTier, kind: 'shelf' });
+      flightItems.push({ packKey: key, sourceEl: btn, count: 1, tier: shelfTier });
     }
   });
 
@@ -259,20 +266,17 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
   trigger.disabled = true;
   storeSave();
   const maxTier = Math.max(0, ...fxQueue.map((item) => item.tier));
-  if (fxQueue.length <= 1) {
-    sfx('claim', maxTier, null, { pan: panFromElement(fxQueue[0]?.button) });
-  }
+  sfx('claim', maxTier, null, { pan: panFromElement(fxQueue[0]?.button) });
   for (let i = 0; i < totalClaimed; i++) {
     app.hooks.trophyBump('market');
   }
+
+  flyPacksToOpen(flightItems);
 
   fxQueue.forEach(({ button, tier, kind }, idx) => {
     const delay = idx * 45;
     setTimeout(() => {
       const offer = animateMarketClaim(button, tier);
-      if (fxQueue.length > 1) {
-        sfx('chestPop', idx, null, { pan: panFromElement(offer), intensity: tier });
-      }
       const rect = offer.querySelector('.offer-pack')?.getBoundingClientRect();
       if (rect && rect.width) {
         ripples(
@@ -301,10 +305,6 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
       }, 480);
     }, delay);
   });
-
-  if (totalClaimed >= 3) {
-    setTimeout(() => sfx('spreadFinale', Math.max(2, maxTier)), Math.max(180, fxQueue.length * 45 + 30));
-  }
 
   updateMarketDot();
 }
@@ -355,6 +355,7 @@ export function bindMarketEvents(): void {
       sfx('claim', tier, null, { pan: panFromElement(pick3Btn) });
       app.hooks.trophyBump('market');
       animateMarketClaim(pick3Btn, tier);
+      flyPacksToOpen([{ packKey: key, sourceEl: pick3Btn, count: 1, tier }]);
       document.querySelectorAll<HTMLButtonElement>('[data-pick3]').forEach((b) => {
         b.disabled = true;
         b.textContent = b === pick3Btn ? '已选择 ✓' : '已错过';
@@ -390,6 +391,7 @@ export function bindMarketEvents(): void {
       sfx('claim', 0, null, { pan: panFromElement(button) });
       app.hooks.trophyBump('market');
       const offer = animateMarketClaim(button, 0);
+      flyPacksToOpen([{ packKey: BASE_GIFT, sourceEl: button, count: BASE_GIFT_N, tier: 0 }]);
       button.disabled = true;
       button.textContent = '已领取';
       setTimeout(() => {
@@ -411,9 +413,11 @@ export function bindMarketEvents(): void {
     if ((k === 'past' || k === 'namesake') && !save.freeUsed.includes(k)) save.freeUsed.push(k);
     save.packs[key] = (save.packs[key] ?? 0) + 1;
     storeSave();
-    sfx('claim', SHELF_TIER[shelfOf(key)] ?? 0, null, { pan: panFromElement(button) });
+    const shelfTier = SHELF_TIER[shelfOf(key)] ?? 0;
+    sfx('claim', shelfTier, null, { pan: panFromElement(button) });
     app.hooks.trophyBump('market');
-    const offer = animateMarketClaim(button, SHELF_TIER[shelfOf(key)] ?? 0);
+    const offer = animateMarketClaim(button, shelfTier);
+    flyPacksToOpen([{ packKey: key, sourceEl: button, count: 1, tier: shelfTier }]);
     button.disabled = true;
     button.textContent = '已领取';
     setTimeout(() => offer.classList.add('taken'), 520);

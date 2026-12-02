@@ -21,6 +21,7 @@ import { portrait } from '@/render/pixelPortrait';
 import { app, byId } from '@/ui/appContext';
 import { renderEmptyState } from '@/ui/components';
 import { trNode } from '@/ui/i18nDom';
+import { flyPacksToOpen, packVisualTier } from '@/ui/packTransfer';
 import { renderPerson } from '@/ui/cardView';
 
 export type BinderMode = 'cards' | 'famous' | 'themes' | 'timeline' | 'map';
@@ -577,6 +578,14 @@ function claimCollectionReward(rewardId: string, trigger: HTMLElement): boolean 
   if (reward.chronicles > 0) addChronicles(reward.chronicles);
   storeSave();
   sfx('trophyUnlock', 3, null, { pan: panFromElement(trigger) });
+  flyPacksToOpen([
+    {
+      packKey: reward.packKey,
+      sourceEl: trigger,
+      count: reward.packCount,
+      tier: packVisualTier(reward.packKey),
+    },
+  ]);
   const r = trigger.getBoundingClientRect();
   if (r.width) {
     floatDots(r.x + r.width / 2, r.y + r.height / 2, 3, 28, 70);

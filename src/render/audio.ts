@@ -231,6 +231,20 @@ function playSoundEffect(kind,tier=0){
       const landNote=[NOTE.A5,NOTE.D6,NOTE.Fs6,NOTE.A6][rank];
       bell(humanize(landNote,.004),t+.014,.2,.038+rank*.008,.36);
     }
+    else if(kind==='packCatch'){ // crisp pocket-catch chime rising along D-major pentatonic as claimed packs land in Open
+      const freq=chestComboFrequency(tier);
+      const isFinale=currentIntensity>=4;
+      const rank=Math.min(3,Math.max(0,isFinale?currentIntensity-4:currentIntensity));
+      thump(t,humanize(235,.04),108,.065,.13);
+      hiss(t,.058,.036,{type:'bandpass',f0:humanize(2100,.05),f1:humanize(3900,.05),q:1.35,wet:.16});
+      tone('triangle',humanize(freq,.004),freq*1.004,t+.006,.12,.042,.24,.004);
+      bell(humanize(freq,.003),t+.009,.24,.048+rank*.008,.4);
+      if(rank>=2)bell(freq*1.5,t+.028,.34,.026,.56);
+      if(isFinale){
+        bell(NOTE.D6,t+.042,.48,.028,.62);
+        bell(NOTE.A6,t+.078,.62,.028,.7);
+      }
+    }
     else if(kind==='chestFinale'){ // warm resolving chord when the final chest pack settles
       if(tier<=1){
         for(const n of ['D6','Fs6','A6'])bell(NOTE[n],t,.68,.038,.6);

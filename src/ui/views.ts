@@ -8,6 +8,7 @@ import { syncPortraitLoop } from '@/render/pixelPortrait';
 import { clearMouthFx, invalidatePackMetrics, kickMini, labelWarmTimer, pack3d, swap3d, wakePack } from '@/render/pack3d';
 import { clearTransientFx, emit } from '@/render/effects';
 import { app, byId } from '@/ui/appContext';
+import { settlePackTransfers } from '@/ui/packTransfer';
 
 export const views: Record<ScreenName, HTMLElement> = {
   home: byId('homeView'),
@@ -49,6 +50,7 @@ export function show(target: ScreenName): void {
   }
   if (target !== app.screen) {
     clearTransientFx();
+    if (target === 'home' || target === 'result') settlePackTransfers();
     if (app.screen === 'result') app.hooks.clearSpread();
     if (app.screen === 'home') {
       app.hooks.clearTrophyText();
