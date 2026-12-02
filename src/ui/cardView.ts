@@ -181,7 +181,8 @@ export function renderCardStack(total: number, faceDown = false): void {
 export function updateAgain(source: ResultSource): void {
   const label = byId('againLabel');
   const dots = byId('againDots');
-  byId('resultBack').style.visibility = source === 'home' || source === 'batch' ? 'hidden' : '';
+  const canReturnPrev = app.cardHistory.length > 0;
+  byId('resultBack').style.visibility = !canReturnPrev && (source === 'home' || source === 'batch') ? 'hidden' : '';
   const multiCard = source === 'home' && app.revealTotal > 1;
   byId('againButton').classList.toggle('pack-progress', multiCard);
   const progressEl = byId('resultProgress');
@@ -211,37 +212,70 @@ function renderContemporaries(p: Person): void {
   if (app.batchOpening || save.keys.length < 2) {
     contemporariesBox.hidden = true;
     contemporariesBox.innerHTML = '';
+    views.result.classList.remove('has-contemporaries');
     return;
   }
-  const matches = findContemporaries(p, save.keys, 3);
-  if (!matches.length) {
+  const matches = findContemporaries(p, save.keys, 4);
+  const prevCard = app.cardHistory.length ? app.cardHistory[app.cardHistory.length - 1] : null;
+  if (!matches.length && !prevCard) {
     contemporariesBox.hidden = true;
     contemporariesBox.innerHTML = '';
+    views.result.classList.remove('has-contemporaries');
     return;
   }
   const lead = matches[0];
+  const prevBanner = prevCard
+    ? `<button type="button" class="contemp-back-pill" data-contemp-back><span class="contemp-back-arrow" aria-hidden="true">←</span><span>回到上一张</span><strong>${safe(nameOf(prevCard, save.nameOverrides))}</strong></button>`
+    : '';
   contemporariesBox.innerHTML = `
+    ${prevBanner}
     <div class="contemp-head">
-      <span class="contemp-title">同时代相遇</span>
-      <span class="contemp-note">${calendar(lead.sampleYear)}，可能与你图鉴中的以下人物活在同一时代</span>
+      <div class="contemp-title-row">
+        <span class="contemp-title">同时代相遇</span>
+        ${matches.length ? `<span class="contemp-count">${matches.length} 人</span>` : ''}
+      </div>
+      ${
+        lead
+          ? `<p class="contemp-note">${calendar(lead.sampleYear)}，以下图鉴人物可能与 Ta 活在同一时代</p>`
+          : ''
+      }
     </div>
-    <div class="contemp-list" role="list">
-      ${matches
-        .map((m) => {
-          const other = loadCollectedPerson(m.key);
-          const grade = RARITIES[other.tier].key;
-          const displayName = nameOf(other, save.nameOverrides);
-          return `<button type="button" class="contemp-chip" data-open-contemporary="${m.key}" role="listitem">
-            <span class="rarity ${grade}">${grade}</span>
-            <strong>${safe(displayName)}</strong>
-            <small>${safe(other.nation || other.place)} · 同世约 ${m.overlapYears} 年</small>
-          </button>`;
-        })
-        .join('')}
-    </div>
+    ${
+      matches.length
+        ? `<div class="contemp-list" role="list">
+            ${matches
+              .map((m) => {
+                const other = loadCollectedPerson(m.key);
+                const grade = RARITIES[other.tier].key;
+                const displayName = nameOf(other, save.nameOverrides);
+                const metaParts = [safe(other.nation || other.place)];
+                if (other.role) metaParts.push(safe(other.role));
+                return `<button type="button" class="contemp-item rarity-frame ${grade}" data-open-contemporary="${m.key}" role="listitem">
+                  <span class="contemp-thumb"><canvas width="112" height="60" data-contemp-canvas="${m.key}" aria-hidden="true"></canvas></span>
+                  <span class="contemp-body">
+                    <span class="contemp-name-row">
+                      <span class="rarity ${grade}">${grade}</span>
+                      <strong>${safe(displayName)}</strong>
+                    </span>
+                    <small class="contemp-sub">${metaParts.join(' · ')}</small>
+                    <em class="contemp-overlap">同世约 ${m.overlapYears} 年${m.sameRegion ? ' · 同地区' : ''}</em>
+                  </span>
+                  <span class="contemp-chevron" aria-hidden="true">›</span>
+                </button>`;
+              })
+              .join('')}
+          </div>`
+        : ''
+    }
   `;
   contemporariesBox.hidden = false;
+  views.result.classList.add('has-contemporaries');
   if (getLang() !== 'zh') trNode(contemporariesBox);
+
+  contemporariesBox.querySelectorAll<HTMLCanvasElement>('canvas[data-contemp-canvas]').forEach((canvas) => {
+    const key = canvas.dataset.contempCanvas;
+    if (key) portrait(canvas, loadCollectedPerson(key));
+  });
 }
 
 export function renderPerson(
@@ -249,7 +283,9 @@ export function renderPerson(
   source: ResultSource,
   animate = false,
   cue: SoundCue | null = null,
+  preserveHistory = false,
 ): void {
+  if (!preserveHistory) app.cardHistory = [];
   app.viewed = p;
   app.resultSource = source;
   {
@@ -287,8 +323,15 @@ export function renderPerson(
   const portraitBox = card.querySelector('.portrait')!;
   const baseCanvas = portraitBox.querySelector('canvas')!;
   portrait(baseCanvas, p);
-  byId('resultBackLabel').textContent =
-    source === 'binder' ? '返回图鉴' : source === 'spread' ? '返回平铺' : source === 'gift' ? '返回' : '返回开包';
+  byId('resultBackLabel').textContent = app.cardHistory.length
+    ? '返回上一张'
+    : source === 'binder'
+      ? '返回图鉴'
+      : source === 'spread'
+        ? '返回平铺'
+        : source === 'gift'
+          ? '返回'
+          : '返回开包';
   updateAgain(source);
   ctaRow.hidden = source === 'binder' || source === 'gift' || source === 'spread' || app.batchOpening;
   card.inert = app.batchOpening;
@@ -499,15 +542,30 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
 
   byId('againButton').addEventListener('click', () => advanceResult());
   contemporariesBox.addEventListener('click', (event) => {
-    const chip = (event.target as Element).closest<HTMLButtonElement>('[data-open-contemporary]');
-    if (!chip || app.batchOpening) return;
-    const key = chip.dataset.openContemporary!;
+    const target = event.target as Element;
+    if (target.closest('[data-contemp-back]')) {
+      const prev = app.cardHistory.pop();
+      if (prev) {
+        sfx('nav');
+        renderPerson(prev, app.resultSource, false, null, true);
+      }
+      return;
+    }
+    const item = target.closest<HTMLButtonElement>('[data-open-contemporary]');
+    if (!item || app.batchOpening) return;
+    const key = item.dataset.openContemporary!;
+    if (app.viewed) app.cardHistory.push(app.viewed);
     sfx('flip');
     const keepSource = app.resultSource === 'binder' || app.resultSource === 'spread' ? app.resultSource : 'home';
-    renderPerson(loadCollectedPerson(key), keepSource, false);
+    renderPerson(loadCollectedPerson(key), keepSource, false, null, true);
   });
   byId('resultBack').addEventListener('click', () => {
     sfx('nav');
+    if (app.cardHistory.length) {
+      const prev = app.cardHistory.pop()!;
+      renderPerson(prev, app.resultSource, false, null, true);
+      return;
+    }
     if (app.resultSource === 'binder') showBinderFn();
     else if (app.resultSource === 'spread') app.hooks.restoreSpread();
     else app.hooks.prepareNext();
@@ -521,6 +579,7 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
     'pointerdown',
     (e) => {
       if (!e.isPrimary || e.button !== 0 || !canAdvanceResult()) return;
+      if ((e.target as Element).closest('#contemporariesBox')) return;
       blockClickUntil = 0;
       resetCardSwipe();
       gesture = { id: e.pointerId, x: e.clientX, y: e.clientY, horizontal: false };

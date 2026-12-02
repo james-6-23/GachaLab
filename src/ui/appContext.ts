@@ -71,6 +71,7 @@ export interface SpreadSession {
 export const app = {
   screen: 'home' as ScreenName,
   viewed: null as Person | null,
+  cardHistory: [] as Person[],
   resultSource: 'home' as ResultSource,
   binderReturn: null as string | null,
   opening: false,
