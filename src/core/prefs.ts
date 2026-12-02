@@ -67,3 +67,37 @@ export function savePrefs(patch?: Partial<UserPrefs>): void {
 
 /** Convenience helper: true when Fast Mode is active. */
 export const isFastMode = (): boolean => prefs.fastMode;
+
+export const CHEST_FLIGHT_NORMAL_MS = 1700;
+export const CHEST_GAP_NORMAL_MS = 500;
+
+/**
+ * Duration (ms) for a single pack flying out of the level chest to its destination.
+ * Standard mode preserves the original 1700ms cadence; Fast Mode speeds it up ~4x while
+ * giving gold-tier (tier >= 3) packs a crisp highlight when keepHighCeremony is enabled.
+ */
+export function chestFlightDuration(
+  tier: number,
+  fast = prefs.fastMode,
+  keepHigh = prefs.keepHighCeremony,
+): number {
+  if (!fast) return CHEST_FLIGHT_NORMAL_MS;
+  return tier >= 3 && keepHigh ? 640 : 420;
+}
+
+/**
+ * Delay (ms) between consecutive chest launches during a multi-chest claim.
+ * In Fast Mode, larger queues accelerate progressively into a rapid-fire fountain.
+ */
+export function chestLaunchGap(remainingQueue: number, fast = prefs.fastMode): number {
+  if (!fast) return CHEST_GAP_NORMAL_MS;
+  if (remainingQueue >= 15) return 45;
+  if (remainingQueue >= 8) return 65;
+  if (remainingQueue >= 4) return 90;
+  return 120;
+}
+
+/** Duration (ms) that the level chest lid stays popped open per launch. */
+export function chestLidPopDuration(fast = prefs.fastMode): number {
+  return fast ? 150 : 500;
+}

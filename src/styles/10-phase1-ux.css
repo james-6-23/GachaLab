@@ -745,6 +745,22 @@ html.fast-mode .lu-row {
   animation-delay: calc(var(--i, 0) * 30ms);
 }
 
+html.fast-mode .level-chest .ch-lid {
+  transition-duration: 0.11s;
+}
+
+html.fast-mode .level-chest.got {
+  animation-duration: 0.26s;
+}
+
+html.fast-mode .tray-pack.landed {
+  animation-duration: 0.22s;
+}
+
+html.fast-mode .chest-halo {
+  animation-duration: 0.36s;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .fast-tip,
   .empty-stock-guide.is-nudged,

@@ -48,7 +48,7 @@ function settingsBodyHtml(): string {
     <div class="setting-card">
       <div class="setting-head">
         <strong>开卡速度</strong>
-        <p>快速模式大幅缩短撕封口、翻卡与连开耗时</p>
+        <p>快速模式大幅缩短撕封口、翻卡、开宝箱与连开耗时</p>
       </div>
       <div class="setting-seg" role="group" aria-label="开卡速度">
         <button type="button" data-pref-speed="normal" aria-pressed="${!prefs.fastMode}"><span>标准模式</span></button>

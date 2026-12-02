@@ -14,6 +14,13 @@ import {
   applyRecurringPityWeights,
 } from '@/core/gacha';
 import { tr } from '@/core/i18n';
+import {
+  CHEST_FLIGHT_NORMAL_MS,
+  CHEST_GAP_NORMAL_MS,
+  chestFlightDuration,
+  chestLaunchGap,
+  chestLidPopDuration,
+} from '@/core/prefs';
 import { identityOf, personKey, snapshot } from '@/core/person';
 import { computeTrophyStates } from '@/core/progression';
 import { createFreshSave } from '@/core/store';
@@ -157,12 +164,44 @@ describe('Phase 2: Collections, Recurring Pity, Contemporaries, and Healthy Trop
     expect(kept?.done).toBe(true);
   });
 
+  it('accelerates level chest flight, multi-chest cadence, and lid pop in Fast Mode', () => {
+    // Standard mode preserves exact baseline timings
+    expect(chestFlightDuration(0, false, true)).toBe(CHEST_FLIGHT_NORMAL_MS);
+    expect(chestFlightDuration(3, false, true)).toBe(CHEST_FLIGHT_NORMAL_MS);
+    expect(chestLaunchGap(0, false)).toBe(CHEST_GAP_NORMAL_MS);
+    expect(chestLaunchGap(20, false)).toBe(CHEST_GAP_NORMAL_MS);
+    expect(chestLidPopDuration(false)).toBe(500);
+
+    // Fast Mode cuts regular chest flight by ~4x and respects keepHighCeremony for gold tier
+    const fastRegular = chestFlightDuration(0, true, true);
+    const fastGoldCeremony = chestFlightDuration(3, true, true);
+    const fastGoldNoCeremony = chestFlightDuration(3, true, false);
+    expect(fastRegular).toBeLessThan(CHEST_FLIGHT_NORMAL_MS / 3);
+    expect(fastGoldCeremony).toBeGreaterThan(fastRegular);
+    expect(fastGoldCeremony).toBeLessThan(CHEST_FLIGHT_NORMAL_MS / 2);
+    expect(fastGoldNoCeremony).toBe(fastRegular);
+
+    // Stacked chest queues launch faster as backlog grows
+    const gapSmall = chestLaunchGap(2, true);
+    const gapMedium = chestLaunchGap(6, true);
+    const gapLarge = chestLaunchGap(10, true);
+    const gapHuge = chestLaunchGap(20, true);
+    expect(gapSmall).toBeLessThan(CHEST_GAP_NORMAL_MS / 3);
+    expect(gapMedium).toBeLessThan(gapSmall);
+    expect(gapLarge).toBeLessThan(gapMedium);
+    expect(gapHuge).toBeLessThan(gapLarge);
+    expect(chestLidPopDuration(true)).toBeLessThan(200);
+  });
+
   it('translates new Phase 1 & Phase 2 phrases to en and zh-Hant', () => {
     expect(tr('市场（7 项可领取）', 'en')).toBe('Market (7 available)');
     expect(tr('差 2 抽必出', 'en')).toBe('Guaranteed in 2');
     expect(tr('在晚间 20–24 点开启 20 包', 'en')).toBe('Open 20 packs between 8 pm and midnight');
     expect(tr('同世约 35 年', 'en')).toBe('~35 yrs overlap');
     expect(tr('名人录', 'en')).toBe('Historical Atlas');
+    expect(tr('快速模式大幅缩短撕封口、翻卡、开宝箱与连开耗时', 'en')).toBe(
+      'Speeds up tearing, card flips, level chests, and multi-open pacing',
+    );
     expect(tr('同时代相遇', 'zh-Hant')).toBe('同時代相遇');
   });
 });

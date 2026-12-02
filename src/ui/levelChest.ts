@@ -39,6 +39,14 @@ import {
 } from '@/render/effects';
 import { app, byId, mobileRender, motion } from '@/ui/appContext';
 import { getLang } from '@/core/i18n';
+import {
+  CHEST_FLIGHT_NORMAL_MS,
+  chestFlightDuration,
+  chestLaunchGap,
+  chestLidPopDuration,
+  isFastMode,
+  prefs,
+} from '@/core/prefs';
 import { trNode } from '@/ui/i18nDom';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { packCountLabel, renderPile, renderTray, syncCurrentPack, updateTrayTotal } from '@/ui/tray';
@@ -323,10 +331,11 @@ function showTrophyText(item: any, src: { x: number; top: number }): void {
   expBubble(label, src);
   label.el.classList.add('trophy-exp-tag');
   trophyTextItems.add(label);
+  const trophyTextScale = isFastMode() ? 0.5 : 1;
   label.timer = setTimeout(() => {
     trophyTextItems.delete(label);
     expBubbleGone(label);
-  }, (CHARGE_T.burst + CHARGE_T.gather + CHARGE_T.hold + CHARGE_T.depart) * 1000);
+  }, (CHARGE_T.burst + CHARGE_T.gather + CHARGE_T.hold + CHARGE_T.depart) * 1000 * trophyTextScale);
 }
 
 export function clearTrophyText(): void {
@@ -449,8 +458,9 @@ export function flushTrophyExp(): void {
       return false;
     }
     const time = performance.now();
+    const trophySpeed = isFastMode() ? 1.85 : 1;
     for (const item of fastTrophyItems) {
-      const t = (time - item.start) / 1000;
+      const t = ((time - item.start) / 1000) * trophySpeed;
       const units = LEVEL_CHARGE[item.tier] ?? 0;
       const cell = levelBar.children[
         Math.min(LEVEL_CELLS - 1, levelShown.charge >= LEVEL_CELLS ? 0 : levelShown.charge)
@@ -562,7 +572,7 @@ export function playCharge(): void {
     const now = performance.now();
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
-    clock += dt;
+    clock += dt * (isFastMode() ? 2.1 : 1);
     take();
     if (app.screen !== 'home') {
       for (const item of items) expBubbleGone(item, true);
@@ -705,10 +715,10 @@ export function playCharge(): void {
         levelFrom ??= levelShown.lv - 1;
         levelUpDialog();
         levelFrom = levelShown.lv;
-      }, 250);
+      }, isFastMode() ? 100 : 250);
     }
     if (items.length && items.every((item) => item.done) && !chargeQueue.length) {
-      setTimeout(finish, 1050);
+      setTimeout(finish, isFastMode() ? 320 : 1050);
       return false;
     }
   });
@@ -848,7 +858,7 @@ export function renderChest(): void {
     levelChest.classList.remove('got');
     void levelChest.offsetWidth;
     levelChest.classList.add('got');
-    setTimeout(() => levelChest.classList.remove('got'), 620);
+    setTimeout(() => levelChest.classList.remove('got'), isFastMode() ? 260 : 620);
   }
   chestSeen = n;
   if (app.screen === 'home') app.hooks.updateEmptyStockGuide();
@@ -861,10 +871,21 @@ const chestFx: {
   queue: Array<{ key: string; earliest: number }>;
   timer: any;
   nextAt: number;
-} = { layer: null, flights: [], raf: 0, queue: [], timer: 0, nextAt: 0 };
+  lastClaimSfx: number;
+  lastRevealSfx: number;
+  lastLandSfx: number;
+} = {
+  layer: null,
+  flights: [],
+  raf: 0,
+  queue: [],
+  timer: 0,
+  nextAt: 0,
+  lastClaimSfx: 0,
+  lastRevealSfx: 0,
+  lastLandSfx: 0,
+};
 
-const CHEST_T = 1700;
-const CHEST_GAP = 500;
 const chestTier = (key: string) => (key === 'base:1' ? 0 : (SHELF_TIER[shelfOf(key)] ?? 0));
 
 function chestLayer() {
@@ -1014,29 +1035,47 @@ const lerpBox = (a: any, b: any, e: number) => ({
 const chestEase = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const chestOut = (x: number) => 1 - Math.pow(1 - x, 3);
 
-function chestBurst(x: number, y: number, tier: number, big: boolean): void {
+function chestBurst(x: number, y: number, tier: number, big: boolean, fast = false): void {
   const colors = DOT_COLORS[tier];
+  const density = fast ? (chestFx.flights.length >= 3 ? 0.45 : 0.72) : 1;
+  const lifeScale = fast ? 0.58 : 1;
   if (!tier) {
-    emit(x, y, big ? 18 : 14, { colors, spread: TAU, speed: [30, 150], life: [0.4, 0.9], size: [1, 2.6], gravity: 120, drag: 2 });
+    emit(x, y, Math.max(6, Math.round((big ? 18 : 14) * density)), {
+      colors,
+      spread: TAU,
+      speed: [30, 150],
+      life: [0.4 * lifeScale, 0.9 * lifeScale],
+      size: [1, 2.6],
+      gravity: 120,
+      drag: 2,
+    });
     return;
   }
   const k = big ? 1 : 0.7;
-  emit(x, y, Math.round((30 + tier * 28) * k), {
+  emit(x, y, Math.max(10, Math.round((30 + tier * 28) * k * density)), {
     colors,
     spread: TAU,
     speed: [60, 220 + tier * 90],
-    life: [0.6, 1.1 + tier * 0.25],
+    life: [0.6 * lifeScale, (1.1 + tier * 0.25) * lifeScale],
     size: [1.2, 3 + tier * 0.5],
     gravity: 60,
     drag: 1.8,
   });
-  ripples(x, y, TIER_COLORS[tier], 1 + tier, (70 + tier * 40) * k, 1 + tier * 0.15, 0.12);
+  ripples(
+    x,
+    y,
+    TIER_COLORS[tier],
+    fast ? Math.min(2, 1 + tier) : 1 + tier,
+    (70 + tier * 40) * k,
+    (1 + tier * 0.15) * (fast ? 0.55 : 1),
+    fast ? 0.06 : 0.12,
+  );
   if (tier >= 3) {
-    emit(x, y, Math.round(40 * k), {
+    emit(x, y, Math.max(14, Math.round(40 * k * (fast ? 0.75 : 1))), {
       colors: ['#fff6d0', '#ffe9a6', '#ffffff'],
       spread: TAU,
       speed: [160, 420],
-      life: [0.4, 0.8],
+      life: [0.4 * lifeScale, 0.8 * lifeScale],
       size: [0.8, 2],
       gravity: 0,
       drag: 2.6,
@@ -1069,13 +1108,14 @@ function chestLoopFrame(now: number): void {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   }
   for (const f of chestFx.flights.slice()) {
-    const p = chestFly.forceP ?? Math.min(1, Math.max(0, (now - f.start) / CHEST_T));
+    const duration = f.duration ?? CHEST_FLIGHT_NORMAL_MS;
+    const p = chestFly.forceP ?? Math.min(1, Math.max(0, (now - f.start) / duration));
     const to = chestTarget(f.key);
     const goal = to.pose(t);
     if (p >= 1) {
       chestFx.flights.splice(chestFx.flights.indexOf(f), 1);
       chestReleaseFlight(f);
-      chestLand(f.key, to, f.tier);
+      chestLand(f.key, to, f.tier, !!f.fast);
       continue;
     }
     let r: any;
@@ -1083,23 +1123,27 @@ function chestLoopFrame(now: number): void {
     if (p < 0.32) r = lerpBox(f.from, f.mid, chestOut(p / 0.32));
     else if (p < 0.5) {
       r = { ...f.mid, y: f.mid.y - Math.sin(((p - 0.32) / 0.18) * Math.PI) * 6 };
-      if (!f.peak) {
-        f.peak = true;
-        if (f.tier) {
-          chestWithFx(f, () => chestBurst(r.x + r.w / 2, r.y + r.h / 2, f.tier, true));
-          sfx('reveal', Math.min(4, f.tier + 1));
-          if (f.tier >= 3) {
-            flash.className = 'flash ' + RARITIES[3].key;
-            void flash.offsetWidth;
-            flash.classList.add('go');
-          }
-        }
-      }
     } else {
       const e = chestEase((p - 0.5) / 0.5);
       r = lerpBox(f.mid, to.rect, e);
       r.x += Math.sin(Math.PI * e) * Math.min(70, innerWidth * 0.15) * f.side;
       aspect = 0.75 + (to.rect.w / to.rect.h - 0.75) * e;
+    }
+    if (p >= 0.32 && !f.peak) {
+      f.peak = true;
+      if (f.tier) {
+        const peakBox = p < 0.5 ? r : f.mid;
+        chestWithFx(f, () => chestBurst(peakBox.x + peakBox.w / 2, peakBox.y + peakBox.h / 2, f.tier, true, !!f.fast));
+        if (!f.fast || f.tier >= 3 || now - chestFx.lastRevealSfx >= 90) {
+          chestFx.lastRevealSfx = now;
+          sfx('reveal', Math.min(4, f.tier + 1));
+        }
+        if (f.tier >= 3) {
+          flash.className = 'flash ' + RARITIES[3].key;
+          void flash.offsetWidth;
+          flash.classList.add('go');
+        }
+      }
     }
     const k = Math.max(0, (p - 0.5) / 0.5);
     if (f.halo) {
@@ -1119,7 +1163,7 @@ function chestLoopFrame(now: number): void {
           r,
           aspect,
           {
-            yaw: goal.yaw * p + TAU * 3 * chestOut(p),
+            yaw: goal.yaw * p + TAU * (f.fast ? 1.5 : 3) * chestOut(p),
             pitch: goal.pitch * k,
             roll: goal.roll * k,
             scale: 1.32 + (goal.scale - 1.32) * k,
@@ -1137,13 +1181,14 @@ function chestLoopFrame(now: number): void {
         f.img = img;
       }
     }
-    if (f.tier && Math.random() < 0.35 + f.tier * 0.2) {
+    const trailChance = (0.35 + f.tier * 0.2) * (f.fast ? (chestFx.flights.length >= 4 ? 0.35 : 0.65) : 1);
+    if (f.tier && Math.random() < trailChance) {
       chestWithFx(f, () =>
-        emit(r.x + r.w / 2, r.y + r.h * 0.5, 1 + f.tier, {
+        emit(r.x + r.w / 2, r.y + r.h * 0.5, f.fast ? Math.max(1, f.tier) : 1 + f.tier, {
           colors: DOT_COLORS[f.tier],
           spread: TAU,
           speed: [10, 60],
-          life: [0.4, 0.9],
+          life: f.fast ? [0.22, 0.48] : [0.4, 0.9],
           size: [1, 2.4 + f.tier * 0.4],
           gravity: -20,
           drag: 2,
@@ -1160,7 +1205,7 @@ function chestLoopFrame(now: number): void {
   else chestIdle();
 }
 
-function chestLand(key: string, to: any, tier: number): void {
+function chestLand(key: string, to: any, tier: number, fast = false): void {
   app.chestIncoming[key] = Math.max(0, (app.chestIncoming[key] ?? 0) - 1);
   if (to.slot) {
     const c = to.slot.querySelector('.tray-count');
@@ -1174,8 +1219,13 @@ function chestLand(key: string, to: any, tier: number): void {
     if (pack3d.packKey !== save.currentPack) syncCurrentPack();
     else renderPile();
   }
-  chestBurst(to.rect.x + to.rect.w / 2, to.rect.y + to.rect.h / 2, tier, !!to.big);
-  sfx('flip');
+  chestBurst(to.rect.x + to.rect.w / 2, to.rect.y + to.rect.h / 2, tier, !!to.big, fast);
+  const now = performance.now();
+  const isFinal = chestFx.flights.length === 0 && chestFx.queue.length === 0;
+  if (!fast || isFinal || now - chestFx.lastLandSfx >= 75) {
+    chestFx.lastLandSfx = now;
+    sfx('flip');
+  }
 }
 
 function setChestLock(on: boolean): void {
@@ -1217,7 +1267,7 @@ function chestSchedule(): void {
     cancelChestFlights();
     return;
   }
-  chestFx.nextAt = performance.now() + CHEST_GAP;
+  chestFx.nextAt = performance.now() + chestLaunchGap(chestFx.queue.length);
   chestSchedule();
   chestIdle();
 }
@@ -1229,6 +1279,9 @@ export function cancelChestFlights(): void {
   clearTimeout(chestFx.timer);
   chestFx.timer = 0;
   chestFx.nextAt = 0;
+  chestFx.lastClaimSfx = 0;
+  chestFx.lastRevealSfx = 0;
+  chestFx.lastLandSfx = 0;
   for (const f of chestFx.flights) chestReleaseFlight(f);
   chestFx.flights.length = 0;
   chestFx.queue.length = 0;
@@ -1251,7 +1304,9 @@ function chestLaunch(key: string): void {
     chestIdle();
     return;
   }
+  const fast = isFastMode();
   const tier = chestTier(key);
+  const duration = chestFlightDuration(tier, fast, prefs.keepHighCeremony);
   const cr = levelChest.getBoundingClientRect();
   const cx = cr.x + cr.width / 2;
   const from = { x: cx - 11, y: cr.y + 2, w: 22, h: 29 };
@@ -1259,27 +1314,42 @@ function chestLaunch(key: string): void {
   void levelChest.offsetWidth;
   levelChest.classList.add('pop');
   clearTimeout(chestLidTimer);
-  chestLidTimer = setTimeout(() => levelChest.classList.remove('pop'), 500);
-  sfx('claim');
-  const flight: any = { key, tier, halo: null, img: null, tex: null, start: performance.now(), from };
+  chestLidTimer = setTimeout(() => levelChest.classList.remove('pop'), chestLidPopDuration(fast));
+  const now = performance.now();
+  if (!fast || now - chestFx.lastClaimSfx >= 95) {
+    chestFx.lastClaimSfx = now;
+    sfx('claim');
+  }
+  const flight: any = { key, tier, fast, duration, halo: null, img: null, tex: null, start: now, from };
+  const dense = fast && chestFx.flights.length >= 3;
   chestWithFx(flight, () => {
-    emit(cx, cr.y + cr.height * 0.4, 20 + tier * 14, {
+    emit(cx, cr.y + cr.height * 0.4, Math.max(8, Math.round((20 + tier * 14) * (dense ? 0.45 : fast ? 0.72 : 1))), {
       colors: DOT_COLORS[tier],
       angle: -Math.PI / 2,
       spread: 1.6,
       speed: [60, 240 + tier * 60],
-      life: [0.5, 1.1],
+      life: fast ? [0.28, 0.58] : [0.5, 1.1],
       size: [1.2, 3.2],
       gravity: 260,
       drag: 1.8,
     });
-    if (tier) ripples(cx, cr.y + cr.height / 2, TIER_COLORS[tier], tier, 30 + tier * 12, 0.6, 0.1);
+    if (tier) {
+      ripples(
+        cx,
+        cr.y + cr.height / 2,
+        TIER_COLORS[tier],
+        fast ? Math.min(2, tier) : tier,
+        30 + tier * 12,
+        fast ? 0.34 : 0.6,
+        fast ? 0.05 : 0.1,
+      );
+    }
   });
   if (key !== save.currentPack && !tray.querySelector(`[data-pack="${CSS.escape(key)}"]`)) renderTray();
   const L = motion.matches ? null : chestLayer();
   if (motion.matches) {
     chestReleaseFlight(flight);
-    chestLand(key, chestTarget(key), tier);
+    chestLand(key, chestTarget(key), tier, fast);
     chestIdle();
     return;
   }
@@ -1337,6 +1407,9 @@ function openChest(): void {
   }
   const count = chestShown();
   const requestedAt = performance.now();
+  chestFx.lastClaimSfx = 0;
+  chestFx.lastRevealSfx = 0;
+  chestFx.lastLandSfx = 0;
   setChestLock(true);
   chestUnlaunched = count;
   for (let i = 0; i < count; i++) {

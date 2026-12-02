@@ -150,7 +150,7 @@ delete enPack.wishMap;})();
     '设置': 'Settings',
     '切换快速模式': 'Toggle Fast Mode',
     '开卡速度': 'Opening speed',
-    '快速模式大幅缩短撕封口、翻卡与连开耗时': 'Speeds up tearing, card flips, and multi-open pacing',
+    '快速模式大幅缩短撕封口、翻卡、开宝箱与连开耗时': 'Speeds up tearing, card flips, level chests, and multi-open pacing',
     '标准模式': 'Standard',
     '快速模式': 'Fast Mode',
     '多张卡包展示': 'Multi-card pack layout',
