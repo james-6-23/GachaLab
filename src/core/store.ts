@@ -385,19 +385,29 @@ export function parseSaveImport(input: string): SaveData | null {
   }
 }
 
+const saveSubscribers = new Set<() => void>();
+
+/** Registers a listener invoked whenever `storeSave()` persists changes (zero overhead when unused). */
+export function subscribeSave(listener: () => void): () => void {
+  saveSubscribers.add(listener);
+  return () => {
+    saveSubscribers.delete(listener);
+  };
+}
+
 /** Replaces the active live save in-place and persists to localStorage. */
-export function replaceSaveData(next: SaveData): void {
+export function replaceSaveData(next: SaveData, opts?: { silent?: boolean }): void {
   for (const key of Object.keys(save) as Array<keyof SaveData>) {
     delete (save as any)[key];
   }
   Object.assign(save, next);
   applyLevel();
-  storeSave();
+  storeSave(opts);
 }
 
 /** Resets the live save to a clean fresh account and persists to localStorage. */
-export function resetSaveData(): void {
-  replaceSaveData(createFreshSave());
+export function resetSaveData(opts?: { silent?: boolean }): void {
+  replaceSaveData(createFreshSave(), opts);
 }
 
 export function addChronicles(amount: number): number {
@@ -416,7 +426,7 @@ export function applyLevel(): void {
 
 applyLevel();
 
-export function storeSave(): void {
+export function storeSave(opts?: { silent?: boolean }): void {
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(STORE, JSON.stringify(save));
@@ -424,6 +434,13 @@ export function storeSave(): void {
     _storageIssue = false;
   } catch {
     _storageIssue = true;
+  }
+  if (!opts?.silent && saveSubscribers.size > 0) {
+    for (const listener of saveSubscribers) {
+      try {
+        listener();
+      } catch {}
+    }
   }
 }
 

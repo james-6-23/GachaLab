@@ -1,4 +1,11 @@
 node_modules
 dist
+dist-server
+data
 .DS_Store
 *.local
+.env
+.env.*
+!.env.example
+config.json
+config/config.json

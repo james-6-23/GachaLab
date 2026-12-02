@@ -1,0 +1,508 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  usernameToSyntheticEmail,
+  validateDisplayName,
+  validatePassword,
+  validateUsername,
+} from '@/core/username';
+import { getCachedRuntimeConfig, type PublicRuntimeConfig } from '@/cloud/runtimeConfig';
+
+export const LOCAL_TOKEN_STORAGE_KEY = 'gachalab-local-token';
+
+export interface AuthUserRef {
+  id: string;
+  email?: string | null;
+}
+
+export interface PlayerProfile {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarCardKey: string | null;
+  isBanned: boolean;
+  leaderboardHidden: boolean;
+}
+
+export interface AuthState {
+  ready: boolean;
+  user: AuthUserRef | null;
+  profile: PlayerProfile | null;
+  isAdmin: boolean;
+}
+
+let supabaseClient: SupabaseClient | null = null;
+let initializedForUrl: string | null = null;
+
+const authState: AuthState = {
+  ready: false,
+  user: null,
+  profile: null,
+  isAdmin: false,
+};
+
+const authListeners = new Set<(state: AuthState) => void>();
+
+function notifyAuth(): void {
+  const snapshot: AuthState = { ...authState };
+  for (const fn of authListeners) {
+    try {
+      fn(snapshot);
+    } catch {}
+  }
+}
+
+export function getAuthState(): AuthState {
+  return { ...authState };
+}
+
+export function subscribeAuth(listener: (state: AuthState) => void): () => void {
+  authListeners.add(listener);
+  return () => authListeners.delete(listener);
+}
+
+export function getSupabaseClient(): SupabaseClient | null {
+  return supabaseClient;
+}
+
+function readLocalToken(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(LOCAL_TOKEN_STORAGE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLocalToken(token: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (token) localStorage.setItem(LOCAL_TOKEN_STORAGE_KEY, token);
+    else localStorage.removeItem(LOCAL_TOKEN_STORAGE_KEY);
+  } catch {}
+}
+
+function applySqliteUserPayload(raw: any): void {
+  if (!raw || typeof raw !== 'object' || !raw.id) {
+    authState.user = null;
+    authState.profile = null;
+    authState.isAdmin = false;
+    notifyAuth();
+    return;
+  }
+  authState.user = { id: String(raw.id), email: null };
+  authState.profile = {
+    id: String(raw.id),
+    username: String(raw.username ?? ''),
+    displayName: String(raw.displayName ?? raw.username ?? '玩家'),
+    avatarCardKey: (raw.avatarCardKey as string | null) ?? null,
+    isBanned: Boolean(raw.isBanned),
+    leaderboardHidden: Boolean(raw.leaderboardHidden),
+  };
+  authState.isAdmin = raw.role === 'admin';
+  notifyAuth();
+}
+
+export async function refreshProfile(userId?: string): Promise<PlayerProfile | null> {
+  const cfg = getCachedRuntimeConfig();
+
+  if (cfg.backend === 'sqlite') {
+    const token = readLocalToken();
+    if (!token) {
+      applySqliteUserPayload(null);
+      return null;
+    }
+    try {
+      const res = await fetch('/api/auth/me', {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) writeLocalToken(null);
+        applySqliteUserPayload(null);
+        return null;
+      }
+      const payload = await res.json();
+      applySqliteUserPayload(payload.user);
+      return authState.profile;
+    } catch {
+      return authState.profile;
+    }
+  }
+
+  const sb = supabaseClient;
+  const uid = userId ?? authState.user?.id;
+  if (!sb || !uid) {
+    authState.profile = null;
+    notifyAuth();
+    return null;
+  }
+
+  const { data, error } = await sb
+    .from('profiles')
+    .select('id, username, display_name, avatar_card_key, is_banned, leaderboard_hidden')
+    .eq('id', uid)
+    .maybeSingle();
+
+  if (error || !data) {
+    const fallbackUsername = (authState.user?.email ? authState.user.email.split('@')[0] : '') || 'player';
+    authState.profile = {
+      id: uid,
+      username: fallbackUsername,
+      displayName: fallbackUsername,
+      avatarCardKey: null,
+      isBanned: false,
+      leaderboardHidden: false,
+    };
+  } else {
+    authState.profile = {
+      id: data.id as string,
+      username: data.username as string,
+      displayName: data.display_name as string,
+      avatarCardKey: (data.avatar_card_key as string | null) ?? null,
+      isBanned: Boolean(data.is_banned),
+      leaderboardHidden: Boolean(data.leaderboard_hidden),
+    };
+  }
+  notifyAuth();
+  return authState.profile;
+}
+
+/**
+ * Initializes whichever backend is configured:
+ * - `none` (standalone): no-op, zero SDK loaded
+ * - `sqlite`: restores local JWT session via `/api/auth/me`, zero Supabase SDK loaded
+ * - `supabase`: lazily imports `@supabase/supabase-js` and attaches auth listener
+ */
+export async function initCloudClient(cfg: PublicRuntimeConfig): Promise<void> {
+  if (cfg.mode === 'standalone' || cfg.backend === 'none') {
+    authState.ready = true;
+    notifyAuth();
+    return;
+  }
+
+  if (cfg.backend === 'sqlite') {
+    await refreshProfile();
+    authState.ready = true;
+    notifyAuth();
+    return;
+  }
+
+  if (!cfg.supabase) {
+    authState.ready = true;
+    notifyAuth();
+    return;
+  }
+
+  if (supabaseClient && initializedForUrl === cfg.supabase.url) {
+    return;
+  }
+
+  const { createClient } = await import('@supabase/supabase-js');
+  supabaseClient = createClient(cfg.supabase.url, cfg.supabase.publishableKey, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: false,
+      storageKey: 'gachalab-auth-session',
+    },
+  });
+  initializedForUrl = cfg.supabase.url;
+
+  const { data: sessionData } = await supabaseClient.auth.getSession();
+  const sUser = sessionData.session?.user ?? null;
+  authState.user = sUser ? { id: sUser.id, email: sUser.email } : null;
+  authState.isAdmin = sUser?.app_metadata?.role === 'admin';
+  authState.ready = true;
+  if (sUser) {
+    await refreshProfile(sUser.id);
+  } else {
+    notifyAuth();
+  }
+
+  supabaseClient.auth.onAuthStateChange((_event, session) => {
+    const prevUid = authState.user?.id ?? null;
+    const nextUser = session?.user ?? null;
+    authState.user = nextUser ? { id: nextUser.id, email: nextUser.email } : null;
+    authState.isAdmin = nextUser?.app_metadata?.role === 'admin';
+    if (!nextUser) {
+      authState.profile = null;
+      notifyAuth();
+    } else if (nextUser.id !== prevUid || !authState.profile) {
+      void refreshProfile(nextUser.id);
+    } else {
+      notifyAuth();
+    }
+  });
+}
+
+export async function getAccessToken(): Promise<string | null> {
+  const cfg = getCachedRuntimeConfig();
+  if (cfg.backend === 'sqlite') return readLocalToken();
+  if (!supabaseClient) return null;
+  const { data } = await supabaseClient.auth.getSession();
+  return data.session?.access_token ?? null;
+}
+
+export async function signInWithUsername(
+  usernameInput: string,
+  passwordInput: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cfg = getCachedRuntimeConfig();
+  if (cfg.backend === 'none') return { ok: false, error: '当前处于单机模式，未连接数据库' };
+
+  const uCheck = validateUsername(usernameInput);
+  if (!uCheck.ok) return { ok: false, error: uCheck.error };
+  const pCheck = validatePassword(passwordInput);
+  if (!pCheck.ok) return { ok: false, error: pCheck.error };
+
+  if (cfg.backend === 'sqlite') {
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: uCheck.username, password: pCheck.password }),
+      });
+    } catch {
+      return { ok: false, error: '无法连接服务器，请检查网络后重试' };
+    }
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok || !payload.token) {
+      return { ok: false, error: typeof payload.error === 'string' ? payload.error : '登录失败' };
+    }
+    writeLocalToken(payload.token);
+    applySqliteUserPayload(payload.user);
+    return { ok: true };
+  }
+
+  const sb = supabaseClient;
+  if (!sb) return { ok: false, error: '云端客户端尚未就绪' };
+  const email = usernameToSyntheticEmail(uCheck.username, cfg.authEmailDomain);
+  const { data, error } = await sb.auth.signInWithPassword({
+    email,
+    password: pCheck.password,
+  });
+
+  if (error || !data.user) {
+    const msg = error?.message ?? '';
+    if (/banned/i.test(msg)) return { ok: false, error: '该账号已被管理员封禁' };
+    if (/invalid login credentials/i.test(msg)) return { ok: false, error: '用户名或密码错误' };
+    return { ok: false, error: msg || '登录失败，请稍后重试' };
+  }
+
+  authState.user = { id: data.user.id, email: data.user.email };
+  authState.isAdmin = data.user.app_metadata?.role === 'admin';
+  const profile = await refreshProfile(data.user.id);
+  if (profile?.isBanned) {
+    await sb.auth.signOut();
+    return { ok: false, error: '该账号已被管理员封禁' };
+  }
+  return { ok: true };
+}
+
+export async function registerWithUsername(
+  usernameInput: string,
+  passwordInput: string,
+  displayNameInput = '',
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cfg = getCachedRuntimeConfig();
+  if (cfg.backend === 'none') return { ok: false, error: '当前处于单机模式，未连接数据库' };
+
+  const uCheck = validateUsername(usernameInput);
+  if (!uCheck.ok) return { ok: false, error: uCheck.error };
+  const pCheck = validatePassword(passwordInput);
+  if (!pCheck.ok) return { ok: false, error: pCheck.error };
+  const dCheck = validateDisplayName(displayNameInput, uCheck.username);
+  if (!dCheck.ok) return { ok: false, error: dCheck.error };
+
+  if (cfg.backend === 'sqlite') {
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: uCheck.username,
+          password: pCheck.password,
+          displayName: dCheck.displayName,
+        }),
+      });
+    } catch {
+      return { ok: false, error: '无法连接服务器，请检查网络后重试' };
+    }
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok || !payload.token) {
+      return { ok: false, error: typeof payload.error === 'string' ? payload.error : '注册失败' };
+    }
+    writeLocalToken(payload.token);
+    applySqliteUserPayload(payload.user);
+    return { ok: true };
+  }
+
+  const sb = supabaseClient;
+  if (!sb) return { ok: false, error: '云端客户端尚未就绪' };
+
+  if (cfg.features.serverRegister) {
+    let res: Response;
+    try {
+      res = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: uCheck.username,
+          password: pCheck.password,
+          displayName: dCheck.displayName,
+        }),
+      });
+    } catch {
+      return { ok: false, error: '无法连接服务器，请检查网络后重试' };
+    }
+
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: typeof payload.error === 'string' ? payload.error : '注册失败' };
+    }
+    return signInWithUsername(uCheck.username, pCheck.password);
+  }
+
+  const email = usernameToSyntheticEmail(uCheck.username, cfg.authEmailDomain);
+  const { data, error } = await sb.auth.signUp({
+    email,
+    password: pCheck.password,
+    options: {
+      data: {
+        username: uCheck.username,
+        display_name: dCheck.displayName,
+      },
+    },
+  });
+
+  if (error) {
+    if (/already registered/i.test(error.message)) {
+      return { ok: false, error: '该用户名已被注册' };
+    }
+    return { ok: false, error: `注册失败：${error.message}` };
+  }
+  if (!data.session || !data.user) {
+    return { ok: false, error: '注册已提交，但服务端需关闭邮箱验证或配置 Secret Key 才能免验证登录' };
+  }
+
+  authState.user = { id: data.user.id, email: data.user.email };
+  authState.isAdmin = data.user.app_metadata?.role === 'admin';
+  await refreshProfile(data.user.id);
+  return { ok: true };
+}
+
+export async function signOutAccount(): Promise<void> {
+  const cfg = getCachedRuntimeConfig();
+  if (cfg.backend === 'sqlite') {
+    writeLocalToken(null);
+    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    applySqliteUserPayload(null);
+    return;
+  }
+  if (!supabaseClient) return;
+  try {
+    await supabaseClient.auth.signOut();
+  } finally {
+    authState.user = null;
+    authState.profile = null;
+    authState.isAdmin = false;
+    notifyAuth();
+  }
+}
+
+export async function updatePlayerDisplayName(
+  nextName: string,
+): Promise<{ ok: true; displayName: string } | { ok: false; error: string }> {
+  const cfg = getCachedRuntimeConfig();
+  const uid = authState.user?.id;
+  if (!uid) return { ok: false, error: '请先登录' };
+
+  const dCheck = validateDisplayName(nextName);
+  if (!dCheck.ok) return { ok: false, error: dCheck.error };
+
+  if (cfg.backend === 'sqlite') {
+    const token = readLocalToken();
+    if (!token) return { ok: false, error: '请先登录' };
+    const res = await fetch('/api/auth/profile', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ displayName: dCheck.displayName }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: payload.error || '保存昵称失败' };
+    applySqliteUserPayload(payload.user);
+    return { ok: true, displayName: dCheck.displayName };
+  }
+
+  const sb = supabaseClient;
+  if (!sb) return { ok: false, error: '未连接数据库' };
+
+  const { error } = await sb
+    .from('profiles')
+    .update({ display_name: dCheck.displayName })
+    .eq('id', uid);
+
+  if (error) return { ok: false, error: `保存昵称失败：${error.message}` };
+  if (authState.profile) {
+    authState.profile = { ...authState.profile, displayName: dCheck.displayName };
+    notifyAuth();
+  }
+  return { ok: true, displayName: dCheck.displayName };
+}
+
+export async function changePlayerPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const cfg = getCachedRuntimeConfig();
+  const user = authState.user;
+  const profile = authState.profile;
+  if (!user || !profile) return { ok: false, error: '请先登录' };
+
+  const currCheck = validatePassword(currentPassword);
+  if (!currCheck.ok) return { ok: false, error: '请输入当前密码' };
+  const nextCheck = validatePassword(newPassword);
+  if (!nextCheck.ok) return { ok: false, error: nextCheck.error };
+
+  if (cfg.backend === 'sqlite') {
+    const token = readLocalToken();
+    if (!token) return { ok: false, error: '请先登录' };
+    const res = await fetch('/api/auth/change-password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        currentPassword: currCheck.password,
+        newPassword: nextCheck.password,
+      }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: payload.error || '修改密码失败' };
+    if (typeof payload.token === 'string') writeLocalToken(payload.token);
+    return { ok: true };
+  }
+
+  const sb = supabaseClient;
+  if (!sb) return { ok: false, error: '未连接数据库' };
+
+  const email = user.email || usernameToSyntheticEmail(profile.username, cfg.authEmailDomain);
+  const { error: verifyErr } = await sb.auth.signInWithPassword({
+    email,
+    password: currCheck.password,
+  });
+  if (verifyErr) {
+    return { ok: false, error: '当前密码验证失败' };
+  }
+
+  const { error: updateErr } = await sb.auth.updateUser({ password: nextCheck.password });
+  if (updateErr) {
+    return { ok: false, error: `修改密码失败：${updateErr.message}` };
+  }
+  return { ok: true };
+}

@@ -12,6 +12,7 @@ const TAB_KEYS: Readonly<Record<string, string>> = {
   '3': 'trophyButton',
   '4': 'marketButton',
   '5': 'workshopButton',
+  '6': 'leaderboardButton',
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {

@@ -33,6 +33,7 @@
         <button type="button" class="fast-tip-close" id="fastTipDismiss" aria-label="关闭">×</button>
       </div>
     </div>
+    <button type="button" class="account-pill" id="accountButton" hidden aria-label="登录或注册账号"></button>
     <button type="button" class="icon-button settings-trigger" id="settingsButton" data-open-settings data-icon="settings" aria-label="设置" title="设置"></button>
     <button type="button" class="icon-button" id="musicButton" aria-label="关闭音乐" title="关闭音乐"></button>
     <button class="icon-button" id="soundButton" aria-label="关闭音效" title="关闭音效"></button>
@@ -151,6 +152,16 @@
     </header>
     <div class="workshop-body-stack" id="workshopBody"></div>
   </section>
+  <section class="market leaderboard" id="leaderboardView" hidden aria-labelledby="leaderboardTitle">
+    <header class="toy-page-head">
+      <div class="toy-page-title">
+        <span class="toy-page-badge toy-page-badge--leaderboard" data-entry="leaderboard" aria-hidden="true"></span>
+        <h2 id="leaderboardTitle">排行</h2>
+      </div>
+      <div class="toy-page-stats" id="leaderboardSummary"></div>
+    </header>
+    <div class="leaderboard-body-stack" id="leaderboardBody"></div>
+  </section>
   <section class="market trophy" id="trophyView" hidden aria-labelledby="trophyTitle">
     <header class="toy-page-head toy-page-head--trophy">
       <div class="toy-page-title">
@@ -219,6 +230,7 @@
       <button type="button" class="entry" id="trophyButton" aria-label="奖杯"><span class="entry-icon" data-entry="trophy" aria-hidden="true"></span><span>奖杯</span><kbd class="desk-kbd" aria-hidden="true">3</kbd></button>
       <button type="button" class="entry" id="marketButton" aria-label="市场"><span class="entry-icon" data-entry="market" aria-hidden="true"></span><span>市场</span><kbd class="desk-kbd" aria-hidden="true">4</kbd></button>
       <button type="button" class="entry" id="workshopButton" aria-label="工坊"><span class="entry-icon" data-entry="workshop" aria-hidden="true"></span><span>工坊</span><kbd class="desk-kbd" aria-hidden="true">5</kbd></button>
+      <button type="button" class="entry" id="leaderboardButton" hidden aria-label="排行"><span class="entry-icon" data-entry="leaderboard" aria-hidden="true"></span><span>排行</span><kbd class="desk-kbd" aria-hidden="true">6</kbd></button>
     </nav>
     <button type="button" class="desk-hud" id="deskHud" aria-label="查看我的历史档案与欧气统计" title="点击查看我的历史档案">
       <div class="desk-hud-stat"><span>已收录</span><b id="deskCardsCount">0</b></div>

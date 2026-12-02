@@ -1,0 +1,36 @@
+services:
+  gachalab:
+    # 推送到 GitHub 后可直接改用 GHCR 预构建镜像（无需在服务器本地编译）：
+    # image: ghcr.io/<your-github-username>/gachalab:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: gachalab
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      # 默认使用内置 SQLite（零外部数据库，开箱即用排行榜与 /admin 后台）
+      # 如需切换 Supabase，在同目录 .env 中填写 SUPABASE_* 并将 DB_DRIVER 设为 supabase 或 auto
+      # 如需纯单机离线版（100bcards.com 风格），将 DB_DRIVER 设为 none
+      DB_DRIVER: "${DB_DRIVER:-sqlite}"
+      SQLITE_PATH: "/app/data/gachalab.db"
+      AUTH_SECRET: "${AUTH_SECRET:-}"
+      ADMIN_USERNAMES: "${ADMIN_USERNAMES:-admin}"
+      SUPABASE_URL: "${SUPABASE_URL:-}"
+      SUPABASE_PUBLISHABLE_KEY: "${SUPABASE_PUBLISHABLE_KEY:-}"
+      SUPABASE_SECRET_KEY: "${SUPABASE_SECRET_KEY:-}"
+      AUTH_EMAIL_DOMAIN: "${AUTH_EMAIL_DOMAIN:-users.gachalab.app}"
+    volumes:
+      # 持久化内置 SQLite 数据库（重启或更新镜像数据不丢失）
+      - ./data:/app/data
+      # 可选：如果更习惯用 JSON 配置文件，也可取消注释挂载 config.json：
+      # - ./config.json:/app/config/config.json:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s

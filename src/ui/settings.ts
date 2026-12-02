@@ -34,6 +34,7 @@ import { renderBinder } from '@/ui/binder';
 import { renderMarket } from '@/ui/market';
 import { chestResetTex, renderLevel } from '@/ui/levelChest';
 import { renderTrophies } from '@/ui/trophy';
+import { getSettingsCloudBannerHtml } from '@/ui/account';
 
 export function paintLangButton(): void {
   const lang = getLang();
@@ -103,6 +104,7 @@ function settingsBodyHtml(): string {
       </div>
       <button type="button" class="toy-switch" role="switch" aria-checked="${prefs.music}" data-pref-toggle="music" aria-label="背景音乐"><i></i></button>
     </div>
+    ${getSettingsCloudBannerHtml()}
     <div class="setting-card setting-backup-card">
       <div class="setting-head">
         <strong>存档备份与恢复</strong>
@@ -213,7 +215,7 @@ export function bindSettingsEvents(): void {
 
   // Mobile home buttons: dispatch one click at touch-end instead of relying on delayed Safari clicks.
   {
-    const selector = '#homeView button:not(#pouch),#soundButton,#musicButton,#settingsButton,#fastModePill,#sharedDock button';
+    const selector = '#homeView button:not(#pouch),#soundButton,#musicButton,#settingsButton,#accountButton,#fastModePill,#sharedDock button';
     let tap: { b: HTMLButtonElement; id: number; x: number; y: number } | null = null;
     let lastTap: { b: HTMLButtonElement; at: number } | null = null;
     const eligible = (b: Element | null): b is HTMLButtonElement =>
@@ -580,6 +582,7 @@ export function bindSettingsEvents(): void {
     app.hooks.paintBinderSort();
     if (app.screen === 'market') renderMarket();
     if (app.screen === 'workshop') app.hooks.renderWorkshop();
+    if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
     if (app.screen === 'trophy') renderTrophies();
     if (app.screen === 'binder') renderBinder();
     if (app.screen === 'result' && app.viewed && !app.hooks.isSpreadActive()) {

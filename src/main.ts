@@ -36,6 +36,8 @@ import {
 import { bindBinderEvents, showBinder } from '@/ui/binder';
 import { bindMarketEvents, updateMarketDot } from '@/ui/market';
 import { bindWorkshopEvents } from '@/ui/workshop';
+import { bindLeaderboardEvents } from '@/ui/leaderboard';
+import { bindAccountEvents, initCloudFeature } from '@/ui/account';
 import { bindShareGiftEvents } from '@/ui/shareGift';
 import {
   bindLevelChestEvents,
@@ -65,6 +67,8 @@ async function bootstrap(): Promise<void> {
   bindBinderEvents();
   bindMarketEvents();
   bindWorkshopEvents();
+  bindLeaderboardEvents();
+  bindAccountEvents();
   bindShareGiftEvents();
   bindLevelChestEvents();
   bindTrophyEvents();
@@ -165,6 +169,7 @@ async function bootstrap(): Promise<void> {
   fitTitle();
   fitDock();
 
+  void initCloudFeature();
   window.requestIdleCallback?.(prepareCardBackArt);
 }
 

@@ -267,4 +267,4 @@ export interface TrophyState {
   ratio: number;
 }
 
-export type ScreenName = 'home' | 'result' | 'binder' | 'market' | 'trophy' | 'workshop';
+export type ScreenName = 'home' | 'result' | 'binder' | 'market' | 'trophy' | 'workshop' | 'leaderboard';

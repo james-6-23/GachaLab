@@ -1,0 +1,515 @@
+import { getLang, tr } from '@/core/i18n';
+import { safe } from '@/core/person';
+import { number } from '@/core/rng';
+import {
+  changePlayerPassword,
+  getAuthState,
+  initCloudClient,
+  registerWithUsername,
+  signInWithUsername,
+  signOutAccount,
+  subscribeAuth,
+  updatePlayerDisplayName,
+} from '@/cloud/client';
+import { getCachedRuntimeConfig, loadRuntimeConfig } from '@/cloud/runtimeConfig';
+import {
+  attachCloudSaveListener,
+  getSyncState,
+  pushCloudStateNow,
+  reconcileOnSignIn,
+  setSyncConflictHandler,
+  setSyncReloadUiHandler,
+  subscribeSyncState,
+  type SyncConflictInfo,
+} from '@/cloud/sync';
+import { icon } from '@/render/icons';
+import { sfx } from '@/render/audio';
+import { app, byId } from '@/ui/appContext';
+import { getDialog, openDialog } from '@/ui/dialog';
+import { trNode } from '@/ui/i18nDom';
+
+let authTab: 'login' | 'register' = 'login';
+let activeConflict: SyncConflictInfo | null = null;
+let cloudInitialized = false;
+
+function formatShortTime(iso: string | null): string {
+  if (!iso) return '尚未同步';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '尚未同步';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+
+function syncStatusMeta(): { label: string; tone: string } {
+  const s = getSyncState();
+  if (s.status === 'syncing') return { label: '云端同步中…', tone: 'is-syncing' };
+  if (s.status === 'banned') return { label: '账号受限', tone: 'is-error' };
+  if (s.status === 'error') return { label: '同步失败', tone: 'is-error' };
+  if (s.pendingChanges) return { label: '有未同步变更', tone: 'is-pending' };
+  if (s.lastSyncedAt) return { label: `已同步 · ${formatShortTime(s.lastSyncedAt)}`, tone: 'is-ok' };
+  return { label: '云端已就绪', tone: 'is-ok' };
+}
+
+export function renderAccountButton(): void {
+  const btn = document.getElementById('accountButton');
+  if (!btn) return;
+  const cfg = getCachedRuntimeConfig();
+  if (!cfg.features.auth) {
+    btn.hidden = true;
+    return;
+  }
+
+  btn.hidden = false;
+  const auth = getAuthState();
+  const sync = getSyncState();
+
+  if (auth.user && auth.profile) {
+    const dotClass =
+      sync.status === 'error' || sync.status === 'banned'
+        ? 'is-error'
+        : sync.status === 'syncing'
+          ? 'is-syncing'
+          : sync.pendingChanges
+            ? 'is-pending'
+            : 'is-ok';
+    btn.classList.add('is-signed-in');
+    btn.innerHTML = `<span class="account-dot ${dotClass}" aria-hidden="true"></span><span class="account-pill-name">${safe(auth.profile.displayName)}</span>`;
+    btn.setAttribute('aria-label', `${auth.profile.displayName} · 账号与云端存档`);
+    btn.title = `@${auth.profile.username}`;
+  } else {
+    btn.classList.remove('is-signed-in');
+    btn.innerHTML = `<span class="account-pill-icon" aria-hidden="true">${icon('user')}</span><span>${safe(tr('登录'))}</span>`;
+    btn.setAttribute('aria-label', tr('登录或注册账号'));
+    btn.title = tr('登录或注册账号');
+  }
+}
+
+function authDialogHtml(errorMsg = ''): string {
+  const isReg = authTab === 'register';
+  return `<div class="cloud-modal" data-cloud-modal="auth">
+    <div class="cloud-tabs" role="tablist" aria-label="账号操作">
+      <button type="button" role="tab" class="cloud-tab" data-auth-tab="login" aria-selected="${!isReg}">登录账号</button>
+      <button type="button" role="tab" class="cloud-tab" data-auth-tab="register" aria-selected="${isReg}">快速注册</button>
+    </div>
+    <p class="cloud-lead">
+      ${
+        isReg
+          ? '仅需用户名与密码即可创建云端档案，无需邮箱。注册后本地进度会自动同步上云并参与全服排行。'
+          : '使用用户名登录以同步云端存档与参与全服排行榜。'
+      }
+    </p>
+    <form class="cloud-form" id="cloudAuthForm" data-auth-mode="${authTab}" novalidate>
+      <label class="cloud-field">
+        <span>用户名 <small>（3–24 位字母、数字、下划线）</small></span>
+        <input type="text" name="username" required minlength="3" maxlength="24" autocomplete="username" placeholder="例如：archive_master" spellcheck="false" autocapitalize="off">
+      </label>
+      ${
+        isReg
+          ? `<label class="cloud-field">
+              <span>玩家昵称 <small>（可选，支持中文，最多 24 字）</small></span>
+              <input type="text" name="displayName" maxlength="24" autocomplete="nickname" placeholder="留空则默认使用用户名">
+            </label>`
+          : ''
+      }
+      <label class="cloud-field">
+        <span>密码 <small>（至少 6 位）</small></span>
+        <input type="password" name="password" required minlength="6" maxlength="128" autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="请输入密码">
+      </label>
+      ${
+        isReg
+          ? `<label class="cloud-field">
+              <span>确认密码</span>
+              <input type="password" name="confirmPassword" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="再次输入密码">
+            </label>`
+          : ''
+      }
+      <p class="cloud-msg${errorMsg ? ' is-error' : ''}" id="cloudAuthMsg" role="status">${safe(errorMsg)}</p>
+      <button type="submit" class="cloud-submit-btn" id="cloudAuthSubmit">
+        ${isReg ? '立即注册并上云' : '登录并同步存档'}
+      </button>
+    </form>
+    <p class="cloud-footnote">本服采用纯用户名体系，无需绑定邮箱；如忘记密码请联系管理员重置。</p>
+  </div>`;
+}
+
+function accountDialogHtml(statusMsg = '', isError = false): string {
+  const auth = getAuthState();
+  const cfg = getCachedRuntimeConfig();
+  const profile = auth.profile;
+  if (!auth.user || !profile) return authDialogHtml();
+
+  const meta = syncStatusMeta();
+  const sync = getSyncState();
+  return `<div class="cloud-modal" data-cloud-modal="account">
+    <div class="cloud-account-card">
+      <div class="cloud-account-head">
+        <div>
+          <strong class="cloud-account-name">${safe(profile.displayName)}</strong>
+          <div class="cloud-account-handle">@${safe(profile.username)}${auth.isAdmin ? ' <span class="cloud-role-badge">管理员</span>' : ''}${profile.leaderboardHidden ? ' <span class="cloud-role-badge is-warn">榜单已隐藏</span>' : ''}</div>
+        </div>
+        <span class="cloud-sync-pill ${meta.tone}">${safe(meta.label)}</span>
+      </div>
+      ${sync.error ? `<p class="cloud-inline-warn">${safe(sync.error)}</p>` : ''}
+      <div class="cloud-account-actions">
+        <button type="button" class="cloud-btn cloud-btn--primary" data-account-action="sync-now">${icon('refresh')}<span>立即同步云端</span></button>
+        ${
+          auth.isAdmin && cfg.features.admin
+            ? `<a class="cloud-btn cloud-btn--admin" href="/admin" target="_blank" rel="noopener">${icon('shield')}<span>管理后台</span></a>`
+            : ''
+        }
+        <button type="button" class="cloud-btn cloud-btn--danger" data-account-action="sign-out">${icon('logout')}<span>退出登录</span></button>
+      </div>
+    </div>
+
+    <form class="cloud-section-form" id="cloudNicknameForm">
+      <h4>修改玩家昵称</h4>
+      <div class="cloud-inline-row">
+        <input type="text" name="displayName" maxlength="24" value="${safe(profile.displayName)}" placeholder="输入新昵称" required>
+        <button type="submit" class="cloud-btn">保存昵称</button>
+      </div>
+    </form>
+
+    <form class="cloud-section-form" id="cloudPasswordForm">
+      <h4>修改登录密码</h4>
+      <div class="cloud-pass-grid">
+        <input type="password" name="currentPassword" minlength="6" maxlength="128" autocomplete="current-password" placeholder="当前密码" required>
+        <input type="password" name="newPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="新密码（至少 6 位）" required>
+        <input type="password" name="confirmPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="再次输入新密码" required>
+      </div>
+      <button type="submit" class="cloud-btn">更新密码</button>
+    </form>
+
+    <p class="cloud-msg${isError ? ' is-error' : statusMsg ? ' is-ok' : ''}" id="cloudAccountMsg" role="status">${safe(statusMsg)}</p>
+  </div>`;
+}
+
+export function showAccountDialog(initialTab?: 'login' | 'register'): void {
+  const cfg = getCachedRuntimeConfig();
+  if (!cfg.features.auth) return;
+  if (initialTab) authTab = initialTab;
+  const auth = getAuthState();
+  sfx('nav');
+  if (auth.user && auth.profile) {
+    openDialog('我的云端账号', accountDialogHtml());
+  } else {
+    openDialog(authTab === 'register' ? '注册玩家账号' : '登录玩家账号', authDialogHtml());
+  }
+  if (getLang() !== 'zh') trNode(byId('dialogBody'));
+}
+
+export function showSyncConflictDialog(conflict: SyncConflictInfo): void {
+  activeConflict = conflict;
+  const l = conflict.localSummary;
+  const c = conflict.cloudSummary;
+  const cloudTime = conflict.cloudUpdatedAt
+    ? new Date(conflict.cloudUpdatedAt).toLocaleString()
+    : '未知时间';
+
+  openDialog(
+    '发现本地与云端存档差异',
+    `<div class="cloud-modal" data-cloud-modal="conflict">
+      <p class="cloud-lead">你的浏览器本地与云端账号均存在不同进度，请选择同步方式：</p>
+      <div class="cloud-conflict-grid">
+        <div class="cloud-conflict-card">
+          <span class="cloud-conflict-tag">当前浏览器本地</span>
+          <ul>
+            <li><span>等级</span><b>Lv.${number(l.level)}</b></li>
+            <li><span>已收录</span><b>${number(l.totalCards)} 张</b></li>
+            <li><span>历史名人</span><b>${number(l.historicalUnique)} 位</b></li>
+            <li><span>已开包</span><b>${number(l.draws)} 包</b></li>
+            <li><span>综合分</span><b>${number(l.compositeScore)}</b></li>
+          </ul>
+        </div>
+        <div class="cloud-conflict-card is-cloud">
+          <span class="cloud-conflict-tag">云端账号存档</span>
+          <ul>
+            <li><span>等级</span><b>Lv.${number(c.level)}</b></li>
+            <li><span>已收录</span><b>${number(c.totalCards)} 张</b></li>
+            <li><span>历史名人</span><b>${number(c.historicalUnique)} 位</b></li>
+            <li><span>已开包</span><b>${number(c.draws)} 包</b></li>
+            <li><span>综合分</span><b>${number(c.compositeScore)}</b></li>
+          </ul>
+          <small class="cloud-conflict-time">云端更新：${safe(cloudTime)}</small>
+        </div>
+      </div>
+      <div class="cloud-conflict-actions">
+        <button type="button" class="cloud-submit-btn" data-conflict-choice="merge">智能合并两端进度（推荐）</button>
+        <div class="cloud-conflict-sub">
+          <button type="button" class="cloud-btn" data-conflict-choice="cloud">使用云端存档</button>
+          <button type="button" class="cloud-btn" data-conflict-choice="local">用本地覆盖云端</button>
+        </div>
+      </div>
+      <p class="cloud-msg" id="cloudConflictMsg" role="status"></p>
+    </div>`,
+  );
+  if (getLang() !== 'zh') trNode(byId('dialogBody'));
+}
+
+export function getSettingsCloudBannerHtml(): string {
+  const cfg = getCachedRuntimeConfig();
+  if (!cfg.features.auth) return '';
+  const auth = getAuthState();
+  if (auth.user && auth.profile) {
+    const meta = syncStatusMeta();
+    return `<div class="setting-card setting-cloud-card">
+      <div class="setting-head">
+        <strong>云端账号与自动同步</strong>
+        <p>${safe(auth.profile.displayName)} (@${safe(auth.profile.username)}) · ${safe(meta.label)}</p>
+      </div>
+      <div class="backup-actions">
+        <button type="button" class="backup-btn backup-btn--primary" data-open-account>管理云端账号</button>
+        <button type="button" class="backup-btn" data-account-quick-sync>立即同步</button>
+      </div>
+    </div>`;
+  }
+  return `<div class="setting-card setting-cloud-card">
+    <div class="setting-head">
+      <strong>云端存档与全服排行榜</strong>
+      <p>登录后自动备份进度到云端，并同步参与五维全服排行</p>
+    </div>
+    <div class="backup-actions">
+      <button type="button" class="backup-btn backup-btn--primary" data-open-account>登录 / 注册账号</button>
+    </div>
+  </div>`;
+}
+
+function refreshGameUiAfterCloudLoad(): void {
+  app.hooks.counters();
+  app.hooks.renderTray();
+  app.hooks.renderLevel();
+  app.hooks.updateMarketDot();
+  if (app.screen === 'binder') app.hooks.renderBinder();
+  if (app.screen === 'market') app.hooks.renderMarket();
+  if (app.screen === 'workshop') app.hooks.renderWorkshop();
+  if (app.screen === 'trophy') app.hooks.renderTrophies();
+  if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+}
+
+export function bindAccountEvents(): void {
+  app.hooks.openAccountDialog = showAccountDialog;
+
+  document.getElementById('accountButton')?.addEventListener('click', () => {
+    showAccountDialog();
+  });
+
+  const dialogBody = byId('dialogBody');
+
+  dialogBody.addEventListener('click', async (event) => {
+    const target = event.target as Element;
+
+    if (target.closest('[data-open-account]')) {
+      showAccountDialog();
+      return;
+    }
+
+    if (target.closest('[data-account-quick-sync]')) {
+      sfx('tick');
+      const ok = await pushCloudStateNow();
+      renderAccountButton();
+      const status = document.getElementById('backupStatus');
+      if (status) {
+        status.textContent = ok ? tr('云端存档与排行榜已同步 ✓') : tr(getSyncState().error || '同步失败');
+        status.classList.toggle('is-error', !ok);
+      }
+      return;
+    }
+
+    const tabBtn = target.closest<HTMLElement>('[data-auth-tab]');
+    if (tabBtn) {
+      const next = tabBtn.dataset.authTab === 'register' ? 'register' : 'login';
+      if (authTab !== next) {
+        authTab = next;
+        sfx('tick');
+        byId('dialogTitle').textContent = tr(authTab === 'register' ? '注册玩家账号' : '登录玩家账号');
+        dialogBody.innerHTML = authDialogHtml();
+        if (getLang() !== 'zh') trNode(dialogBody);
+      }
+      return;
+    }
+
+    const accAction = target.closest<HTMLElement>('[data-account-action]')?.dataset.accountAction;
+    if (accAction === 'sync-now') {
+      sfx('tick');
+      const msgEl = document.getElementById('cloudAccountMsg');
+      if (msgEl) {
+        msgEl.className = 'cloud-msg';
+        msgEl.textContent = tr('正在同步云端存档与排行榜…');
+      }
+      const ok = await pushCloudStateNow();
+      dialogBody.innerHTML = accountDialogHtml(
+        ok ? '已成功同步云端存档与排行榜 ✓' : getSyncState().error || '同步失败，请稍后重试',
+        !ok,
+      );
+      if (getLang() !== 'zh') trNode(dialogBody);
+      if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      return;
+    }
+
+    if (accAction === 'sign-out') {
+      sfx('nav');
+      await signOutAccount();
+      getDialog().close();
+      renderAccountButton();
+      if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      return;
+    }
+
+    const conflictBtn = target.closest<HTMLButtonElement>('[data-conflict-choice]');
+    if (conflictBtn && activeConflict) {
+      const choice = conflictBtn.dataset.conflictChoice as 'cloud' | 'local' | 'merge';
+      const allBtns = dialogBody.querySelectorAll<HTMLButtonElement>('[data-conflict-choice]');
+      allBtns.forEach((b) => {
+        b.disabled = true;
+      });
+      const msgEl = document.getElementById('cloudConflictMsg');
+      if (msgEl) msgEl.textContent = tr('正在同步存档，请稍候…');
+      sfx('tick');
+      const current = activeConflict;
+      activeConflict = null;
+      await current.resolve(choice);
+      getDialog().close();
+      renderAccountButton();
+      if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+    }
+  });
+
+  dialogBody.addEventListener('submit', async (event) => {
+    const form = event.target as HTMLFormElement;
+
+    if (form.id === 'cloudAuthForm') {
+      event.preventDefault();
+      const mode = form.dataset.authMode === 'register' ? 'register' : 'login';
+      const fd = new FormData(form);
+      const username = String(fd.get('username') ?? '');
+      const password = String(fd.get('password') ?? '');
+      const displayName = String(fd.get('displayName') ?? '');
+      const confirmPassword = String(fd.get('confirmPassword') ?? '');
+      const msgEl = document.getElementById('cloudAuthMsg');
+      const submitBtn = document.getElementById('cloudAuthSubmit') as HTMLButtonElement | null;
+
+      if (mode === 'register' && password !== confirmPassword) {
+        sfx('softDeny');
+        if (msgEl) {
+          msgEl.className = 'cloud-msg is-error';
+          msgEl.textContent = tr('两次输入的密码不一致');
+        }
+        return;
+      }
+
+      if (submitBtn) submitBtn.disabled = true;
+      if (msgEl) {
+        msgEl.className = 'cloud-msg';
+        msgEl.textContent = tr(mode === 'register' ? '正在创建账号…' : '正在登录…');
+      }
+
+      const res =
+        mode === 'register'
+          ? await registerWithUsername(username, password, displayName)
+          : await signInWithUsername(username, password);
+
+      if (!res.ok) {
+        sfx('softDeny');
+        if (submitBtn) submitBtn.disabled = false;
+        if (msgEl) {
+          msgEl.className = 'cloud-msg is-error';
+          msgEl.textContent = tr(res.error);
+        }
+        return;
+      }
+
+      sfx('trophyUnlock', 1);
+      getDialog().close();
+      renderAccountButton();
+      await reconcileOnSignIn();
+      if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      return;
+    }
+
+    if (form.id === 'cloudNicknameForm') {
+      event.preventDefault();
+      const fd = new FormData(form);
+      const nextName = String(fd.get('displayName') ?? '');
+      const res = await updatePlayerDisplayName(nextName);
+      if (res.ok) {
+        sfx('tick');
+        renderAccountButton();
+        dialogBody.innerHTML = accountDialogHtml('昵称已更新 ✓', false);
+        if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      } else {
+        sfx('softDeny');
+        dialogBody.innerHTML = accountDialogHtml(res.error, true);
+      }
+      if (getLang() !== 'zh') trNode(dialogBody);
+      return;
+    }
+
+    if (form.id === 'cloudPasswordForm') {
+      event.preventDefault();
+      const fd = new FormData(form);
+      const currentPassword = String(fd.get('currentPassword') ?? '');
+      const newPassword = String(fd.get('newPassword') ?? '');
+      const confirmPassword = String(fd.get('confirmPassword') ?? '');
+
+      if (newPassword !== confirmPassword) {
+        sfx('softDeny');
+        dialogBody.innerHTML = accountDialogHtml('两次输入的新密码不一致', true);
+        if (getLang() !== 'zh') trNode(dialogBody);
+        return;
+      }
+
+      const res = await changePlayerPassword(currentPassword, newPassword);
+      if (res.ok) {
+        sfx('trophyUnlock', 1);
+        dialogBody.innerHTML = accountDialogHtml('登录密码已更新 ✓', false);
+      } else {
+        sfx('softDeny');
+        dialogBody.innerHTML = accountDialogHtml(res.error, true);
+      }
+      if (getLang() !== 'zh') trNode(dialogBody);
+    }
+  });
+
+  document.addEventListener('langchange', () => {
+    renderAccountButton();
+  });
+}
+
+/**
+ * Bootstraps optional Supabase features cleanly at startup.
+ * If server / static config indicates `standalone`, does nothing (100bcards.com mode).
+ */
+export async function initCloudFeature(): Promise<void> {
+  if (cloudInitialized) return;
+  cloudInitialized = true;
+
+  const cfg = await loadRuntimeConfig();
+  if (cfg.mode === 'standalone' || !cfg.features.auth) {
+    return;
+  }
+
+  // Reveal leaderboard tab & topbar account pill
+  const lbBtn = document.getElementById('leaderboardButton');
+  if (lbBtn && cfg.features.leaderboard) lbBtn.hidden = false;
+  renderAccountButton();
+  app.hooks.fitDock();
+
+  setSyncConflictHandler(showSyncConflictDialog);
+  setSyncReloadUiHandler(refreshGameUiAfterCloudLoad);
+  attachCloudSaveListener();
+
+  subscribeAuth(() => {
+    renderAccountButton();
+    if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+  });
+  subscribeSyncState(() => {
+    renderAccountButton();
+  });
+
+  await initCloudClient(cfg);
+  renderAccountButton();
+
+  // If returning with an active saved session, reconcile quietly in background
+  if (getAuthState().user) {
+    await reconcileOnSignIn();
+    renderAccountButton();
+  }
+}

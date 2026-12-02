@@ -1,0 +1,1329 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import path from 'node:path';
+import type { SupabaseClient, User } from '@supabase/supabase-js';
+import type { LeaderboardBoardId } from '../src/core/leaderboardFormula.js';
+import {
+  usernameToSyntheticEmail,
+  validateDisplayName,
+  validatePassword,
+  validateUsername,
+} from '../src/core/username.js';
+import { toPublicConfig, type ServerConfig } from './config.js';
+import { SlidingWindowRateLimiter } from './rateLimit.js';
+import { SqliteStore } from './sqliteDb.js';
+import {
+  createSupabaseAdminClient,
+  extractBearerToken,
+  isAuthUserBanned,
+  verifyAdminRequest,
+  writeAuditLog,
+} from './supabaseAdmin.js';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_JSON_BODY_BYTES = 64 * 1024;
+const MAX_SAVE_BODY_BYTES = 2.5 * 1024 * 1024;
+const TEMP_PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
+
+const VALID_BOARDS = new Set<LeaderboardBoardId>(['composite', 'cards', 'famous', 'topCard', 'luck']);
+
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+  '.map': 'application/json; charset=utf-8',
+};
+
+function generateTempPassword(length = 12): string {
+  const bytes = crypto.randomBytes(length);
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += TEMP_PASSWORD_ALPHABET[bytes[i] % TEMP_PASSWORD_ALPHABET.length];
+  }
+  return out;
+}
+
+function getClientIp(req: IncomingMessage): string {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string' && forwarded.trim()) {
+    return forwarded.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress ?? 'unknown';
+}
+
+function applySecurityHeaders(res: ServerResponse): void {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'same-origin');
+}
+
+function sendJson(
+  res: ServerResponse,
+  status: number,
+  payload: unknown,
+  extraHeaders?: Record<string, string>,
+): void {
+  const body = JSON.stringify(payload);
+  applySecurityHeaders(res);
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  if (extraHeaders) {
+    for (const [k, v] of Object.entries(extraHeaders)) res.setHeader(k, v);
+  }
+  res.end(body);
+}
+
+async function readJsonBody(
+  req: IncomingMessage,
+  maxBytes = MAX_JSON_BODY_BYTES,
+): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; status: number; error: string }> {
+  return new Promise((resolve) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+
+    const fail = (status: number, error: string) => {
+      if (settled) return;
+      settled = true;
+      resolve({ ok: false, status, error });
+    };
+
+    req.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        fail(413, '请求体过大');
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      if (total === 0) {
+        resolve({ ok: true, data: {} });
+        return;
+      }
+      try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          resolve({ ok: false, status: 400, error: '请求体必须为 JSON 对象' });
+          return;
+        }
+        resolve({ ok: true, data: parsed as Record<string, unknown> });
+      } catch {
+        resolve({ ok: false, status: 400, error: '无效的 JSON 格式' });
+      }
+    });
+
+    req.on('error', () => fail(400, '读取请求失败'));
+  });
+}
+
+function sanitizeSearchLike(raw: string): string {
+  return raw.trim().replace(/[,()'"*%_\\]/g, '').slice(0, 40);
+}
+
+function parseBoardParam(raw: string | null): LeaderboardBoardId {
+  const candidate = (raw ?? 'composite') as LeaderboardBoardId;
+  return VALID_BOARDS.has(candidate) ? candidate : 'composite';
+}
+
+function formatSupabaseAdminUserSummary(
+  profile: Record<string, any>,
+  entry: Record<string, any> | undefined,
+  authUser: User | null | undefined,
+) {
+  const role = typeof authUser?.app_metadata?.role === 'string' ? authUser.app_metadata.role : 'player';
+  const authBanned = isAuthUserBanned(authUser);
+  return {
+    id: profile.id as string,
+    username: profile.username as string,
+    displayName: profile.display_name as string,
+    avatarCardKey: (profile.avatar_card_key as string | null) ?? null,
+    isBanned: Boolean(profile.is_banned) || authBanned,
+    leaderboardHidden: Boolean(profile.leaderboard_hidden),
+    role,
+    createdAt: (profile.created_at as string) ?? authUser?.created_at ?? null,
+    updatedAt: (profile.updated_at as string) ?? null,
+    lastSignInAt: authUser?.last_sign_in_at ?? null,
+    stats: entry
+      ? {
+          level: Number(entry.level ?? 1),
+          totalCards: Number(entry.total_cards ?? 0),
+          historicalUnique: Number(entry.historical_unique ?? 0),
+          draws: Number(entry.draws ?? 0),
+          chronicles: Number(entry.chronicles ?? 0),
+          urCount: Number(entry.ur_count ?? 0),
+          ssrCount: Number(entry.ssr_count ?? 0),
+          srCount: Number(entry.sr_count ?? 0),
+          topCardScore: Number(entry.top_card_score ?? 0),
+          topCardTier: Number(entry.top_card_tier ?? 0),
+          topCardKey: (entry.top_card_key as string | null) ?? null,
+          topCardName: (entry.top_card_name as string | null) ?? null,
+          luckRateBp: Number(entry.luck_rate_bp ?? 0),
+          luckTitle: String(entry.luck_title ?? '初入史册'),
+          compositeScore: Number(entry.composite_score ?? 0),
+          updatedAt: (entry.updated_at as string) ?? null,
+        }
+      : null,
+  };
+}
+
+function serveStaticFile(req: IncomingMessage, res: ServerResponse, staticDir: string, pathname: string): void {
+  const root = path.resolve(staticDir);
+  if (!fs.existsSync(root)) {
+    applySecurityHeaders(res);
+    res.statusCode = 503;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.end('Frontend build directory not found. Run `pnpm build` first.');
+    return;
+  }
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    res.statusCode = 400;
+    res.end('Bad Request');
+    return;
+  }
+
+  if (decoded.includes('\0') || decoded.includes('\\')) {
+    res.statusCode = 403;
+    res.end('Forbidden');
+    return;
+  }
+
+  let relativeTarget: string;
+  if (decoded === '/admin' || decoded === '/admin/' || decoded.startsWith('/admin/')) {
+    relativeTarget = 'admin.html';
+  } else if (decoded === '/' || decoded === '') {
+    relativeTarget = 'index.html';
+  } else {
+    relativeTarget = decoded.replace(/^\/+/, '');
+  }
+
+  let filePath = path.resolve(root, relativeTarget);
+  if (!filePath.startsWith(root + path.sep) && filePath !== root) {
+    res.statusCode = 403;
+    res.end('Forbidden');
+    return;
+  }
+
+  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    const ext = path.extname(relativeTarget);
+    if (ext && ext !== '.html') {
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.end('Not Found');
+      return;
+    }
+    filePath = path.resolve(root, 'index.html');
+    if (!fs.existsSync(filePath)) {
+      res.statusCode = 404;
+      res.end('Not Found');
+      return;
+    }
+  }
+
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
+  const stat = fs.statSync(filePath);
+
+  applySecurityHeaders(res);
+  res.statusCode = 200;
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Content-Length', String(stat.size));
+  if (ext === '.html' || path.basename(filePath) === 'config.json') {
+    res.setHeader('Cache-Control', 'no-cache');
+  } else if (relativeTarget.startsWith('assets/')) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  } else {
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+  }
+
+  if (req.method === 'HEAD') {
+    res.end();
+    return;
+  }
+
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', () => {
+    if (!res.headersSent) res.statusCode = 500;
+    res.end();
+  });
+  stream.pipe(res);
+}
+
+async function revokeSupabaseUserSessions(adminClient: SupabaseClient, userId: string): Promise<void> {
+  try {
+    await adminClient.rpc('admin_revoke_user_sessions', { p_user_id: userId });
+  } catch {}
+}
+
+export interface RequestHandlerDeps {
+  adminClient?: SupabaseClient | null;
+  sqliteStore?: SqliteStore | null;
+  registerRateLimiter?: SlidingWindowRateLimiter;
+  loginRateLimiter?: SlidingWindowRateLimiter;
+  adminRateLimiter?: SlidingWindowRateLimiter;
+}
+
+export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps = {}) {
+  const sqliteStore =
+    deps.sqliteStore !== undefined
+      ? deps.sqliteStore
+      : cfg.backend === 'sqlite'
+        ? new SqliteStore(cfg.sqlitePath, cfg.authSecret)
+        : null;
+  const adminClient =
+    deps.adminClient !== undefined
+      ? deps.adminClient
+      : cfg.backend === 'supabase'
+        ? createSupabaseAdminClient(cfg)
+        : null;
+
+  const registerLimiter = deps.registerRateLimiter ?? new SlidingWindowRateLimiter(10 * 60_000, 15);
+  const loginLimiter = deps.loginRateLimiter ?? new SlidingWindowRateLimiter(5 * 60_000, 30);
+  const adminLimiter = deps.adminRateLimiter ?? new SlidingWindowRateLimiter(60_000, 120);
+
+  async function handleSqliteRoutes(
+    req: IncomingMessage,
+    res: ServerResponse,
+    method: string,
+    pathname: string,
+    url: URL,
+    store: SqliteStore,
+  ): Promise<boolean> {
+    const ip = getClientIp(req);
+
+    // POST /api/auth/register
+    if (pathname === '/api/auth/register' && method === 'POST') {
+      const limit = registerLimiter.check(`reg:${ip}`);
+      if (!limit.allowed) {
+        sendJson(res, 429, { error: `注册请求过于频繁，请 ${limit.retryAfterSec} 秒后再试` }, { 'Retry-After': String(limit.retryAfterSec) });
+        return true;
+      }
+      const parsed = await readJsonBody(req);
+      if (!parsed.ok) {
+        sendJson(res, parsed.status, { error: parsed.error });
+        return true;
+      }
+      const uCheck = validateUsername(String(parsed.data.username ?? ''));
+      if (!uCheck.ok) {
+        sendJson(res, 400, { error: uCheck.error });
+        return true;
+      }
+      const pCheck = validatePassword(String(parsed.data.password ?? ''));
+      if (!pCheck.ok) {
+        sendJson(res, 400, { error: pCheck.error });
+        return true;
+      }
+      const dCheck = validateDisplayName(String(parsed.data.displayName ?? ''), uCheck.username);
+      if (!dCheck.ok) {
+        sendJson(res, 400, { error: dCheck.error });
+        return true;
+      }
+      const out = store.registerUser(uCheck.username, pCheck.password, dCheck.displayName, cfg.bootstrapAdminUsernames);
+      if (!out.ok) {
+        sendJson(res, out.status, { error: out.error });
+        return true;
+      }
+      sendJson(res, 201, { ok: true, token: out.token, user: out.user });
+      return true;
+    }
+
+    // POST /api/auth/login
+    if (pathname === '/api/auth/login' && method === 'POST') {
+      const limit = loginLimiter.check(`login:${ip}`);
+      if (!limit.allowed) {
+        sendJson(res, 429, { error: `登录尝试过于频繁，请 ${limit.retryAfterSec} 秒后再试` }, { 'Retry-After': String(limit.retryAfterSec) });
+        return true;
+      }
+      const parsed = await readJsonBody(req);
+      if (!parsed.ok) {
+        sendJson(res, parsed.status, { error: parsed.error });
+        return true;
+      }
+      const uCheck = validateUsername(String(parsed.data.username ?? ''));
+      if (!uCheck.ok) {
+        sendJson(res, 400, { error: uCheck.error });
+        return true;
+      }
+      const pCheck = validatePassword(String(parsed.data.password ?? ''));
+      if (!pCheck.ok) {
+        sendJson(res, 400, { error: pCheck.error });
+        return true;
+      }
+      const out = store.loginUser(uCheck.username, pCheck.password, cfg.bootstrapAdminUsernames);
+      if (!out.ok) {
+        sendJson(res, out.status, { error: out.error });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, token: out.token, user: out.user });
+      return true;
+    }
+
+    // GET /api/auth/me
+    if (pathname === '/api/auth/me' && method === 'GET') {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      sendJson(res, 200, {
+        ok: true,
+        user: {
+          id: auth.user.id,
+          username: auth.user.username,
+          displayName: auth.user.display_name,
+          avatarCardKey: auth.user.avatar_card_key,
+          isBanned: Boolean(auth.user.is_banned),
+          leaderboardHidden: Boolean(auth.user.leaderboard_hidden),
+          role: auth.user.role,
+        },
+      });
+      return true;
+    }
+
+    // POST /api/auth/logout
+    if (pathname === '/api/auth/logout' && method === 'POST') {
+      sendJson(res, 200, { ok: true });
+      return true;
+    }
+
+    // PATCH /api/auth/profile
+    if (pathname === '/api/auth/profile' && method === 'PATCH') {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      const parsed = await readJsonBody(req);
+      if (!parsed.ok) {
+        sendJson(res, parsed.status, { error: parsed.error });
+        return true;
+      }
+      const patch: { displayName?: string; avatarCardKey?: string | null } = {};
+      if (parsed.data.displayName !== undefined) {
+        const dCheck = validateDisplayName(String(parsed.data.displayName));
+        if (!dCheck.ok) {
+          sendJson(res, 400, { error: dCheck.error });
+          return true;
+        }
+        patch.displayName = dCheck.displayName;
+      }
+      if (parsed.data.avatarCardKey !== undefined) {
+        patch.avatarCardKey =
+          typeof parsed.data.avatarCardKey === 'string' && parsed.data.avatarCardKey.trim()
+            ? parsed.data.avatarCardKey.trim().slice(0, 48)
+            : null;
+      }
+      const updated = store.updateSelfProfile(auth.user.id, patch);
+      sendJson(res, 200, { ok: true, user: updated });
+      return true;
+    }
+
+    // POST /api/auth/change-password
+    if (pathname === '/api/auth/change-password' && method === 'POST') {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      const parsed = await readJsonBody(req);
+      if (!parsed.ok) {
+        sendJson(res, parsed.status, { error: parsed.error });
+        return true;
+      }
+      const currCheck = validatePassword(String(parsed.data.currentPassword ?? ''));
+      if (!currCheck.ok) {
+        sendJson(res, 400, { error: '请输入当前密码' });
+        return true;
+      }
+      const nextCheck = validatePassword(String(parsed.data.newPassword ?? ''));
+      if (!nextCheck.ok) {
+        sendJson(res, 400, { error: nextCheck.error });
+        return true;
+      }
+      const out = store.changeSelfPassword(auth.user.id, currCheck.password, nextCheck.password);
+      if (!out.ok) {
+        sendJson(res, out.status, { error: out.error });
+        return true;
+      }
+      sendJson(res, 200, { ok: true, token: out.token });
+      return true;
+    }
+
+    // GET /api/save & PUT /api/save
+    if (pathname === '/api/save' && (method === 'GET' || method === 'PUT')) {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      if (method === 'GET') {
+        const saved = store.getPlayerSave(auth.user.id);
+        sendJson(res, 200, { save: saved });
+        return true;
+      }
+      const parsed = await readJsonBody(req, MAX_SAVE_BODY_BYTES);
+      if (!parsed.ok) {
+        sendJson(res, parsed.status, { error: parsed.error });
+        return true;
+      }
+      const saveData = parsed.data.saveData;
+      if (!saveData || typeof saveData !== 'object' || Array.isArray(saveData)) {
+        sendJson(res, 400, { error: '无效的存档数据' });
+        return true;
+      }
+      const clientUpdatedAt =
+        typeof parsed.data.clientUpdatedAt === 'string' ? parsed.data.clientUpdatedAt : new Date().toISOString();
+      const snapshot =
+        parsed.data.snapshot && typeof parsed.data.snapshot === 'object'
+          ? (parsed.data.snapshot as Record<string, any>)
+          : null;
+      const out = store.upsertPlayerSaveAndLeaderboard(
+        auth.user.id,
+        saveData as Record<string, unknown>,
+        clientUpdatedAt,
+        snapshot,
+      );
+      if (!out.ok) {
+        sendJson(res, out.status, { error: out.error });
+        return true;
+      }
+      sendJson(res, 200, out);
+      return true;
+    }
+
+    // GET /api/leaderboard
+    if (pathname === '/api/leaderboard' && method === 'GET') {
+      const board = parseBoardParam(url.searchParams.get('board'));
+      const limit = Number.parseInt(url.searchParams.get('limit') ?? '50', 10) || 50;
+      const offset = Number.parseInt(url.searchParams.get('offset') ?? '0', 10) || 0;
+      sendJson(res, 200, store.getLeaderboard(board, limit, offset));
+      return true;
+    }
+
+    // GET /api/leaderboard/me
+    if (pathname === '/api/leaderboard/me' && method === 'GET') {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      const board = parseBoardParam(url.searchParams.get('board'));
+      sendJson(res, 200, store.getMyRank(board, auth.user.id));
+      return true;
+    }
+
+    // Admin routes (/api/admin/*) backed by SQLite
+    if (pathname.startsWith('/api/admin/')) {
+      const limit = adminLimiter.check(`admin:${ip}`);
+      if (!limit.allowed) {
+        sendJson(res, 429, { error: '请求过于频繁，请稍后再试' }, { 'Retry-After': String(limit.retryAfterSec) });
+        return true;
+      }
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      if (auth.user.role !== 'admin') {
+        sendJson(res, 403, { error: '当前账号无管理员权限' });
+        return true;
+      }
+      const admin = {
+        id: auth.user.id,
+        username: auth.user.username,
+        displayName: auth.user.display_name,
+      };
+
+      if (pathname === '/api/admin/me' && method === 'GET') {
+        sendJson(res, 200, { ok: true, admin });
+        return true;
+      }
+      if (pathname === '/api/admin/stats' && method === 'GET') {
+        sendJson(res, 200, store.getAdminStats());
+        return true;
+      }
+      if (pathname === '/api/admin/users' && method === 'GET') {
+        const q = sanitizeSearchLike(url.searchParams.get('q') ?? '');
+        const filter = (url.searchParams.get('filter') ?? 'all').trim();
+        const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
+        const pageSize = Math.min(50, Math.max(5, Number.parseInt(url.searchParams.get('pageSize') ?? '20', 10) || 20));
+        sendJson(res, 200, store.listAdminUsers({ q, filter, page, pageSize }));
+        return true;
+      }
+      if (pathname === '/api/admin/audit-logs' && method === 'GET') {
+        const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
+        const pageSize = Math.min(100, Math.max(5, Number.parseInt(url.searchParams.get('pageSize') ?? '30', 10) || 30));
+        sendJson(res, 200, store.listAuditLogs(page, pageSize));
+        return true;
+      }
+
+      const userMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)(?:\/([^/]+))?$/);
+      if (userMatch) {
+        const targetId = userMatch[1];
+        const action = userMatch[2] ?? '';
+        if (!UUID_REGEX.test(targetId)) {
+          sendJson(res, 400, { error: '无效的用户 ID 格式' });
+          return true;
+        }
+
+        if (!action && method === 'GET') {
+          const detail = store.getAdminUserDetail(targetId);
+          if (!detail) {
+            sendJson(res, 404, { error: '未找到该用户' });
+            return true;
+          }
+          sendJson(res, 200, detail);
+          return true;
+        }
+
+        const targetUser = store.getUserById(targetId);
+        if (!targetUser) {
+          sendJson(res, 404, { error: '未找到目标玩家' });
+          return true;
+        }
+
+        if (action === 'reset-password' && method === 'POST') {
+          const parsed = await readJsonBody(req);
+          if (!parsed.ok) {
+            sendJson(res, parsed.status, { error: parsed.error });
+            return true;
+          }
+          const shouldGenerate = parsed.data.generate === true || !parsed.data.password;
+          const nextPassword = shouldGenerate ? generateTempPassword(12) : String(parsed.data.password);
+          const pCheck = validatePassword(nextPassword);
+          if (!pCheck.ok) {
+            sendJson(res, 400, { error: pCheck.error });
+            return true;
+          }
+          store.adminResetPassword(targetId, pCheck.password);
+          store.writeAuditLog(
+            admin,
+            'reset_password',
+            { id: targetId, username: targetUser.username },
+            { mode: shouldGenerate ? 'generated_temp_password' : 'manual_password' },
+          );
+          sendJson(res, 200, {
+            ok: true,
+            temporaryPassword: shouldGenerate ? pCheck.password : undefined,
+          });
+          return true;
+        }
+
+        if (!action && method === 'PATCH') {
+          const parsed = await readJsonBody(req);
+          if (!parsed.ok) {
+            sendJson(res, parsed.status, { error: parsed.error });
+            return true;
+          }
+          const patch: { displayName?: string; leaderboardHidden?: boolean; role?: 'admin' | 'player' } = {};
+          if (parsed.data.displayName !== undefined) {
+            const dCheck = validateDisplayName(String(parsed.data.displayName));
+            if (!dCheck.ok) {
+              sendJson(res, 400, { error: dCheck.error });
+              return true;
+            }
+            patch.displayName = dCheck.displayName;
+          }
+          if (typeof parsed.data.leaderboardHidden === 'boolean') {
+            patch.leaderboardHidden = parsed.data.leaderboardHidden;
+          }
+          if (parsed.data.role !== undefined) {
+            const nextRole = parsed.data.role === 'admin' ? 'admin' : parsed.data.role === 'player' ? 'player' : null;
+            if (!nextRole) {
+              sendJson(res, 400, { error: '无效的角色值（仅支持 admin 或 player）' });
+              return true;
+            }
+            if (targetId === admin.id && nextRole !== 'admin') {
+              sendJson(res, 400, { error: '不能撤销当前登录管理员自身的权限' });
+              return true;
+            }
+            patch.role = nextRole;
+          }
+          store.adminUpdateUser(targetId, patch);
+          store.writeAuditLog(admin, 'update_user', { id: targetId, username: targetUser.username }, patch);
+          sendJson(res, 200, { ok: true });
+          return true;
+        }
+
+        if (action === 'ban' && method === 'POST') {
+          const parsed = await readJsonBody(req);
+          if (!parsed.ok) {
+            sendJson(res, parsed.status, { error: parsed.error });
+            return true;
+          }
+          const banned = parsed.data.banned === true;
+          const reason = typeof parsed.data.reason === 'string' ? parsed.data.reason.trim().slice(0, 200) : '';
+          if (targetId === admin.id && banned) {
+            sendJson(res, 400, { error: '不能封禁当前登录管理员自身' });
+            return true;
+          }
+          store.adminSetBan(targetId, banned);
+          store.writeAuditLog(
+            admin,
+            banned ? 'ban_user' : 'unban_user',
+            { id: targetId, username: targetUser.username },
+            reason ? { reason } : {},
+          );
+          sendJson(res, 200, { ok: true, banned });
+          return true;
+        }
+
+        if (action === 'reset-progress' && method === 'POST') {
+          const parsed = await readJsonBody(req);
+          if (!parsed.ok) {
+            sendJson(res, parsed.status, { error: parsed.error });
+            return true;
+          }
+          const clearLeaderboard = parsed.data.clearLeaderboard !== false;
+          const clearSave = parsed.data.clearSave === true;
+          store.adminResetProgress(targetId, { clearLeaderboard, clearSave });
+          store.writeAuditLog(
+            admin,
+            'reset_progress',
+            { id: targetId, username: targetUser.username },
+            { clearLeaderboard, clearSave },
+          );
+          sendJson(res, 200, { ok: true });
+          return true;
+        }
+
+        if (!action && method === 'DELETE') {
+          if (targetId === admin.id) {
+            sendJson(res, 400, { error: '不能删除当前登录管理员自身' });
+            return true;
+          }
+          store.adminDeleteUser(targetId);
+          store.writeAuditLog(admin, 'delete_user', { id: targetId, username: targetUser.username }, {});
+          sendJson(res, 200, { ok: true });
+          return true;
+        }
+      }
+
+      sendJson(res, 404, { error: '未找到管理接口' });
+      return true;
+    }
+
+    return false;
+  }
+
+  const handler = async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const method = (req.method ?? 'GET').toUpperCase();
+    const url = new URL(req.url ?? '/', `http://${req.headers.host || 'localhost'}`);
+    const pathname = url.pathname;
+
+    try {
+      // 1. Health check
+      if (pathname === '/healthz' && (method === 'GET' || method === 'HEAD')) {
+        if (method === 'HEAD') {
+          res.statusCode = 200;
+          res.end();
+          return;
+        }
+        sendJson(res, 200, { ok: true, mode: cfg.mode, backend: cfg.backend });
+        return;
+      }
+
+      // 2. Public runtime config
+      if (pathname === '/api/config' && method === 'GET') {
+        sendJson(res, 200, toPublicConfig(cfg));
+        return;
+      }
+
+      // 3. Built-in SQLite backend routes
+      if (cfg.backend === 'sqlite' && sqliteStore && pathname.startsWith('/api/')) {
+        const handled = await handleSqliteRoutes(req, res, method, pathname, url, sqliteStore);
+        if (handled) return;
+      }
+
+      // 4. Supabase backend: server-confirmed username registration
+      if (pathname === '/api/auth/register' && method === 'POST') {
+        if (cfg.backend !== 'supabase' || !adminClient || cfg.mode !== 'full') {
+          sendJson(res, 503, { error: '服务端注册未启用（未配置数据库或 Secret Key）' });
+          return;
+        }
+
+        const ip = getClientIp(req);
+        const limit = registerLimiter.check(`reg:${ip}`);
+        if (!limit.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: `注册请求过于频繁，请 ${limit.retryAfterSec} 秒后再试` },
+            { 'Retry-After': String(limit.retryAfterSec) },
+          );
+          return;
+        }
+
+        const parsed = await readJsonBody(req);
+        if (!parsed.ok) {
+          sendJson(res, parsed.status, { error: parsed.error });
+          return;
+        }
+
+        const uCheck = validateUsername(String(parsed.data.username ?? ''));
+        if (!uCheck.ok) {
+          sendJson(res, 400, { error: uCheck.error });
+          return;
+        }
+        const pCheck = validatePassword(String(parsed.data.password ?? ''));
+        if (!pCheck.ok) {
+          sendJson(res, 400, { error: pCheck.error });
+          return;
+        }
+        const dCheck = validateDisplayName(String(parsed.data.displayName ?? ''), uCheck.username);
+        if (!dCheck.ok) {
+          sendJson(res, 400, { error: dCheck.error });
+          return;
+        }
+
+        const { data: existing } = await adminClient
+          .from('profiles')
+          .select('id')
+          .eq('username', uCheck.username)
+          .maybeSingle();
+
+        if (existing) {
+          sendJson(res, 409, { error: '该用户名已被占用，请更换一个用户名' });
+          return;
+        }
+
+        const email = usernameToSyntheticEmail(uCheck.username, cfg.authEmailDomain);
+        const isBootstrapAdmin = cfg.bootstrapAdminUsernames.includes(uCheck.username);
+        const role = isBootstrapAdmin ? 'admin' : 'player';
+
+        const { data: created, error: createError } = await adminClient.auth.admin.createUser({
+          email,
+          password: pCheck.password,
+          email_confirm: true,
+          app_metadata: { role },
+          user_metadata: {
+            username: uCheck.username,
+            display_name: dCheck.displayName,
+          },
+        });
+
+        if (createError || !created?.user) {
+          const msg = createError?.message ?? '注册失败';
+          const isDup = /already|exists|registered/i.test(msg);
+          sendJson(res, isDup ? 409 : 400, {
+            error: isDup ? '该用户名已被注册' : `注册失败：${msg}`,
+          });
+          return;
+        }
+
+        await adminClient.from('profiles').upsert(
+          {
+            id: created.user.id,
+            username: uCheck.username,
+            display_name: dCheck.displayName,
+          },
+          { onConflict: 'id' },
+        );
+
+        sendJson(res, 201, {
+          ok: true,
+          user: {
+            id: created.user.id,
+            username: uCheck.username,
+            displayName: dCheck.displayName,
+            role,
+          },
+        });
+        return;
+      }
+
+      // 5. Supabase backend: Admin API routes (/api/admin/*)
+      if (pathname.startsWith('/api/admin/')) {
+        if (cfg.backend !== 'supabase' || !adminClient || cfg.mode !== 'full') {
+          sendJson(res, 503, { error: '管理后台未启用：请使用 SQLite 或配置 SUPABASE_SECRET_KEY' });
+          return;
+        }
+
+        const ip = getClientIp(req);
+        const limit = adminLimiter.check(`admin:${ip}`);
+        if (!limit.allowed) {
+          sendJson(
+            res,
+            429,
+            { error: '请求过于频繁，请稍后再试' },
+            { 'Retry-After': String(limit.retryAfterSec) },
+          );
+          return;
+        }
+
+        const authResult = await verifyAdminRequest(adminClient, cfg, req.headers.authorization);
+        if (!authResult.ok) {
+          sendJson(res, authResult.status, { error: authResult.error });
+          return;
+        }
+        const admin = authResult.admin;
+
+        if (pathname === '/api/admin/me' && method === 'GET') {
+          sendJson(res, 200, { ok: true, admin });
+          return;
+        }
+
+        if (pathname === '/api/admin/stats' && method === 'GET') {
+          const [totalRes, bannedRes, hiddenRes, rankedRes, drawsSampleRes] = await Promise.all([
+            adminClient.from('profiles').select('id', { count: 'exact', head: true }),
+            adminClient.from('profiles').select('id', { count: 'exact', head: true }).eq('is_banned', true),
+            adminClient.from('profiles').select('id', { count: 'exact', head: true }).eq('leaderboard_hidden', true),
+            adminClient.from('leaderboard_entries').select('user_id', { count: 'exact', head: true }),
+            adminClient.from('leaderboard_entries').select('draws, total_cards').limit(5000),
+          ]);
+
+          let totalDraws = 0;
+          let totalCollectedCards = 0;
+          for (const row of drawsSampleRes.data ?? []) {
+            totalDraws += Number(row.draws ?? 0);
+            totalCollectedCards += Number(row.total_cards ?? 0);
+          }
+
+          sendJson(res, 200, {
+            totalUsers: totalRes.count ?? 0,
+            bannedUsers: bannedRes.count ?? 0,
+            hiddenUsers: hiddenRes.count ?? 0,
+            rankedUsers: rankedRes.count ?? 0,
+            totalDraws,
+            totalCollectedCards,
+          });
+          return;
+        }
+
+        if (pathname === '/api/admin/users' && method === 'GET') {
+          const q = sanitizeSearchLike(url.searchParams.get('q') ?? '');
+          const filter = (url.searchParams.get('filter') ?? 'all').trim();
+          const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
+          const pageSize = Math.min(50, Math.max(5, Number.parseInt(url.searchParams.get('pageSize') ?? '20', 10) || 20));
+          const from = (page - 1) * pageSize;
+          const to = from + pageSize - 1;
+
+          if (filter === 'admins') {
+            const { data: listData, error: listErr } = await adminClient.auth.admin.listUsers({
+              page: 1,
+              perPage: 1000,
+            });
+            if (listErr) {
+              sendJson(res, 500, { error: `查询管理员失败：${listErr.message}` });
+              return;
+            }
+            const adminAuthUsers = (listData?.users ?? []).filter(
+              (u) => typeof u.app_metadata?.role === 'string' && u.app_metadata.role === 'admin',
+            );
+            const authById = new Map(adminAuthUsers.map((u) => [u.id, u]));
+            const adminIds = adminAuthUsers.map((u) => u.id);
+            if (!adminIds.length) {
+              sendJson(res, 200, { users: [], total: 0, page, pageSize });
+              return;
+            }
+            let query = adminClient
+              .from('profiles')
+              .select('*', { count: 'exact' })
+              .in('id', adminIds)
+              .order('created_at', { ascending: false });
+            if (q) {
+              query = query.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
+            }
+            const { data: profiles, count, error: pErr } = await query.range(from, to);
+            if (pErr) {
+              sendJson(res, 500, { error: `查询玩家列表失败：${pErr.message}` });
+              return;
+            }
+            const ids = (profiles ?? []).map((p) => p.id as string);
+            const { data: entries } = ids.length
+              ? await adminClient.from('leaderboard_entries').select('*').in('user_id', ids)
+              : { data: [] };
+            const entryById = new Map((entries ?? []).map((e) => [e.user_id as string, e]));
+            const users = (profiles ?? []).map((p) =>
+              formatSupabaseAdminUserSummary(p, entryById.get(p.id as string), authById.get(p.id as string)),
+            );
+            sendJson(res, 200, { users, total: count ?? users.length, page, pageSize });
+            return;
+          }
+
+          let query = adminClient
+            .from('profiles')
+            .select('*', { count: 'exact' })
+            .order('created_at', { ascending: false });
+
+          if (q) {
+            query = query.or(`username.ilike.%${q}%,display_name.ilike.%${q}%`);
+          }
+          if (filter === 'banned') query = query.eq('is_banned', true);
+          else if (filter === 'hidden') query = query.eq('leaderboard_hidden', true);
+          else if (filter === 'active') query = query.eq('is_banned', false);
+
+          const { data: profiles, count, error: pErr } = await query.range(from, to);
+          if (pErr) {
+            sendJson(res, 500, { error: `查询玩家列表失败：${pErr.message}` });
+            return;
+          }
+
+          const ids = (profiles ?? []).map((p) => p.id as string);
+          const [{ data: entries }, authResults] = await Promise.all([
+            ids.length
+              ? adminClient.from('leaderboard_entries').select('*').in('user_id', ids)
+              : Promise.resolve({ data: [] as Record<string, any>[] }),
+            Promise.all(
+              ids.map(async (id) => {
+                const { data } = await adminClient.auth.admin.getUserById(id);
+                return [id, data?.user ?? null] as const;
+              }),
+            ),
+          ]);
+
+          const entryById = new Map((entries ?? []).map((e) => [e.user_id as string, e]));
+          const authById = new Map(authResults);
+          const users = (profiles ?? []).map((p) =>
+            formatSupabaseAdminUserSummary(p, entryById.get(p.id as string), authById.get(p.id as string)),
+          );
+          sendJson(res, 200, { users, total: count ?? users.length, page, pageSize });
+          return;
+        }
+
+        if (pathname === '/api/admin/audit-logs' && method === 'GET') {
+          const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
+          const pageSize = Math.min(100, Math.max(5, Number.parseInt(url.searchParams.get('pageSize') ?? '30', 10) || 30));
+          const from = (page - 1) * pageSize;
+          const to = from + pageSize - 1;
+
+          const { data, count, error } = await adminClient
+            .from('admin_audit_logs')
+            .select('*', { count: 'exact' })
+            .order('created_at', { ascending: false })
+            .range(from, to);
+
+          if (error) {
+            sendJson(res, 500, { error: `查询审计日志失败：${error.message}` });
+            return;
+          }
+          sendJson(res, 200, { logs: data ?? [], total: count ?? 0, page, pageSize });
+          return;
+        }
+
+        const userMatch = pathname.match(/^\/api\/admin\/users\/([^/]+)(?:\/([^/]+))?$/);
+        if (userMatch) {
+          const targetId = userMatch[1];
+          const action = userMatch[2] ?? '';
+          if (!UUID_REGEX.test(targetId)) {
+            sendJson(res, 400, { error: '无效的用户 ID 格式' });
+            return;
+          }
+
+          if (!action && method === 'GET') {
+            const [{ data: profile }, { data: entry }, { data: saveRow }, { data: authData }] = await Promise.all([
+              adminClient.from('profiles').select('*').eq('id', targetId).maybeSingle(),
+              adminClient.from('leaderboard_entries').select('*').eq('user_id', targetId).maybeSingle(),
+              adminClient
+                .from('player_saves')
+                .select('save_version, revision, client_updated_at, updated_at, save_data')
+                .eq('user_id', targetId)
+                .maybeSingle(),
+              adminClient.auth.admin.getUserById(targetId),
+            ]);
+
+            if (!profile) {
+              sendJson(res, 404, { error: '未找到该用户' });
+              return;
+            }
+
+            const summary = formatSupabaseAdminUserSummary(profile, entry ?? undefined, authData?.user ?? null);
+            const saveMeta = saveRow
+              ? {
+                  saveVersion: saveRow.save_version,
+                  revision: saveRow.revision,
+                  clientUpdatedAt: saveRow.client_updated_at,
+                  updatedAt: saveRow.updated_at,
+                  sizeBytes: Buffer.byteLength(JSON.stringify(saveRow.save_data ?? {}), 'utf8'),
+                  keysCount: Array.isArray((saveRow.save_data as any)?.keys)
+                    ? (saveRow.save_data as any).keys.length
+                    : 0,
+                  favoritesCount: Array.isArray((saveRow.save_data as any)?.favorites)
+                    ? (saveRow.save_data as any).favorites.length
+                    : 0,
+                }
+              : null;
+
+            sendJson(res, 200, { user: summary, saveMeta });
+            return;
+          }
+
+          const { data: targetProfile } = await adminClient
+            .from('profiles')
+            .select('id, username, display_name, is_banned, leaderboard_hidden')
+            .eq('id', targetId)
+            .maybeSingle();
+
+          if (!targetProfile) {
+            sendJson(res, 404, { error: '未找到目标玩家' });
+            return;
+          }
+
+          if (action === 'reset-password' && method === 'POST') {
+            const parsed = await readJsonBody(req);
+            if (!parsed.ok) {
+              sendJson(res, parsed.status, { error: parsed.error });
+              return;
+            }
+            const shouldGenerate = parsed.data.generate === true || !parsed.data.password;
+            const nextPassword = shouldGenerate ? generateTempPassword(12) : String(parsed.data.password);
+            const pCheck = validatePassword(nextPassword);
+            if (!pCheck.ok) {
+              sendJson(res, 400, { error: pCheck.error });
+              return;
+            }
+
+            const { error: updateErr } = await adminClient.auth.admin.updateUserById(targetId, {
+              password: pCheck.password,
+            });
+            if (updateErr) {
+              sendJson(res, 500, { error: `重置密码失败：${updateErr.message}` });
+              return;
+            }
+
+            await revokeSupabaseUserSessions(adminClient, targetId);
+
+            await writeAuditLog(
+              adminClient,
+              admin,
+              'reset_password',
+              { id: targetId, username: targetProfile.username },
+              { mode: shouldGenerate ? 'generated_temp_password' : 'manual_password' },
+            );
+
+            sendJson(res, 200, {
+              ok: true,
+              temporaryPassword: shouldGenerate ? pCheck.password : undefined,
+            });
+            return;
+          }
+
+          if (!action && method === 'PATCH') {
+            const parsed = await readJsonBody(req);
+            if (!parsed.ok) {
+              sendJson(res, parsed.status, { error: parsed.error });
+              return;
+            }
+
+            const profilePatch: Record<string, unknown> = {};
+            const auditDetail: Record<string, unknown> = {};
+
+            if (parsed.data.displayName !== undefined) {
+              const dCheck = validateDisplayName(String(parsed.data.displayName));
+              if (!dCheck.ok) {
+                sendJson(res, 400, { error: dCheck.error });
+                return;
+              }
+              profilePatch.display_name = dCheck.displayName;
+              auditDetail.displayName = dCheck.displayName;
+            }
+
+            if (typeof parsed.data.leaderboardHidden === 'boolean') {
+              profilePatch.leaderboard_hidden = parsed.data.leaderboardHidden;
+              auditDetail.leaderboardHidden = parsed.data.leaderboardHidden;
+            }
+
+            if (parsed.data.role !== undefined) {
+              const nextRole = parsed.data.role === 'admin' ? 'admin' : parsed.data.role === 'player' ? 'player' : null;
+              if (!nextRole) {
+                sendJson(res, 400, { error: '无效的角色值（仅支持 admin 或 player）' });
+                return;
+              }
+              if (targetId === admin.id && nextRole !== 'admin') {
+                sendJson(res, 400, { error: '不能撤销当前登录管理员自身的权限' });
+                return;
+              }
+              const { data: existingAuth } = await adminClient.auth.admin.getUserById(targetId);
+              const { error: roleErr } = await adminClient.auth.admin.updateUserById(targetId, {
+                app_metadata: { ...(existingAuth?.user?.app_metadata ?? {}), role: nextRole },
+              });
+              if (roleErr) {
+                sendJson(res, 500, { error: `更新角色失败：${roleErr.message}` });
+                return;
+              }
+              auditDetail.role = nextRole;
+            }
+
+            if (Object.keys(profilePatch).length > 0) {
+              const { error: pErr } = await adminClient
+                .from('profiles')
+                .update(profilePatch)
+                .eq('id', targetId);
+              if (pErr) {
+                sendJson(res, 500, { error: `更新资料失败：${pErr.message}` });
+                return;
+              }
+            }
+
+            await writeAuditLog(
+              adminClient,
+              admin,
+              'update_user',
+              { id: targetId, username: targetProfile.username },
+              auditDetail,
+            );
+            sendJson(res, 200, { ok: true });
+            return;
+          }
+
+          if (action === 'ban' && method === 'POST') {
+            const parsed = await readJsonBody(req);
+            if (!parsed.ok) {
+              sendJson(res, parsed.status, { error: parsed.error });
+              return;
+            }
+            const banned = parsed.data.banned === true;
+            const reason = typeof parsed.data.reason === 'string' ? parsed.data.reason.trim().slice(0, 200) : '';
+
+            if (targetId === admin.id && banned) {
+              sendJson(res, 400, { error: '不能封禁当前登录管理员自身' });
+              return;
+            }
+
+            const { error: banErr } = await adminClient.auth.admin.updateUserById(targetId, {
+              ban_duration: banned ? '876000h' : 'none',
+            });
+            if (banErr) {
+              sendJson(res, 500, { error: `更新封禁状态失败：${banErr.message}` });
+              return;
+            }
+
+            const { error: pErr } = await adminClient
+              .from('profiles')
+              .update({ is_banned: banned })
+              .eq('id', targetId);
+            if (pErr) {
+              sendJson(res, 500, { error: `同步封禁标记失败：${pErr.message}` });
+              return;
+            }
+
+            if (banned) {
+              await revokeSupabaseUserSessions(adminClient, targetId);
+            }
+
+            await writeAuditLog(
+              adminClient,
+              admin,
+              banned ? 'ban_user' : 'unban_user',
+              { id: targetId, username: targetProfile.username },
+              reason ? { reason } : {},
+            );
+            sendJson(res, 200, { ok: true, banned });
+            return;
+          }
+
+          if (action === 'reset-progress' && method === 'POST') {
+            const parsed = await readJsonBody(req);
+            if (!parsed.ok) {
+              sendJson(res, parsed.status, { error: parsed.error });
+              return;
+            }
+            const clearLeaderboard = parsed.data.clearLeaderboard !== false;
+            const clearSave = parsed.data.clearSave === true;
+
+            if (clearLeaderboard) {
+              const { error } = await adminClient.from('leaderboard_entries').delete().eq('user_id', targetId);
+              if (error) {
+                sendJson(res, 500, { error: `清空榜单记录失败：${error.message}` });
+                return;
+              }
+            }
+            if (clearSave) {
+              const { error } = await adminClient.from('player_saves').delete().eq('user_id', targetId);
+              if (error) {
+                sendJson(res, 500, { error: `清空云端存档失败：${error.message}` });
+                return;
+              }
+            }
+
+            await writeAuditLog(
+              adminClient,
+              admin,
+              'reset_progress',
+              { id: targetId, username: targetProfile.username },
+              { clearLeaderboard, clearSave },
+            );
+            sendJson(res, 200, { ok: true });
+            return;
+          }
+
+          if (!action && method === 'DELETE') {
+            if (targetId === admin.id) {
+              sendJson(res, 400, { error: '不能删除当前登录管理员自身' });
+              return;
+            }
+
+            await revokeSupabaseUserSessions(adminClient, targetId);
+
+            const { error: delErr } = await adminClient.auth.admin.deleteUser(targetId);
+            if (delErr) {
+              sendJson(res, 500, { error: `删除账号失败：${delErr.message}` });
+              return;
+            }
+
+            await writeAuditLog(
+              adminClient,
+              admin,
+              'delete_user',
+              { id: targetId, username: targetProfile.username },
+              {},
+            );
+            sendJson(res, 200, { ok: true });
+            return;
+          }
+        }
+
+        sendJson(res, 404, { error: '未找到管理接口' });
+        return;
+      }
+
+      // 6. Unknown API path
+      if (pathname.startsWith('/api/')) {
+        sendJson(res, 404, { error: 'API Not Found' });
+        return;
+      }
+
+      // 7. Static asset hosting (dist/ with /admin multi-page & SPA fallback)
+      if (method !== 'GET' && method !== 'HEAD') {
+        res.statusCode = 405;
+        res.setHeader('Allow', 'GET, HEAD');
+        res.end('Method Not Allowed');
+        return;
+      }
+      serveStaticFile(req, res, cfg.staticDir, pathname);
+    } catch (err) {
+      console.error('[gachalab] Unhandled server error:', err);
+      if (!res.headersSent) {
+        sendJson(res, 500, { error: '服务器内部错误' });
+      }
+    }
+  };
+
+  return Object.assign(handler, {
+    close: () => {
+      sqliteStore?.close();
+    },
+  });
+}
