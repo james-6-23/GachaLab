@@ -2099,7 +2099,7 @@ dialog[open] {
 
   /* Market Desktop Bar */
   #marketView .market-bar {
-    padding: 8px 16px;
+    padding: 6px 14px;
     border: var(--toy-border-sm);
     border-radius: 999px;
     background: linear-gradient(180deg, #ffffff 0%, var(--toy-sky-bg) 100%);
