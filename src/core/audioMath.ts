@@ -1,0 +1,109 @@
+import { clamp } from '@/core/rng';
+
+/** Maximum left/right stereo pan magnitude so headphones stay natural and non-fatiguing. */
+export const MAX_STEREO_PAN = 0.45;
+
+/**
+ * Maps an element's horizontal center X within the viewport to a gentle stereo pan [-maxPan, +maxPan].
+ */
+export function panFromX(centerX: number, viewportWidth: number, maxPan = MAX_STEREO_PAN): number {
+  if (!Number.isFinite(centerX) || !Number.isFinite(viewportWidth) || viewportWidth <= 0) return 0;
+  const norm = clamp(centerX / viewportWidth, 0, 1) * 2 - 1;
+  return clamp(norm * maxPan, -maxPan, maxPan);
+}
+
+/**
+ * Applies subtle symmetric randomization around `value` to prevent mechanical repetition fatigue.
+ */
+export function humanize(value: number, amount = 0.035, rand = Math.random): number {
+  if (!Number.isFinite(value) || amount <= 0) return value;
+  return value * (1 + (rand() * 2 - 1) * amount);
+}
+
+/** Ascending D-major pentatonic scale (Hz) for exhilarating chest-fountain & market-cascade combos. */
+const CHEST_COMBO_SCALE_HZ = [
+  587.33, // D5
+  659.25, // E5
+  739.99, // F#5
+  880.0, // A5
+  987.77, // B5
+  1174.66, // D6
+  1318.51, // E6
+  1479.98, // F#6
+  1760.0, // A6
+  1975.53, // B6
+  2349.32, // D7
+] as const;
+
+/**
+ * Returns an ascending pentatonic pitch (Hz) for consecutive chest launches / bulk claims.
+ * Past the top of the 2-octave scale, shimmers gracefully across the top three notes so huge
+ * batches never become painfully shrill.
+ */
+export function chestComboFrequency(comboIndex: number): number {
+  const idx = Math.max(0, Math.floor(comboIndex));
+  if (idx < CHEST_COMBO_SCALE_HZ.length) return CHEST_COMBO_SCALE_HZ[idx];
+  const top = CHEST_COMBO_SCALE_HZ.length;
+  return CHEST_COMBO_SCALE_HZ[top - 3 + ((idx - top) % 3)];
+}
+
+export interface TrophyStageAudioProfile {
+  notes: readonly string[];
+  step: number;
+  baseVolume: number;
+  decay: number;
+  padNotes?: readonly string[];
+  sparkle: boolean;
+}
+
+const TROPHY_STAGE_PROFILES: readonly TrophyStageAudioProfile[] = [
+  {
+    // Stage 0 (N / Bronze): crisp 3-note rising medallion chime
+    notes: ['A5', 'D6', 'Fs6'],
+    step: 0.068,
+    baseVolume: 0.068,
+    decay: 0.55,
+    sparkle: false,
+  },
+  {
+    // Stage 1 (R / Silver): bright 4-note silver bell flourish
+    notes: ['D5', 'A5', 'D6', 'A6'],
+    step: 0.062,
+    baseVolume: 0.074,
+    decay: 0.72,
+    sparkle: false,
+  },
+  {
+    // Stage 2 (SR / Amethyst): lush 5-note arpeggio over warm triad pad
+    notes: ['D5', 'Fs5', 'A5', 'D6', 'Fs6'],
+    step: 0.056,
+    baseVolume: 0.08,
+    decay: 0.92,
+    padNotes: ['D4', 'A4', 'Fs5'],
+    sparkle: true,
+  },
+  {
+    // Stage 3 (SSR / Gold): radiant 6-note golden fanfare
+    notes: ['D5', 'Fs5', 'A5', 'Cs6', 'E6', 'A6'],
+    step: 0.052,
+    baseVolume: 0.086,
+    decay: 1.15,
+    padNotes: ['D3', 'A3', 'D4', 'Fs4', 'A4'],
+    sparkle: true,
+  },
+  {
+    // Stage 4 (UR / Prismatic): grand 7-note crowning chord & starlight shimmer
+    notes: ['D5', 'E5', 'Fs5', 'A5', 'D6', 'Fs6', 'D7'],
+    step: 0.048,
+    baseVolume: 0.092,
+    decay: 1.45,
+    padNotes: ['D3', 'A3', 'D4', 'Fs4', 'A4', 'Cs5'],
+    sparkle: true,
+  },
+];
+
+/** Returns the musical synthesis profile for a trophy unlock grade (0..4). */
+export function trophyStageProfile(grade: number): TrophyStageAudioProfile {
+  const idx = clamp(Math.floor(grade), 0, TROPHY_STAGE_PROFILES.length - 1);
+  return TROPHY_STAGE_PROFILES[idx];
+}

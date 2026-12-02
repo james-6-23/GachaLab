@@ -19,11 +19,12 @@ export function nextBanner(): void {
   if (bannerBusy || !bannerQueue.length || app.batchOpening || (app.screen === 'result' && app.resultSource === 'batch')) return;
   const { track, level } = bannerQueue.shift()!;
   bannerBusy = true;
-  trophyBanner.innerHTML = `${cupIcon(stepGrade(track, level))}<span class="tb-text"><b>${track.name}</b><i>${track.goal(stepGoal(track, level))}</i></span>`;
+  const grade = stepGrade(track, level);
+  trophyBanner.innerHTML = `${cupIcon(grade)}<span class="tb-text"><b>${track.name}</b><i>${track.goal(stepGoal(track, level))}</i></span>`;
   trophyBanner.hidden = false;
   void trophyBanner.offsetWidth;
   trophyBanner.classList.add('in');
-  sfx('fav');
+  sfx('trophyUnlock', grade);
   setTimeout(() => {
     trophyBanner.classList.remove('in');
     setTimeout(() => {

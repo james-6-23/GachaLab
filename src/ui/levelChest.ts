@@ -11,7 +11,7 @@ import {
 import { chestPack, levelWeights, oddsPct } from '@/core/progression';
 import { SR_PITY_HARD, SR_PITY_SOFT, SSR_PITY_HARD, SSR_PITY_SOFT } from '@/core/gacha';
 import { gainExp, save, storeSave } from '@/core/store';
-import { sfx } from '@/render/audio';
+import { panFromRect, sfx } from '@/render/audio';
 import { packSpin } from '@/render/packArt';
 import {
   bigPose,
@@ -494,7 +494,9 @@ export function flushTrophyExp(): void {
       while (item.filled < due) {
         item.filled++;
         levelUnit(item.tier);
-        sfx('cell', (levelShown.charge + LEVEL_CELLS - 1) % LEVEL_CELLS);
+        const cellIdx = (levelShown.charge + LEVEL_CELLS - 1) % LEVEL_CELLS;
+        const c = levelBar.children[cellIdx]?.getBoundingClientRect();
+        sfx('cell', cellIdx, null, { pan: panFromRect(c) });
       }
       item.done = item.arrived >= item.parts.length;
     }
@@ -680,8 +682,9 @@ export function playCharge(): void {
       while (item.filled < Math.min(units, due)) {
         item.filled++;
         levelUnit(item.tier);
-        sfx('cell', (levelShown.charge + LEVEL_CELLS - 1) % LEVEL_CELLS);
-        const c = levelBar.children[(levelShown.charge + LEVEL_CELLS - 1) % LEVEL_CELLS].getBoundingClientRect();
+        const cellIdx = (levelShown.charge + LEVEL_CELLS - 1) % LEVEL_CELLS;
+        const c = levelBar.children[cellIdx].getBoundingClientRect();
+        sfx('cell', cellIdx, null, { pan: panFromRect(c) });
         emit(c.x + c.width / 2, c.y + c.height / 2, 6, {
           colors: EXP_SHADES[item.tier],
           spread: TAU,
@@ -870,7 +873,10 @@ const chestFx: {
   raf: number;
   queue: Array<{ key: string; earliest: number }>;
   timer: any;
+  finaleTimer: any;
   nextAt: number;
+  combo: number;
+  maxTier: number;
   lastClaimSfx: number;
   lastRevealSfx: number;
   lastLandSfx: number;
@@ -880,7 +886,10 @@ const chestFx: {
   raf: 0,
   queue: [],
   timer: 0,
+  finaleTimer: 0,
   nextAt: 0,
+  combo: 0,
+  maxTier: 0,
   lastClaimSfx: 0,
   lastRevealSfx: 0,
   lastLandSfx: 0,
@@ -1136,7 +1145,7 @@ function chestLoopFrame(now: number): void {
         chestWithFx(f, () => chestBurst(peakBox.x + peakBox.w / 2, peakBox.y + peakBox.h / 2, f.tier, true, !!f.fast));
         if (!f.fast || f.tier >= 3 || now - chestFx.lastRevealSfx >= 90) {
           chestFx.lastRevealSfx = now;
-          sfx('reveal', Math.min(4, f.tier + 1));
+          sfx('reveal', Math.min(4, f.tier + 1), null, { pan: panFromRect(peakBox) });
         }
         if (f.tier >= 3) {
           flash.className = 'flash ' + RARITIES[3].key;
@@ -1222,9 +1231,18 @@ function chestLand(key: string, to: any, tier: number, fast = false): void {
   chestBurst(to.rect.x + to.rect.w / 2, to.rect.y + to.rect.h / 2, tier, !!to.big, fast);
   const now = performance.now();
   const isFinal = chestFx.flights.length === 0 && chestFx.queue.length === 0;
-  if (!fast || isFinal || now - chestFx.lastLandSfx >= 75) {
+  const landPan = panFromRect(to.rect);
+  if (!fast || isFinal || now - chestFx.lastLandSfx >= 65) {
     chestFx.lastLandSfx = now;
-    sfx('flip');
+    sfx('chestLand', tier, null, { pan: landPan });
+  }
+  if (isFinal && chestFx.combo >= 1) {
+    const finaleTier = chestFx.maxTier;
+    clearTimeout(chestFx.finaleTimer);
+    chestFx.finaleTimer = setTimeout(() => {
+      chestFx.finaleTimer = 0;
+      if (app.screen === 'home') sfx('chestFinale', finaleTier, null, { pan: landPan });
+    }, 65);
   }
 }
 
@@ -1278,7 +1296,11 @@ export function cancelChestFlights(): void {
   chestFx.raf = 0;
   clearTimeout(chestFx.timer);
   chestFx.timer = 0;
+  clearTimeout(chestFx.finaleTimer);
+  chestFx.finaleTimer = 0;
   chestFx.nextAt = 0;
+  chestFx.combo = 0;
+  chestFx.maxTier = 0;
   chestFx.lastClaimSfx = 0;
   chestFx.lastRevealSfx = 0;
   chestFx.lastLandSfx = 0;
@@ -1316,9 +1338,15 @@ function chestLaunch(key: string): void {
   clearTimeout(chestLidTimer);
   chestLidTimer = setTimeout(() => levelChest.classList.remove('pop'), chestLidPopDuration(fast));
   const now = performance.now();
-  if (!fast || now - chestFx.lastClaimSfx >= 95) {
+  const combo = chestFx.combo++;
+  chestFx.maxTier = Math.max(chestFx.maxTier, tier);
+  const chestPan = panFromRect(cr);
+  if (combo === 0) {
     chestFx.lastClaimSfx = now;
-    sfx('claim');
+    sfx('chestOpen', tier, null, { pan: chestPan });
+  } else if (!fast || now - chestFx.lastClaimSfx >= 65) {
+    chestFx.lastClaimSfx = now;
+    sfx('chestPop', combo, null, { pan: chestPan, intensity: tier });
   }
   const flight: any = { key, tier, fast, duration, halo: null, img: null, tex: null, start: now, from };
   const dense = fast && chestFx.flights.length >= 3;
@@ -1407,6 +1435,10 @@ function openChest(): void {
   }
   const count = chestShown();
   const requestedAt = performance.now();
+  clearTimeout(chestFx.finaleTimer);
+  chestFx.finaleTimer = 0;
+  chestFx.combo = 0;
+  chestFx.maxTier = 0;
   chestFx.lastClaimSfx = 0;
   chestFx.lastRevealSfx = 0;
   chestFx.lastLandSfx = 0;

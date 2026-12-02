@@ -15,6 +15,13 @@ import {
 } from '@/core/gacha';
 import { tr } from '@/core/i18n';
 import {
+  MAX_STEREO_PAN,
+  chestComboFrequency,
+  humanize,
+  panFromX,
+  trophyStageProfile,
+} from '@/core/audioMath';
+import {
   CHEST_FLIGHT_NORMAL_MS,
   CHEST_GAP_NORMAL_MS,
   chestFlightDuration,
@@ -191,6 +198,41 @@ describe('Phase 2: Collections, Recurring Pity, Contemporaries, and Healthy Trop
     expect(gapLarge).toBeLessThan(gapMedium);
     expect(gapHuge).toBeLessThan(gapLarge);
     expect(chestLidPopDuration(true)).toBeLessThan(200);
+  });
+
+  it('computes spatial stereo pan, micro-humanization, chest combo ramp, and graded trophy profiles', () => {
+    // Stereo pan maps [0..width] -> [-MAX_STEREO_PAN..+MAX_STEREO_PAN] and handles bad widths safely
+    expect(panFromX(0, 1280)).toBeCloseTo(-MAX_STEREO_PAN);
+    expect(panFromX(640, 1280)).toBeCloseTo(0);
+    expect(panFromX(1280, 1280)).toBeCloseTo(MAX_STEREO_PAN);
+    expect(panFromX(-200, 1280)).toBeCloseTo(-MAX_STEREO_PAN);
+    expect(panFromX(9999, 1280)).toBeCloseTo(MAX_STEREO_PAN);
+    expect(panFromX(300, 0)).toBe(0);
+
+    // Humanize stays symmetrically bounded around the base frequency
+    expect(humanize(1000, 0.04, () => 0)).toBeCloseTo(960);
+    expect(humanize(1000, 0.04, () => 0.5)).toBeCloseTo(1000);
+    expect(humanize(1000, 0.04, () => 1)).toBeCloseTo(1040);
+
+    // Chest combo pitch strictly rises across the first 11 steps and caps cleanly for giant batches
+    let prev = 0;
+    for (let i = 0; i < 11; i++) {
+      const f = chestComboFrequency(i);
+      expect(f).toBeGreaterThan(prev);
+      prev = f;
+    }
+    expect(chestComboFrequency(25)).toBeLessThanOrEqual(2350);
+    expect(chestComboFrequency(25)).toBeGreaterThanOrEqual(1700);
+
+    // Trophy unlock profiles scale up in note count and decay across grades 0..4
+    const bronze = trophyStageProfile(0);
+    const gold = trophyStageProfile(3);
+    const ur = trophyStageProfile(4);
+    expect(bronze.notes.length).toBeLessThan(gold.notes.length);
+    expect(gold.notes.length).toBeLessThan(ur.notes.length);
+    expect(bronze.sparkle).toBe(false);
+    expect(gold.sparkle).toBe(true);
+    expect(ur.padNotes?.length).toBeGreaterThan(0);
   });
 
   it('translates new Phase 1 & Phase 2 phrases to en and zh-Hant', () => {

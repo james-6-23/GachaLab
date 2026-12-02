@@ -1,4 +1,5 @@
 import { clamp } from '@/core/rng';
+import { chestComboFrequency, humanize, panFromX, trophyStageProfile } from '@/core/audioMath';
 import { save } from '@/core/store';
 
 /* ---------- sound ---------- */
@@ -41,9 +42,25 @@ export function audio(){
     return AC;
   }catch{return null;}
 }
-function route(node,wet){
+let currentPan = 0;
+let currentIntensity = 0;
+
+function connectOut(node: AudioNode, panScale = 1): AudioNode {
+  const pan = currentPan * panScale;
+  if (Math.abs(pan) > 0.01 && typeof AC.createStereoPanner === 'function') {
+    const panner = AC.createStereoPanner();
+    panner.pan.value = clamp(pan, -0.85, 0.85);
+    node.connect(panner);
+    panner.connect(master);
+    return panner;
+  }
   node.connect(master);
-  if(wet>0){const send=AC.createGain();send.gain.value=wet;node.connect(send);send.connect(verbIn);}
+  return node;
+}
+
+function route(node,wet){
+  const out=connectOut(node,1);
+  if(wet>0){const send=AC.createGain();send.gain.value=wet;out.connect(send);send.connect(verbIn);}
 }
 function shape(gain,t,attack,decay,volume){
   gain.gain.setValueAtTime(.0001,t);
@@ -111,7 +128,7 @@ function hiss(t,duration,volume,{type='bandpass',f0=2000,f1=f0,q=1,attack=.008,w
 function thump(t,f0,f1,duration,volume){
   const osc=AC.createOscillator(),gain=AC.createGain();
   osc.type='sine';osc.frequency.setValueAtTime(f0,t);osc.frequency.exponentialRampToValueAtTime(f1,t+duration);
-  shape(gain,t,.006,duration,volume);osc.connect(gain);gain.connect(master);osc.start(t);osc.stop(t+duration+.1);trackSoundEnd(osc,t+duration+.1);
+  shape(gain,t,.006,duration,volume);osc.connect(gain);connectOut(gain,.45);osc.start(t);osc.stop(t+duration+.1);trackSoundEnd(osc,t+duration+.1);
 }
 function tone(type,f0,f1,t,duration,volume,wet=.2,attack=.01){
   const osc=AC.createOscillator(),gain=AC.createGain(),filter=AC.createBiquadFilter();
@@ -119,29 +136,117 @@ function tone(type,f0,f1,t,duration,volume,wet=.2,attack=.01){
   filter.type='lowpass';filter.frequency.setValueAtTime(Math.max(f0,f1)*3,t);
   shape(gain,t,attack,Math.max(.02,duration-attack),volume);osc.connect(filter);filter.connect(gain);route(gain,wet);osc.start(t);osc.stop(t+duration+.1);trackSoundEnd(osc,t+duration+.1);
 }
-const NOTE={D2:73.42,A2:110,D3:146.83,A3:220,D4:293.66,E4:329.63,Fs4:369.99,A4:440,Cs5:554.37,D5:587.33,E5:659.25,Fs5:739.99,A5:880,B5:987.77,Cs6:1108.73,D6:1174.66,E6:1318.51,Fs6:1479.98,A6:1760,Cs7:2217.46,D7:2349.32};
-export function sfx(kind: string, tier = 0, cue: SoundCue | null = null): void {
+const NOTE={D2:73.42,A2:110,D3:146.83,A3:220,D4:293.66,E4:329.63,Fs4:369.99,A4:440,Cs5:554.37,D5:587.33,E5:659.25,Fs5:739.99,A5:880,B5:987.77,Cs6:1108.73,D6:1174.66,E6:1318.51,Fs6:1479.98,A6:1760,B6:1975.53,Cs7:2217.46,D7:2349.32};
+
+export interface SfxOptions {
+  /** Stereo pan in [-1, 1]; callers usually use panFromElement(...) or panFromRect(...). */
+  pan?: number;
+  /** Optional secondary intensity/tier hint (e.g., pack tier during chest combo pops). */
+  intensity?: number;
+}
+
+export function panFromRect(rect?: { x: number; width?: number; w?: number } | null): number {
+  if (!rect || typeof innerWidth !== 'number' || innerWidth <= 0) return 0;
+  const w = rect.width ?? rect.w ?? 0;
+  return panFromX(rect.x + w / 2, innerWidth);
+}
+
+export function panFromElement(el?: Element | null): number {
+  if (!el) return 0;
+  const rect = el.getBoundingClientRect();
+  if (!rect.width && !rect.height) return 0;
+  return panFromX(rect.x + rect.width / 2, innerWidth);
+}
+
+export function sfx(kind: string, tier = 0, cue: SoundCue | null = null, options?: SfxOptions): void {
   const previous = trackedSound;
+  const prevPan = currentPan;
+  const prevIntensity = currentIntensity;
   trackedSound = cue;
+  currentPan = typeof options?.pan === 'number' && Number.isFinite(options.pan) ? options.pan : 0;
+  currentIntensity = typeof options?.intensity === 'number' && Number.isFinite(options.intensity) ? options.intensity : 0;
   try {
     playSoundEffect(kind, tier);
   } catch (e) {
     console.warn('Sound effect interrupted', e);
   } finally {
     trackedSound = previous;
+    currentPan = prevPan;
+    currentIntensity = prevIntensity;
   }
 }
 function playSoundEffect(kind,tier=0){
   if(!audio())return;
   try{
     const t=AC.currentTime+.015,arp=(notes,step,volume,decay)=>notes.forEach((n,i)=>bell(NOTE[n],t+i*step,decay,volume*(1-i*.04)));
-    if(kind==='tick'){bell(1568,t,.07,.05,.2);hiss(t,.03,.03,{type:'highpass',f0:5000});}
+    if(kind==='tick'){bell(humanize(1568,.03),t,.07,.05,.2);hiss(t,.03,.03,{type:'highpass',f0:humanize(5000,.06)});}
     else if(kind==='fav'){bell(NOTE.D6,t,.3,.07);bell(NOTE.A6,t+.09,.45,.07);}
     else if(kind==='claim'){ // a pack lands in your hands: a soft thud, a paper swish, three bright rising bells
-      thump(t,170,70,.22,.42);hiss(t,.2,.09,{f0:900,f1:5200,q:.8});
+      thump(t,humanize(170,.03),70,.22,.42);hiss(t,.2,.09,{f0:humanize(900,.06),f1:humanize(5200,.05),q:.8});
       bell(NOTE.A5,t+.05,.28,.11);bell(NOTE.D6,t+.14,.34,.11);bell(NOTE.Fs6,t+.23,.7,.12);bell(NOTE.A6,t+.25,.9,.06);
     }
-    else if(kind==='cell'){const step=[0,2,4,7,9,12,14,16,19,21][tier%10];bell(880*Math.pow(2,step/12),t,.22,.032);bell(1760*Math.pow(2,step/12),t,.12,.01);}
+    else if(kind==='chestOpen'){ // brass latch click + wooden lid pop + warm golden shimmer
+      hiss(t,.045,.085,{type:'bandpass',f0:3600,f1:5800,q:3.0,attack:.003,wet:.2});
+      bell(NOTE.A6,t,.14,.05,.28);
+      thump(t+.016,220,90,.11,.28);
+      hiss(t+.014,.14,.07,{f0:780,f1:3200,q:1.1,wet:.24});
+      bell(NOTE.D6,t+.038,.28,.065,.48);
+      bell(NOTE.Fs6,t+.086,.38,.068,.55);
+    }
+    else if(kind==='chestPop'){ // ascending pentatonic combo fountain for stacked level chests & bulk claims
+      const freq=chestComboFrequency(tier);
+      const rank=Math.max(0,currentIntensity);
+      thump(t,Math.min(340,175+Math.min(tier,14)*10),82,.085,.17);
+      hiss(t,.09,.052,{f0:humanize(1100+Math.min(tier,10)*130,.04),f1:humanize(3600+Math.min(tier,10)*170,.04),q:1.1,wet:.22});
+      tone('triangle',humanize(freq,.004),freq*1.005,t+.008,.15,.062,.28,.004);
+      bell(humanize(freq,.003),t+.012,.26,.056+Math.min(rank,3)*.01,.44);
+      if(rank>=2)bell(freq*1.5,t+.034,.36,.034,.62);
+    }
+    else if(kind==='chestLand'){ // crisp tray-slot landing with tier-tinted confirmation chime
+      const rank=Math.min(3,Math.max(0,tier));
+      thump(t,humanize(195,.04),76,.09,.19);
+      hiss(t,.085,.052,{f0:humanize(1650,.06),f1:humanize(640,.06),q:.9,wet:.18});
+      const landNote=[NOTE.A5,NOTE.D6,NOTE.Fs6,NOTE.A6][rank];
+      bell(humanize(landNote,.004),t+.014,.2,.038+rank*.008,.36);
+    }
+    else if(kind==='chestFinale'){ // warm resolving chord when the final chest pack settles
+      if(tier<=1){
+        for(const n of ['D6','Fs6','A6'])bell(NOTE[n],t,.68,.038,.6);
+      }else if(tier===2){
+        arp(['D6','Fs6','A6','D7'],.036,.046,.92);
+        hiss(t,.35,.032,{type:'highpass',f0:4400,f1:8600,attack:.04,wet:.55});
+      }else{
+        pad([NOTE.D4,NOTE.A4,NOTE.Fs5],t,1.1,.032);
+        arp(['D6','Fs6','A6','D7'],.042,.056,1.15);
+        hiss(t,.48,.04,{type:'highpass',f0:4800,f1:9400,attack:.05,wet:.65});
+      }
+    }
+    else if(kind==='trophyUnlock'){ // graded metallic cup chime + ascending milestone fanfare (0..4)
+      const prof=trophyStageProfile(tier);
+      thump(t,180,68,.18,.22+Math.min(tier,4)*.035);
+      bell(NOTE.A6,t,.18,.034,.48);
+      if(prof.padNotes)pad(prof.padNotes.map((n)=>NOTE[n]),t+.03,prof.decay+.55,.034);
+      arp(prof.notes,prof.step,prof.baseVolume,prof.decay);
+      if(prof.sparkle){
+        const tail=t+prof.notes.length*prof.step;
+        hiss(t+.04,.38+tier*.1,.038,{type:'highpass',f0:4200,f1:9200,attack:.05,wet:.6});
+        bell(NOTE.A6,tail,.7,.036,.75);
+        if(tier>=3)bell(NOTE.D7,tail+.06,.95,.038,.82);
+      }
+    }
+    else if(kind==='contemporaryEncounter'){ // poetic twin-harmonic resonance when era peers overlap
+      bell(NOTE.A5,t,.95,.04,.75);
+      bell(NOTE.E6,t+.075,1.15,.036,.82);
+      if(tier>=2)bell(NOTE.Fs6,t+.16,.9,.024,.85);
+      hiss(t+.03,.34,.02,{type:'bandpass',f0:2400,f1:4200,q:1.8,attack:.11,wet:.65});
+    }
+    else if(kind==='timeJump'){ // velvety era-hop swoosh between contemporary figures (tier >= 0 forward, < 0 back)
+      const forward=tier>=0;
+      hiss(t,forward?.19:.16,forward?.062:.052,{type:'bandpass',f0:forward?620:2300,f1:forward?2600:680,q:1.2,attack:.02,wet:.42});
+      tone('sine',forward?NOTE.D6:NOTE.A6,forward?NOTE.A6:NOTE.D6,t+.016,forward?.15:.13,forward?.036:.03,.52,.018);
+      bell(forward?NOTE.A6:NOTE.D6,t+.08,forward?.36:.28,forward?.034:.028,.62);
+    }
+    else if(kind==='cell'){const step=[0,2,4,7,9,12,14,16,19,21][tier%10];const f=humanize(880*Math.pow(2,step/12),.003);bell(f,t,.22,.032);bell(f*2,t,.12,.01);}
     else if(kind==='levelParty'){ // the level-up window: a little triumphant tune over two chords, with sparkles
       thump(t,140,50,.4,.4);thump(t+.98,150,46,.6,.5);
       pad([NOTE.D4,NOTE.A4,NOTE.Fs5],t,1,.045);pad([NOTE.A3,NOTE.E4,NOTE.Cs5],t+.5,.5,.04);pad([NOTE.D4,NOTE.A4,NOTE.D5,NOTE.Fs5],t+.98,1.8,.055);
@@ -157,7 +262,7 @@ function playSoundEffect(kind,tier=0){
     }
     else if(kind==='unfav')bell(NOTE.A5,t,.16,.04,.3);
     else if(kind==='sheet'){hiss(t,.14,.05,{type:'lowpass',f0:900,f1:300});bell(NOTE.A5,t,.22,.03);}
-    else if(kind==='nav')hiss(t,.13,.04,{f0:700,f1:1700,q:.7});
+    else if(kind==='nav')hiss(t,.13,.04,{f0:humanize(700,.05),f1:humanize(1700,.05),q:.7});
     else if(kind==='tear'){
       hiss(t,.72,.2,{f0:1100,f1:3600,q:1.1,attack:.05});
       for(let i=0;i<24;i++)hiss(t+Math.pow(i/24,.85)*.7,.035,.1+Math.random()*.12,{f0:2500+Math.random()*4000,q:3});
@@ -168,7 +273,7 @@ function playSoundEffect(kind,tier=0){
       hiss(t,.26,.18,{type:'lowpass',f0:3000,f1:200});
       for(let i=0;i<4+tier*3;i++)bell(2200+Math.random()*3200,t+.04+Math.random()*.4,.4,.018);
     }else if(kind==='flip'){
-      hiss(t,.22,.08,{f0:500,f1:2200,q:.8,attack:.07});hiss(t+.34,.22,.06,{f0:2400,f1:600,q:.8,attack:.04});
+      hiss(t,.22,.08,{f0:humanize(500,.06),f1:humanize(2200,.06),q:.8,attack:.07});hiss(t+.34,.22,.06,{f0:humanize(2400,.06),f1:humanize(600,.06),q:.8,attack:.04});
     }else if(kind==='pop'){
       hiss(t,.09,.14,{type:'lowpass',f0:5200,f1:700});thump(t,220,90,.09,.14);
     }else if(kind==='rise'){
@@ -238,8 +343,8 @@ function playSoundEffect(kind,tier=0){
     }else if(kind==='spreadDeal'){
       // Rhythmic cardstock deal swoosh + soft rising pentatonic wooden tap (tier = card slot index)
       const deg=[NOTE.D5,NOTE.E5,NOTE.Fs5,NOTE.A5,NOTE.B5,NOTE.D6,NOTE.E6,NOTE.Fs6,NOTE.A6,NOTE.D7][tier%10];
-      hiss(t,.085,.075,{type:'bandpass',f0:1100+tier*110,f1:3200+tier*160,q:1.2,attack:.006,wet:.15});
-      tone('triangle',deg*.5,deg*.52,t,.07,.045,.18,.004);
+      hiss(t,.085,.075,{type:'bandpass',f0:humanize(1100+tier*110,.04),f1:humanize(3200+tier*160,.04),q:1.2,attack:.006,wet:.15});
+      tone('triangle',humanize(deg*.5,.004),deg*.52,t,.07,.045,.18,.004);
     }else if(kind==='spreadTease'){
       // Subtle shimmer telegraphing an SR/SSR/UR waiting face-down in the spread
       if(tier===2){

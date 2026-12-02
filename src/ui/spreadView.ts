@@ -6,7 +6,7 @@ import { ABILITIES, RARITIES } from '@/data/abilities';
 import { packKind } from '@/data/packs';
 import { save } from '@/core/store';
 import { icon } from '@/render/icons';
-import { sfx } from '@/render/audio';
+import { panFromElement, sfx } from '@/render/audio';
 import { portrait } from '@/render/pixelPortrait';
 import {
   band,
@@ -655,10 +655,11 @@ function flipCardIndex(index: number, rapid = false): boolean {
     triggerCardBurst(cardEl, person, rapid);
   }
   if (!rapid) {
-    sfx('spreadFlip', person.tier + index * 10);
+    const cardPan = panFromElement(cardEl);
+    sfx('spreadFlip', person.tier + index * 10, null, { pan: cardPan });
     if (person.historical) {
       scheduleSpread(() => {
-        if (isSpreadActive()) sfx('famousCue');
+        if (isSpreadActive()) sfx('famousCue', 0, null, { pan: cardPan });
       }, 145);
     }
   }
@@ -691,7 +692,7 @@ function scheduleNextAutoFlip(): void {
     const cardEl = spreadGrid.querySelector<HTMLElement>(`.spread-card[data-spread-idx="${nextIndex}"]`);
     if (cardEl && !session.revealed[nextIndex]) {
       cardEl.classList.add('is-charging');
-      sfx('spreadCharge', tier);
+      sfx('spreadCharge', tier, null, { pan: panFromElement(cardEl) });
       triggerChargeSparks(cardEl, tier);
       if (tier === 3 && (!isFastMode() || prefs.keepHighCeremony)) dimTo(0.42);
       if (tier >= 4 && (!isFastMode() || prefs.keepHighCeremony)) {
@@ -728,7 +729,8 @@ export function revealAllSpread(userTriggered = false): void {
   remaining.forEach((idx, k) => {
     const flip = () => {
       if (k > 0 && session.people[idx].tier < best) {
-        sfx('spreadDeal', idx);
+        const el = spreadGrid.querySelector<HTMLElement>(`.spread-card[data-spread-idx="${idx}"]`);
+        sfx('spreadDeal', idx, null, { pan: panFromElement(el) });
       }
       flipCardIndex(idx, session.people[idx].tier < best || remaining.length > 1);
     };
@@ -826,7 +828,10 @@ export function renderSpread(
   if (dealStep > 0) {
     people.forEach((_, idx) => {
       scheduleSpread(() => {
-        if (isSpreadActive()) sfx('spreadDeal', idx);
+        if (isSpreadActive()) {
+          const el = spreadGrid.querySelector<HTMLElement>(`.spread-card[data-spread-idx="${idx}"]`);
+          sfx('spreadDeal', idx, null, { pan: panFromElement(el) });
+        }
       }, idx * dealStep);
     });
   }

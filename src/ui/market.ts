@@ -10,7 +10,7 @@ import {
 } from '@/data/packs';
 import { baseLeft, goldNeed, goldTaken, shelfSlot } from '@/core/progression';
 import { marketState, save, storeSave } from '@/core/store';
-import { sfx } from '@/render/audio';
+import { panFromElement, sfx } from '@/render/audio';
 import { icon } from '@/render/icons';
 import { mountMiniPack, unmountMiniPack } from '@/render/pack3d';
 import { VIVID_TIER_COLORS, floatDots, ripples } from '@/render/effects';
@@ -122,7 +122,7 @@ function claimGoldPack(button: HTMLButtonElement, state: MarketState): void {
   state.goldClaimLevel = goldNeed(state);
   save.packs[MARKET_FREE] = (save.packs[MARKET_FREE] ?? 0) + 1;
   storeSave();
-  sfx('claim');
+  sfx('claim', SHELF_TIER.gold, null, { pan: panFromElement(button) });
   app.hooks.trophyBump('market');
   const offer = animateMarketClaim(button, SHELF_TIER.gold);
   button.disabled = true;
@@ -200,10 +200,9 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
 
   trigger.disabled = true;
   storeSave();
-  sfx('claim');
   const maxTier = Math.max(0, ...fxQueue.map((item) => item.tier));
-  if (totalClaimed >= 3) {
-    setTimeout(() => sfx('spreadFinale', Math.max(2, maxTier)), 180);
+  if (fxQueue.length <= 1) {
+    sfx('claim', maxTier, null, { pan: panFromElement(fxQueue[0]?.button) });
   }
   for (let i = 0; i < totalClaimed; i++) {
     app.hooks.trophyBump('market');
@@ -213,6 +212,9 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
     const delay = idx * 45;
     setTimeout(() => {
       const offer = animateMarketClaim(button, tier);
+      if (fxQueue.length > 1) {
+        sfx('chestPop', idx, null, { pan: panFromElement(offer), intensity: tier });
+      }
       const rect = offer.querySelector('.offer-pack')?.getBoundingClientRect();
       if (rect && rect.width) {
         ripples(
@@ -241,6 +243,10 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
       }, 480);
     }, delay);
   });
+
+  if (totalClaimed >= 3) {
+    setTimeout(() => sfx('spreadFinale', Math.max(2, maxTier)), Math.max(180, fxQueue.length * 45 + 30));
+  }
 
   updateMarketDot();
 }
@@ -286,7 +292,7 @@ export function bindMarketEvents(): void {
       state.baseAt = Date.now();
       save.packs[BASE_GIFT] = (save.packs[BASE_GIFT] ?? 0) + BASE_GIFT_N;
       storeSave();
-      sfx('claim');
+      sfx('claim', 0, null, { pan: panFromElement(button) });
       app.hooks.trophyBump('market');
       const offer = animateMarketClaim(button, 0);
       button.disabled = true;
@@ -310,7 +316,7 @@ export function bindMarketEvents(): void {
     if ((k === 'past' || k === 'namesake') && !save.freeUsed.includes(k)) save.freeUsed.push(k);
     save.packs[key] = (save.packs[key] ?? 0) + 1;
     storeSave();
-    sfx('claim');
+    sfx('claim', SHELF_TIER[shelfOf(key)] ?? 0, null, { pan: panFromElement(button) });
     app.hooks.trophyBump('market');
     const offer = animateMarketClaim(button, SHELF_TIER[shelfOf(key)] ?? 0);
     button.disabled = true;

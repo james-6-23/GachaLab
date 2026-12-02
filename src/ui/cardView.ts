@@ -18,7 +18,7 @@ import { getLang } from '@/core/i18n';
 import { findContemporaries } from '@/core/collections';
 import { isNamesakeCard, loadCollectedPerson, save } from '@/core/store';
 import { ABILITIES, RARITIES } from '@/data/abilities';
-import { sfx, type SoundCue } from '@/render/audio';
+import { panFromElement, sfx, type SoundCue } from '@/render/audio';
 import { portrait } from '@/render/pixelPortrait';
 import { drawCardBack } from '@/render/packArt';
 import { batchRarityParticles, ceremony, ctaRow, endCeremony, setupTwinkles } from '@/render/effects';
@@ -208,12 +208,14 @@ export function updateAgain(source: ResultSource): void {
   dots.innerHTML = '';
 }
 
-function renderContemporaries(p: Person): void {
+let contempSfxTimer: any = 0;
+
+function renderContemporaries(p: Person): number {
   if (app.batchOpening || save.keys.length < 2) {
     contemporariesBox.hidden = true;
     contemporariesBox.innerHTML = '';
     views.result.classList.remove('has-contemporaries');
-    return;
+    return 0;
   }
   const matches = findContemporaries(p, save.keys, 4);
   const prevCard = app.cardHistory.length ? app.cardHistory[app.cardHistory.length - 1] : null;
@@ -221,7 +223,7 @@ function renderContemporaries(p: Person): void {
     contemporariesBox.hidden = true;
     contemporariesBox.innerHTML = '';
     views.result.classList.remove('has-contemporaries');
-    return;
+    return 0;
   }
   const lead = matches[0];
   const prevBanner = prevCard
@@ -276,6 +278,7 @@ function renderContemporaries(p: Person): void {
     const key = canvas.dataset.contempCanvas;
     if (key) portrait(canvas, loadCollectedPerson(key));
   });
+  return matches.length;
 }
 
 export function renderPerson(
@@ -337,7 +340,9 @@ export function renderPerson(
   card.inert = app.batchOpening;
   (byId('favoriteButton') as HTMLButtonElement).disabled = app.batchOpening;
   byId('shareRow').hidden = (source !== 'binder' && source !== 'spread') || isNamesakeCard(personKey(p));
-  renderContemporaries(p);
+  clearTimeout(contempSfxTimer);
+  contempSfxTimer = 0;
+  const contempCount = renderContemporaries(p);
   favoriteState();
   counters();
   show('result');
@@ -345,6 +350,16 @@ export function renderPerson(
   if (!app.batchOpening) byId('personName').focus({ preventScroll: true });
   setupTwinkles();
   ctaRow.classList.toggle('waiting', reveal);
+  if (contempCount > 0 && !app.batchOpening && !batch && !preserveHistory) {
+    const fast = isFastMode();
+    const delay = !reveal ? 140 : p.tier >= 3 ? 1350 : p.tier === 2 ? (fast ? 440 : 780) : fast ? 240 : 420;
+    contempSfxTimer = setTimeout(() => {
+      contempSfxTimer = 0;
+      if (app.screen === 'result' && app.viewed === p && !app.batchOpening && !contemporariesBox.hidden) {
+        sfx('contemporaryEncounter', contempCount, null, { pan: panFromElement(contemporariesBox) });
+      }
+    }, delay);
+  }
   if (reveal) ceremony(p, cue);
   else if (batch && cue) {
     if (quick) batchRarityParticles(p.tier);
@@ -546,7 +561,7 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
     if (target.closest('[data-contemp-back]')) {
       const prev = app.cardHistory.pop();
       if (prev) {
-        sfx('nav');
+        sfx('timeJump', -1);
         renderPerson(prev, app.resultSource, false, null, true);
       }
       return;
@@ -555,17 +570,18 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
     if (!item || app.batchOpening) return;
     const key = item.dataset.openContemporary!;
     if (app.viewed) app.cardHistory.push(app.viewed);
-    sfx('flip');
+    sfx('timeJump', 1, null, { pan: panFromElement(item) });
     const keepSource = app.resultSource === 'binder' || app.resultSource === 'spread' ? app.resultSource : 'home';
     renderPerson(loadCollectedPerson(key), keepSource, false, null, true);
   });
   byId('resultBack').addEventListener('click', () => {
-    sfx('nav');
     if (app.cardHistory.length) {
+      sfx('timeJump', -1);
       const prev = app.cardHistory.pop()!;
       renderPerson(prev, app.resultSource, false, null, true);
       return;
     }
+    sfx('nav');
     if (app.resultSource === 'binder') showBinderFn();
     else if (app.resultSource === 'spread') app.hooks.restoreSpread();
     else app.hooks.prepareNext();
