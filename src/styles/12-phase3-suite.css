@@ -825,21 +825,70 @@
   transform: translateY(1.5px);
 }
 
-/* ---------- Bundle B: World Civilization SVG Heatmap ---------- */
+/* ---------- Bundle B: Illustrated World Civilization Cartographic Atlas ---------- */
 .wmap-card {
   margin-bottom: 16px;
-  padding: 12px 14px;
+  padding: 12px 14px 14px;
   border: var(--toy-border, 3px solid #312144);
-  border-radius: 22px;
-  background: #ffffff;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f6eedf 100%);
   box-shadow: 0 5px 0 var(--toy-ink, #312144);
+}
+
+.wmap-stage {
+  position: relative;
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: inset 0 2px 10px rgba(34, 62, 99, 0.16);
 }
 
 .wmap-svg {
   width: 100%;
   height: auto;
   display: block;
-  border-radius: 14px;
+  user-select: none;
+}
+
+.wmap-grat {
+  fill: none;
+  stroke: #31547a22;
+  stroke-width: 1;
+}
+
+.wmap-equator {
+  fill: none;
+  stroke: #c48e2966;
+  stroke-width: 1.25;
+  stroke-dasharray: 5 4;
+}
+
+.wmap-eq-label {
+  font-size: 9px;
+  font-weight: 800;
+  fill: #9c6e18b8;
+  letter-spacing: 0.04em;
+}
+
+.wmap-wave {
+  fill: none;
+  stroke: #4b8bb844;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+}
+
+.wmap-ocean-label {
+  font-size: 11px;
+  font-weight: 700;
+  font-style: italic;
+  fill: #32648f52;
+  letter-spacing: 0.3em;
+}
+
+.wmap-polar {
+  fill: #f4f7f9;
+  stroke: #58728c88;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
 }
 
 .wmap-region {
@@ -847,66 +896,301 @@
   outline: none;
 }
 
-.wmap-land {
-  stroke: #312144;
-  stroke-width: 2.5;
+.wmap-zones:has(.wmap-region.is-selected) .wmap-region:not(.is-selected) .wmap-zone-fill {
+  filter: saturate(0.86) brightness(0.97);
+}
+
+.wmap-zone-fill {
+  transition: filter 0.18s ease, opacity 0.18s ease;
+}
+
+.wmap-region:hover .wmap-zone-fill,
+.wmap-region:focus-visible .wmap-zone-fill {
+  filter: brightness(1.09) saturate(1.15);
+}
+
+.wmap-region.is-selected .wmap-zone-fill {
+  filter: brightness(1.09) saturate(1.18);
+}
+
+.wmap-zone-rim {
+  pointer-events: none;
+  stroke: #5b21b6;
+  stroke-width: 2.2;
+  stroke-opacity: 0.72;
+}
+
+.wmap-corners {
+  fill: none;
+  stroke: #b5842a88;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.wmap-landmarks {
+  fill: none;
+  stroke: #2f21444a;
+  stroke-width: 1.15;
+  stroke-linecap: round;
   stroke-linejoin: round;
-  transition: filter 0.15s, stroke-width 0.15s;
 }
 
-.wmap-region:hover .wmap-land,
-.wmap-region:focus-visible .wmap-land {
-  filter: brightness(1.06);
-  stroke-width: 3.4;
+.wmap-compass-dir {
+  font-size: 7px;
+  font-weight: 850;
+  fill: #6e5a7d;
 }
 
-.wmap-region.is-selected .wmap-land {
+.wmap-atolls {
+  fill: #79d4b5;
+  stroke: #2f2144;
+  stroke-width: 1;
+  cursor: pointer;
+  opacity: 0.9;
+}
+
+.wmap-rivers {
+  fill: none;
+  stroke: #2a70a848;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wmap-mtns {
+  fill: none;
+  stroke: #3b2a4f38;
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wmap-internal-borders {
+  fill: none;
+  stroke: #2f21446b;
+  stroke-width: 1.2;
+  stroke-dasharray: 3.2 2.8;
+  stroke-linecap: round;
+}
+
+.wmap-coast-stroke {
+  fill: none;
+  stroke: #2f2144;
+  stroke-width: 1.55;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.wmap-route {
+  fill: none;
+  stroke: #31214424;
+  stroke-width: 1.25;
+  stroke-dasharray: 3 4;
+  stroke-linecap: round;
+  transition: stroke 0.2s, stroke-width 0.2s, opacity 0.2s;
+}
+
+.wmap-route.is-sea {
+  stroke-dasharray: 2.4 4.2;
+}
+
+.wmap-route.is-lit {
+  stroke: #b5771888;
+  stroke-width: 1.5;
+}
+
+.wmap-route.is-focus {
+  stroke: #d97706;
+  stroke-width: 2.1;
+  stroke-dasharray: 5 4;
+  animation: wmap-route-march 2.2s linear infinite;
+}
+
+@keyframes wmap-route-march {
+  to {
+    stroke-dashoffset: -18;
+  }
+}
+
+.wmap-compass-n {
+  font-size: 9px;
+  font-weight: 900;
+  fill: #2f2144;
+}
+
+.wmap-marker {
+  cursor: pointer;
+  outline: none;
+}
+
+.wmap-leader {
+  stroke: #2f214488;
+  stroke-width: 1.25;
+  stroke-dasharray: 2.2 2.2;
+  pointer-events: none;
+}
+
+.wmap-marker.is-selected .wmap-leader {
   stroke: #6b21a8;
-  stroke-width: 4;
-  filter: drop-shadow(0 4px 10px #6b21a855);
+  stroke-width: 1.75;
+  stroke-dasharray: none;
+}
+
+.wmap-beacon-dot {
+  fill: #fff8df;
+  stroke: #2f2144;
+  stroke-width: 1.6;
+  transition: r 0.15s;
+}
+
+.wmap-marker.is-lit .wmap-beacon-dot {
+  fill: #ffd859;
+}
+
+.wmap-marker.is-selected .wmap-beacon-dot {
+  fill: #7c3aed;
+  stroke: #fff9db;
+  stroke-width: 2;
+}
+
+.wmap-beacon-pulse {
+  fill: #7c3aed33;
+  stroke: #7c3aed99;
+  stroke-width: 1.5;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: wmap-beacon-ring 2s ease-out infinite;
+}
+
+@keyframes wmap-beacon-ring {
+  0% {
+    transform: scale(0.55);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.wmap-pin {
+  transition: transform 0.16s ease;
 }
 
 .wmap-pin-bg {
-  fill: #ffffffeb;
-  stroke: #312144;
-  stroke-width: 1.8;
+  fill: #fffdf7f2;
+  stroke: #2f2144;
+  stroke-width: 1.65;
+  filter: drop-shadow(0 2px 3px rgba(32, 22, 54, 0.22));
+  transition: fill 0.15s, stroke 0.15s;
 }
 
-.wmap-region.is-selected .wmap-pin-bg {
-  fill: #312144;
+.wmap-marker:hover .wmap-pin-bg,
+.wmap-marker:focus-visible .wmap-pin-bg {
+  fill: #fff8db;
+  stroke: #5b21b6;
+  stroke-width: 2;
+}
+
+.wmap-marker.is-selected .wmap-pin-bg {
+  fill: #2f2144;
+  stroke: #ffd966;
+  stroke-width: 2.1;
+  filter: drop-shadow(0 3px 8px rgba(91, 33, 182, 0.42));
 }
 
 .wmap-pin-name {
   font-size: 10.5px;
   font-weight: 850;
-  fill: #312144;
+  fill: #2f2144;
   pointer-events: none;
 }
 
 .wmap-pin-count {
-  font-size: 10px;
-  font-weight: 900;
+  font-size: 10.5px;
+  font-weight: 950;
   fill: #5b3cc4;
   pointer-events: none;
 }
 
-.wmap-region.is-selected .wmap-pin-name {
+.wmap-marker.is-selected .wmap-pin-name {
   fill: #ffffff;
 }
 
-.wmap-region.is-selected .wmap-pin-count {
+.wmap-marker.is-selected .wmap-pin-count {
   fill: #ffe27a;
 }
 
-.wmap-legend {
+.wmap-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.wmap-strip {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  margin-top: 8px;
+}
+
+.wmap-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1.8px solid #3121442e;
+  border-radius: 999px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 780;
+  color: var(--toy-ink, #312144);
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.15s, background 0.15s;
+}
+
+.wmap-chip:hover {
+  border-color: #6b21a888;
+  transform: translateY(-1px);
+}
+
+.wmap-chip.is-selected {
+  background: #312144;
+  border-color: #312144;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #1b112c;
+}
+
+.wmap-chip b {
+  font-size: 11px;
+  font-weight: 900;
+  color: #5b3cc4;
+}
+
+.wmap-chip.is-selected b {
+  color: #ffe27a;
+}
+
+.wmap-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  border: 1.2px solid #2f2144;
+  flex: none;
+}
+
+.wmap-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11px;
   font-weight: 750;
   color: var(--toy-ink-dim, #6e5e7d);
+  margin-inline-start: auto;
 }
 
 .wmap-legend i {
@@ -920,52 +1204,118 @@
 .wmap-dossier {
   padding: 16px 18px;
   border: var(--toy-border, 3px solid #312144);
-  border-radius: 22px;
+  border-radius: 24px;
   background: linear-gradient(180deg, #fffdf9 0%, #f8f0e2 100%);
   box-shadow: 0 5px 0 var(--toy-ink, #312144);
 }
 
 .wmap-dossier-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
   margin-bottom: 12px;
 }
 
+.wmap-dossier-head .esg-sub-btn {
+  flex: 0 0 auto;
+  width: auto;
+  padding: 8px 16px;
+  white-space: nowrap;
+}
+
+.wmap-dossier-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wmap-dossier-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 5px;
+  border: 2px solid #312144;
+  flex: none;
+}
+
 .wmap-dossier-head h4 {
   margin: 0;
-  font-size: 18px;
+  font-size: 19px;
   font-weight: 900;
   color: var(--toy-ink, #312144);
 }
 
-.wmap-dossier-head h4 small {
-  margin-inline-start: 8px;
+.wmap-dossier-sub {
+  margin: 4px 0 0;
   font-size: 12.5px;
-  font-weight: 700;
+  font-weight: 680;
   color: var(--toy-ink-dim, #6e5e7d);
+}
+
+.wmap-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.wmap-kpi {
+  padding: 9px 13px;
+  border: 1.8px solid #31214424;
+  border-radius: 14px;
+  background: #ffffffe6;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wmap-kpi span {
+  font-size: 11px;
+  font-weight: 750;
+  color: var(--toy-ink-dim, #6e5e7d);
+}
+
+.wmap-kpi b {
+  font-size: 18px;
+  font-weight: 950;
+  color: var(--toy-ink, #312144);
+  line-height: 1.15;
 }
 
 .wmap-nations {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
+  gap: 7px;
+  margin-bottom: 12px;
 }
 
 .wmap-nation-chip {
+  position: relative;
+  overflow: hidden;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 10px;
+  gap: 6px;
+  padding: 4px 11px;
   border-radius: 999px;
   background: #ffffff;
   border: 1.5px solid #31214433;
   font-size: 12px;
-  font-weight: 750;
+  font-weight: 780;
   color: var(--toy-ink, #312144);
+}
+
+.wmap-nation-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, #ffe79966, #ffd45233);
+  pointer-events: none;
+}
+
+.wmap-nation-name,
+.wmap-nation-chip b {
+  position: relative;
+  z-index: 1;
 }
 
 .wmap-nation-chip b {
@@ -977,6 +1327,12 @@
   font-size: 12.5px;
   font-weight: 650;
   color: var(--toy-ink-dim, #6e5e7d);
+}
+
+@media (max-width: 720px) {
+  .wmap-kpi-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ---------- Bundle C: Personal Archive & Luck Statistics Dashboard ---------- */
