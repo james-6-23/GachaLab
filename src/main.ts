@@ -1,4 +1,4 @@
-import { detectLang } from '@/core/i18n';
+import { detectLang, ensureLocaleLoaded } from '@/core/i18n';
 import { syncPrefsClasses } from '@/core/prefs';
 import { packKind } from '@/data/packs';
 import { save, storeSave, trophyFirstRun } from '@/core/store';
@@ -46,8 +46,9 @@ import {
 import { bindTrophyEvents, checkTrophies } from '@/ui/trophy';
 import { bindSettingsEvents, fitDock, fitTitle, paintAboutButton, paintLangButton } from '@/ui/settings';
 import { bindDesktopInteractions } from '@/ui/desktop';
+import { bindArchiveProfileEvents } from '@/ui/archiveProfile';
 
-function bootstrap(): void {
+async function bootstrap(): Promise<void> {
   syncPrefsClasses();
   mountStaticIcons();
 
@@ -65,6 +66,7 @@ function bootstrap(): void {
   bindTrophyEvents();
   bindSettingsEvents();
   bindDesktopInteractions();
+  bindArchiveProfileEvents();
 
   // Initialize 3D pack surface, procedural paper textures, and FX canvas
   if (!initPack3d()) showPackFallback();
@@ -148,7 +150,9 @@ function bootstrap(): void {
 
   paintAboutButton();
   updateSharedDock(app.screen);
-  setLang(detectLang(), false);
+  const initialLang = detectLang();
+  await ensureLocaleLoaded(initialLang);
+  await setLang(initialLang, false);
   paintLangButton();
   fitTitle();
   fitDock();
@@ -156,8 +160,6 @@ function bootstrap(): void {
   window.requestIdleCallback?.(prepareCardBackArt);
 }
 
-try {
-  bootstrap();
-} finally {
+bootstrap().finally(() => {
   document.documentElement.classList.remove('booting');
-}
+});

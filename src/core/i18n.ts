@@ -1,8 +1,7 @@
 import type { LocaleCode } from '@/types/game';
+import type { LocalePack } from '@/data/i18n/en';
 import { historicalProfileWishes } from '@/data/historical/editorial';
 import { NAME_LATIN } from '@/data/names';
-import { buildEnPack, type LocalePack } from '@/data/i18n/en';
-import { buildZhHantPack, toHant } from '@/data/i18n/zhHant';
 
 export const LANGS: ReadonlyArray<readonly [LocaleCode, string]> = [
   ['en', 'English'],
@@ -10,12 +9,37 @@ export const LANGS: ReadonlyArray<readonly [LocaleCode, string]> = [
   ['zh-Hant', '繁體中文'],
 ];
 
-export const I18N: Partial<Record<LocaleCode, LocalePack>> = {
-  en: buildEnPack(),
-  'zh-Hant': buildZhHantPack(),
-};
+export const I18N: Partial<Record<LocaleCode, LocalePack>> = {};
 
-export { toHant };
+let zhHantConverter: (s: string) => string = (s) => s;
+const localeLoads = new Map<LocaleCode, Promise<void>>();
+
+/**
+ * Lazily loads the requested locale dictionary chunk on demand.
+ * Simplified Chinese ('zh') is native and requires zero extra download.
+ */
+export async function ensureLocaleLoaded(code: LocaleCode): Promise<void> {
+  if (code === 'zh' || I18N[code]?.ready) return;
+  let pending = localeLoads.get(code);
+  if (!pending) {
+    pending = (async () => {
+      if (code === 'en') {
+        const mod = await import('@/data/i18n/en');
+        I18N.en = mod.buildEnPack();
+      } else if (code === 'zh-Hant') {
+        const mod = await import('@/data/i18n/zhHant');
+        zhHantConverter = mod.toHant;
+        I18N['zh-Hant'] = mod.buildZhHantPack();
+      }
+    })();
+    localeLoads.set(code, pending);
+  }
+  await pending;
+}
+
+export function toHant(s: string): string {
+  return zhHantConverter(s);
+}
 
 export // patterns: id, regex over the Chinese text. $1.. in a language's template are filled with the (translated) captures.
 const I18N_PATS=[
@@ -77,7 +101,7 @@ export function setLangCode(code: LocaleCode): void {
 
 export function langReady(code: string | null | undefined): code is LocaleCode {
   if (!code) return false;
-  return code === 'zh' || !!I18N[code as LocaleCode]?.ready;
+  return LANGS.some(([available]) => available === code);
 }
 
 export function detectLang(): LocaleCode {

@@ -13,6 +13,7 @@ import { app, byId } from '@/ui/appContext';
 import { renderEmptyState, renderStatPill, setRegionHtml } from '@/ui/components';
 import { mainViewport, show, tabScroll, toggleFavorite, updateFavoriteButton } from '@/ui/views';
 import { cardScoreDetails } from '@/ui/dialog';
+import { showArchiveProfile } from '@/ui/archiveProfile';
 import { renderPerson } from '@/ui/cardView';
 import {
   bindBinderAtlasEvents,
@@ -101,7 +102,8 @@ export function updateBinderCount(): void {
   const pills =
     renderStatPill({ icon: 'cards', label: '已收录', value: number(save.keys.length), tone: 'sky', compact: true }) +
     renderStatPill({ icon: 'heart', label: '已收藏', value: number(save.favorites.length), tone: 'coral', compact: true }) +
-    renderStatPill({ icon: 'sparkle', label: '稀有度', value: `${tiers.size}/${RARITIES.length}`, tone: 'gold', compact: true });
+    renderStatPill({ icon: 'sparkle', label: '稀有度', value: `${tiers.size}/${RARITIES.length}`, tone: 'gold', compact: true }) +
+    `<button type="button" class="archive-open-pill" data-open-archive><span aria-hidden="true">${icon('star')}</span><span>我的档案</span></button>`;
   setRegionHtml(document.getElementById('binderStats'), pills);
 }
 
@@ -240,6 +242,10 @@ export function bindBinderEvents(): void {
   tierFilter.innerHTML = RARITIES.map(
     (rarity, tier) => `<button type="button" class="rarity ${rarity.key}" data-tier="${tier}" aria-pressed="false">${rarity.key}</button>`,
   ).join('');
+
+  document.getElementById('binderStats')?.addEventListener('click', (event) => {
+    if ((event.target as Element).closest('[data-open-archive]')) showArchiveProfile();
+  });
 
   binderModes.addEventListener('click', (event) => {
     const btn = (event.target as Element).closest<HTMLButtonElement>('[data-binder-mode]');

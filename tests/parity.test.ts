@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 
 import { TOTAL, BUFFETT_ID, CHIANG_ID } from '@/core/rng';
 import { identityOf, loadPerson, snapshot, scorePlacement, lifespanPlacement } from '@/core/person';
 import { pastLife } from '@/core/gacha';
 import { giftSeal } from '@/core/giftSeal';
 import { levelWeights, oddsPct, goldNeed } from '@/core/progression';
-import { I18N, LANGS, tr } from '@/core/i18n';
+import { I18N, LANGS, ensureLocaleLoaded, tr } from '@/core/i18n';
 import { ABILITIES } from '@/data/abilities';
 import { HISTORICAL_ROWS } from '@/data/historical/rows';
 import { WISH_BY_ID } from '@/data/wishes';
@@ -136,6 +136,10 @@ function loadOriginalEngine() {
 const orig = loadOriginalEngine();
 
 describe('100bcards Parity Tests (Modular TS vs Original HTML)', () => {
+  beforeAll(async () => {
+    await Promise.all([ensureLocaleLoaded('en'), ensureLocaleLoaded('zh-Hant')]);
+  });
+
   it('matches all core data table sizes and keys identically', () => {
     expect(TOTAL).toBe(orig.TOTAL);
     expect(ABILITIES.length).toBe(orig.ABILITIES.length);

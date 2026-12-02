@@ -1,0 +1,138 @@
+import { computePersonalArchiveStats } from '@/core/gameplay';
+import { getLang } from '@/core/i18n';
+import { calendar, formatAge, nameOf, safe } from '@/core/person';
+import { number } from '@/core/rng';
+import { loadCollectedPerson, save } from '@/core/store';
+import { RARITIES } from '@/data/abilities';
+import { sfx } from '@/render/audio';
+import { byId } from '@/ui/appContext';
+import { renderPerson } from '@/ui/cardView';
+import { getDialog, openDialog } from '@/ui/dialog';
+import { trNode } from '@/ui/i18nDom';
+
+function fmtPct(v: number): string {
+  if (v === 0) return '0%';
+  if (v < 0.1) return `${v.toFixed(2)}%`;
+  return `${v.toFixed(1)}%`;
+}
+
+export function showArchiveProfile(): void {
+  const stats = computePersonalArchiveStats(save);
+  sfx('nav');
+
+  const cardBtn = (key: string, label: string, sub: string, tier: number) => {
+    const grade = RARITIES[tier].key;
+    return `<button type="button" class="ap-record-card rarity-frame ${grade}" data-archive-card="${key}">
+      <span class="ap-rec-label">${safe(label)}</span>
+      <strong class="ap-rec-name"><span class="rarity ${grade}">${grade}</span>${safe(nameOf(loadCollectedPerson(key), save.nameOverrides))}</strong>
+      <small class="ap-rec-sub">${safe(sub)}</small>
+    </button>`;
+  };
+
+  const recordsHtml: string[] = [];
+  if (stats.earliest) {
+    recordsHtml.push(cardBtn(stats.earliest.key, '最早出生', calendar(stats.earliest.birth), stats.earliest.tier));
+  }
+  if (stats.latest) {
+    recordsHtml.push(cardBtn(stats.latest.key, '最晚出生', calendar(stats.latest.birth), stats.latest.tier));
+  }
+  if (stats.longestLife && stats.longestLife.life !== null) {
+    recordsHtml.push(
+      cardBtn(stats.longestLife.key, '最长寿记录', formatAge(stats.longestLife.life), stats.longestLife.tier),
+    );
+  }
+
+  openDialog(
+    '我的历史档案',
+    `<div class="archive-profile">
+      <div class="ap-hero">
+        <div class="ap-hero-badge">${safe(stats.luckTitle)}</div>
+        <p class="ap-hero-sub">${safe(stats.luckSubtitle)}</p>
+        <div class="ap-kpi-grid">
+          <div class="ap-kpi"><span>等级</span><b>${number(stats.level)} 级</b></div>
+          <div class="ap-kpi"><span>已收录</span><b>${number(stats.totalCards)}</b></div>
+          <div class="ap-kpi"><span>历史名人</span><b>${number(stats.historicalUnique)}</b></div>
+          <div class="ap-kpi"><span>已开卡包</span><b>${number(stats.draws)}</b></div>
+          <div class="ap-kpi"><span>点亮大区</span><b>${stats.litRegions}/${stats.totalRegions}</b></div>
+          <div class="ap-kpi"><span>史料余额</span><b>${number(stats.chronicles)}</b></div>
+        </div>
+        ${
+          stats.timeSpanYears > 0
+            ? `<div class="ap-span-banner">你的藏品横跨人类历史 <strong>${number(stats.timeSpanYears)}</strong> 年 · 覆盖 <strong>${number(stats.nationsCount)}</strong> 个国家与地区</div>`
+            : ''
+        }
+      </div>
+
+      <section class="ap-section">
+        <h4>欧气实测 vs 当前理论概率</h4>
+        <div class="ap-luck-table">
+          <div class="ap-luck-head"><span>稀有度</span><span>数量</span><span>实测占比</span><span>当前理论</span></div>
+          ${stats.rarityRows
+            .map((r) => {
+              const up = r.actualCount > 0 && r.deltaPct > 0.25 && r.tier >= 2;
+              return `<div class="ap-luck-row${up ? ' is-lucky' : ''}">
+                <span class="rarity ${r.key}">${r.key}</span>
+                <b>${number(r.actualCount)}</b>
+                <strong class="ap-luck-actual">${fmtPct(r.actualPct)}</strong>
+                <span class="ap-luck-exp">${fmtPct(r.expectedPct)}</span>
+              </div>`;
+            })
+            .join('')}
+        </div>
+      </section>
+
+      ${
+        stats.topScoreCards.length
+          ? `<section class="ap-section">
+              <h4>综合评分 TOP ${stats.topScoreCards.length}</h4>
+              <div class="ap-records-grid">
+                ${stats.topScoreCards
+                  .map((m, idx) =>
+                    cardBtn(m.key, `第 ${idx + 1} 名`, `评分 ${m.score} · ${m.nation}`, m.tier),
+                  )
+                  .join('')}
+              </div>
+            </section>`
+          : ''
+      }
+
+      ${
+        recordsHtml.length
+          ? `<section class="ap-section">
+              <h4>馆藏之最</h4>
+              <div class="ap-records-grid">${recordsHtml.join('')}</div>
+            </section>`
+          : ''
+      }
+
+      ${
+        stats.topRegions.length || stats.topRoles.length || stats.topWishTheme
+          ? `<section class="ap-section">
+              <h4>收藏画像</h4>
+              <div class="ap-tags-wrap">
+                ${stats.topRegions.map((r) => `<span class="ap-tag">常遇地区：<b>${safe(r.name)}</b> (${r.count})</span>`).join('')}
+                ${stats.topRoles.map((r) => `<span class="ap-tag">常见身份：<b>${safe(r.name)}</b> (${r.count})</span>`).join('')}
+                ${stats.topWishTheme ? `<span class="ap-tag ap-tag--wish">最常听见的心愿：<b>${safe(stats.topWishTheme.name)}</b> (${stats.topWishTheme.count})</span>` : ''}
+              </div>
+            </section>`
+          : ''
+      }
+    </div>`,
+  );
+
+  if (getLang() !== 'zh') trNode(byId('dialogBody'));
+}
+
+export function bindArchiveProfileEvents(): void {
+  document.getElementById('deskHud')?.addEventListener('click', showArchiveProfile);
+  document.getElementById('homeCount')?.addEventListener('click', showArchiveProfile);
+
+  byId('dialogBody').addEventListener('click', (event) => {
+    const cardBtn = (event.target as Element).closest<HTMLButtonElement>('[data-archive-card]');
+    if (!cardBtn) return;
+    const key = cardBtn.dataset.archiveCard!;
+    sfx('flip');
+    getDialog().close();
+    renderPerson(loadCollectedPerson(key), 'binder');
+  });
+}

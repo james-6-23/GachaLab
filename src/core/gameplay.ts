@@ -1,6 +1,8 @@
-import type { MarketChoiceState, Person } from '@/types/game';
+import type { MarketChoiceState, Person, SaveData } from '@/types/game';
 import { getCardMeta, type CardMeta } from '@/core/collections';
+import { levelWeights } from '@/core/progression';
 import { pick } from '@/core/rng';
+import { RARITIES } from '@/data/abilities';
 import { REGIONS } from '@/data/world';
 import { packKind, shelfOf } from '@/data/packs';
 
@@ -258,5 +260,159 @@ export function computeWorldMap(keys: string[]): WorldMapData {
     totalRegions: REGIONS.length,
     totalCards,
     maxRegionCount,
+  };
+}
+
+/* ---------- 5. Personal Archive & Luck Statistics Dashboard ---------- */
+
+export interface RarityLuckRow {
+  tier: number;
+  key: string;
+  actualCount: number;
+  actualPct: number;
+  expectedPct: number;
+  deltaPct: number;
+}
+
+export interface PersonalArchiveStats {
+  level: number;
+  totalCards: number;
+  favorites: number;
+  draws: number;
+  chronicles: number;
+  wishResonated: number;
+  historicalUnique: number;
+  nationsCount: number;
+  litRegions: number;
+  totalRegions: number;
+  luckTitle: string;
+  luckSubtitle: string;
+  rarityRows: RarityLuckRow[];
+  earliest: CardMeta | null;
+  latest: CardMeta | null;
+  timeSpanYears: number;
+  longestLife: CardMeta | null;
+  topScoreCards: CardMeta[];
+  topRegions: Array<{ name: string; count: number }>;
+  topRoles: Array<{ name: string; count: number }>;
+  topWishTheme: { name: string; count: number } | null;
+}
+
+export function computePersonalArchiveStats(data: SaveData): PersonalArchiveStats {
+  const metas: CardMeta[] = [];
+  const histIds = new Set<number>();
+  const nations = new Set<string>();
+  const regions = new Map<string, number>();
+  const roles = new Map<string, number>();
+  const wishThemeCounts = new Map<string, number>();
+  const tierCounts = [0, 0, 0, 0, 0];
+
+  let earliest: CardMeta | null = null;
+  let latest: CardMeta | null = null;
+  let longestLife: CardMeta | null = null;
+
+  for (const key of data.keys) {
+    const m = getCardMeta(key);
+    if (!m) continue;
+    metas.push(m);
+    tierCounts[Math.max(0, Math.min(4, m.tier))]++;
+    if (m.historical) histIds.add(m.id);
+    if (m.nation) nations.add(m.nation);
+    if (m.region) regions.set(m.region, (regions.get(m.region) ?? 0) + 1);
+    if (m.role) roles.set(m.role, (roles.get(m.role) ?? 0) + 1);
+
+    for (const wt of WISH_THEMES) {
+      if (matchesWishTheme(m, wt.id)) {
+        wishThemeCounts.set(wt.name, (wishThemeCounts.get(wt.name) ?? 0) + 1);
+      }
+    }
+
+    if (!earliest || m.birthMonth < earliest.birthMonth) earliest = m;
+    if (!latest || m.birthMonth > latest.birthMonth) latest = m;
+    if (m.life !== null && (!longestLife || (longestLife.life ?? -1) < m.life)) longestLife = m;
+  }
+
+  const totalCards = metas.length;
+  const weights = levelWeights(data.level.lv);
+  const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
+  const rarityRows: RarityLuckRow[] = RARITIES.map((r, tier) => {
+    const actualCount = tierCounts[tier];
+    const actualPct = totalCards > 0 ? (actualCount / totalCards) * 100 : 0;
+    const expectedPct = (weights[tier] / weightSum) * 100;
+    return {
+      tier,
+      key: r.key,
+      actualCount,
+      actualPct,
+      expectedPct,
+      deltaPct: actualPct - expectedPct,
+    };
+  });
+
+  // Playful luck evaluation comparing high-rarity (SR+) actual vs expected at current level
+  const highActual = totalCards > 0 ? ((tierCounts[2] + tierCounts[3] + tierCounts[4]) / totalCards) * 100 : 0;
+  const highExpected = rarityRows[2].expectedPct + rarityRows[3].expectedPct + rarityRows[4].expectedPct;
+  let luckTitle = '初入史册';
+  let luckSubtitle = '多开几包即可解锁你的专属欧气画像';
+  if (totalCards >= 10) {
+    const ratio = highExpected > 0 ? highActual / highExpected : 1;
+    if (tierCounts[4] > 0 && ratio >= 1.35) {
+      luckTitle = '天选欧皇';
+      luckSubtitle = `SR+ 实测出率 ${highActual.toFixed(1)}%，大幅领先当前理论概率`;
+    } else if (ratio >= 1.1) {
+      luckTitle = '星运眷顾';
+      luckSubtitle = `高稀有度出货稳健偏高（实测 ${highActual.toFixed(1)}% vs 理论 ${highExpected.toFixed(1)}%）`;
+    } else if (ratio >= 0.85) {
+      luckTitle = '稳健史官';
+      luckSubtitle = `实测曲线紧贴历史概率（SR+ 实测 ${highActual.toFixed(1)}%）`;
+    } else {
+      luckTitle = '蓄力待发';
+      luckSubtitle = '欧气正在积蓄，保底与升级概率正持续抬升';
+    }
+  }
+
+  const timeSpanYears =
+    earliest && latest ? Math.max(0, Math.round((latest.birthMonth - earliest.birthMonth) / 12)) : 0;
+
+  const topScoreCards = metas
+    .slice()
+    .sort((a, b) => b.score - a.score || b.tier - a.tier)
+    .slice(0, 3);
+
+  const topRegions = [...regions.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name, count]) => ({ name, count }));
+
+  const topRoles = [...roles.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3)
+    .map(([name, count]) => ({ name, count }));
+
+  const topWishEntry = [...wishThemeCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+  const topWishTheme = topWishEntry ? { name: topWishEntry[0], count: topWishEntry[1] } : null;
+
+  return {
+    level: data.level.lv,
+    totalCards,
+    favorites: data.favorites.length,
+    draws: data.draws,
+    chronicles: data.chronicles ?? 0,
+    wishResonated: data.wishResonated ?? 0,
+    historicalUnique: histIds.size,
+    nationsCount: nations.size,
+    litRegions: regions.size,
+    totalRegions: REGIONS.length,
+    luckTitle,
+    luckSubtitle,
+    rarityRows,
+    earliest,
+    latest,
+    timeSpanYears,
+    longestLife,
+    topScoreCards,
+    topRegions,
+    topRoles,
+    topWishTheme,
   };
 }

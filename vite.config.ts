@@ -18,12 +18,7 @@ export default defineConfig({
             {
               name: 'data-historical',
               test: /src\/data\/historical\//,
-              priority: 20,
-            },
-            {
-              name: 'data-i18n',
-              test: /src\/data\/i18n\//,
-              priority: 20,
+              priority: 30,
             },
             {
               name: 'data-tables',

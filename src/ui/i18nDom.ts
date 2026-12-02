@@ -1,5 +1,5 @@
 import type { LocaleCode } from '@/types/game';
-import { HAN, LANG_KEY, getLang, setLangCode, tr } from '@/core/i18n';
+import { HAN, LANG_KEY, ensureLocaleLoaded, getLang, setLangCode, tr } from '@/core/i18n';
 import { byId } from '@/ui/appContext';
 
 const I18N_ATTRS = ['aria-label', 'title', 'placeholder', 'alt'] as const;
@@ -102,7 +102,8 @@ export function i18nRestore(): void {
   }
 }
 
-export function setLang(code: LocaleCode, persist = true): void {
+export async function setLang(code: LocaleCode, persist = true): Promise<void> {
+  await ensureLocaleLoaded(code);
   i18nObserver?.disconnect();
   i18nRestore();
   setLangCode(code);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import {
   computeCelebrityAtlas,
   computeThemeAlbums,
@@ -13,7 +13,7 @@ import {
   advanceRecurringPity,
   applyRecurringPityWeights,
 } from '@/core/gacha';
-import { tr } from '@/core/i18n';
+import { ensureLocaleLoaded, tr } from '@/core/i18n';
 import {
   CULTURE_SOUND_KEYS,
   MAX_STEREO_PAN,
@@ -38,6 +38,10 @@ import { HISTORICAL_ROWS } from '@/data/historical/rows';
 import { TROPHY_TRACKS } from '@/data/trophies';
 
 describe('Phase 2: Collections, Recurring Pity, Contemporaries, and Healthy Trophy', () => {
+  beforeAll(async () => {
+    await Promise.all([ensureLocaleLoaded('en'), ensureLocaleLoaded('zh-Hant')]);
+  });
+
   const findHistorical = (enName: string) => {
     const row = HISTORICAL_ROWS.find((r) => r[16] === enName);
     expect(row, `Expected historical row for ${enName}`).toBeDefined();

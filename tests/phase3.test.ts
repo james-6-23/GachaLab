@@ -166,3 +166,51 @@ describe('Phase 3 Suite: Bundle B (Pick-3, Chronicles Workshop, Wish Resonance, 
     expect(map.byRegion['东亚'].famousCount).toBe(1);
   });
 });
+
+import { computePersonalArchiveStats } from '@/core/gameplay';
+import { I18N, ensureLocaleLoaded, tr } from '@/core/i18n';
+
+describe('Phase 3 Suite: Bundle C (Personal Archive Stats & Lazy i18n)', () => {
+  const findHistorical = (enName: string) => {
+    const row = HISTORICAL_ROWS.find((r) => r[16] === enName);
+    expect(row).toBeDefined();
+    return identityOf(row![0]);
+  };
+
+  it('computes Personal Archive statistics, time span, top scores, and luck comparison accurately', () => {
+    const sample = createFreshSave();
+    const tut = snapshot(findHistorical('Tutankhamun'), 180);
+    const socrates = snapshot(findHistorical('Socrates'), 480);
+    const einstein = snapshot(findHistorical('Albert Einstein'), 480);
+    sample.keys = [personKey(tut), personKey(socrates), personKey(einstein)];
+    sample.favorites = [personKey(einstein)];
+    sample.level.lv = 20;
+    sample.draws = 15;
+    sample.chronicles = 50;
+
+    const stats = computePersonalArchiveStats(sample);
+    expect(stats.totalCards).toBe(3);
+    expect(stats.historicalUnique).toBe(3);
+    expect(stats.litRegions).toBe(2); // 北非 + 欧洲
+    expect(stats.earliest?.id).toBe(tut.id);
+    expect(stats.latest?.id).toBe(einstein.id);
+    expect(stats.timeSpanYears).toBeGreaterThan(3000);
+    expect(stats.topScoreCards.length).toBe(3);
+    expect(stats.rarityRows.length).toBe(5);
+    const pctSum = stats.rarityRows.reduce((acc, r) => acc + r.actualPct, 0);
+    expect(pctSum).toBeCloseTo(100, 5);
+  });
+
+  it('loads locale dictionaries lazily on demand and translates new Phase 3 strings', async () => {
+    await ensureLocaleLoaded('en');
+    await ensureLocaleLoaded('zh-Hant');
+    expect(I18N.en?.ready).toBe(true);
+    expect(I18N['zh-Hant']?.ready).toBe(true);
+    expect(tr('文明地图', 'en')).toBe('World Map');
+    expect(tr('精选三选一', 'en')).toBe('Curated Pick-1-of-3');
+    expect(tr('我的历史档案', 'en')).toBe('My Historical Archive');
+    expect(tr('匹配 24 张', 'en')).toBe('24 matching');
+    expect(tr('25 史料兑换', 'en')).toBe('Craft (25)');
+    expect(tr('世界文明地图', 'zh-Hant')).toBe('世界文明地圖');
+  });
+});
