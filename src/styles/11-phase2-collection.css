@@ -373,29 +373,35 @@
 
 @media (min-width: 960px) {
   body[data-screen='result']:not([data-result-mode='spread']) #frame {
-    max-width: 960px;
+    max-width: min(1248px, 100%);
   }
 
   #resultView.has-contemporaries:not(.is-spread) {
-    width: auto;
-    max-width: 820px;
+    width: 100%;
+    max-width: 1200px;
     display: grid;
-    grid-template-columns: calc(var(--ch) / 2) minmax(300px, 348px);
-    column-gap: 32px;
+    grid-template-columns: minmax(16px, 0.45fr) calc(var(--ch) / 2) minmax(288px, 1fr);
+    column-gap: clamp(24px, 3vw, 44px);
     align-items: start;
-    justify-content: center;
   }
 
   #resultView.has-contemporaries:not(.is-spread) > :not(.contemporaries):not(.spread-stage) {
-    grid-column: 1;
+    grid-column: 2;
   }
 
   #resultView.has-contemporaries:not(.is-spread) > .contemporaries {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 2 / span 5;
     align-self: start;
-    width: 100%;
+    justify-self: end;
+    width: min(100%, 336px);
     margin: 0;
+  }
+}
+
+@media (min-width: 1080px) {
+  #resultView.has-contemporaries:not(.is-spread) {
+    grid-template-columns: minmax(0, 1fr) calc(var(--ch) / 2) minmax(0, 1fr);
   }
 }
 
