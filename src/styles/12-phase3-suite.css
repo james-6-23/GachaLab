@@ -1226,3 +1226,129 @@ button.desk-hud:active {
   border-color: #e8b538;
   color: #5c3804;
 }
+
+/* ---------- Redesigned Brand Logo (Sidebar Emblem & About Showcase) ---------- */
+button.desk-brand {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: transform 0.16s var(--toy-spring, ease), background 0.18s, border-color 0.18s;
+}
+
+button.desk-brand:hover {
+  background: #ffffff1a;
+  border-color: #ffd97866;
+  transform: translateY(-1px);
+}
+
+button.desk-brand:active {
+  transform: translateY(1px);
+}
+
+.desk-brand-logo {
+  flex: none;
+  position: relative;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  overflow: hidden;
+  filter: drop-shadow(0 4px 8px #12092a88);
+  transition: transform 0.22s var(--toy-spring, ease);
+}
+
+.desk-brand-logo svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.desk-brand-logo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(118deg, transparent 28%, #ffffff5c 48%, transparent 66%);
+  transform: translateX(-130%);
+  transition: transform 0.55s ease;
+  pointer-events: none;
+}
+
+button.desk-brand:hover .desk-brand-logo {
+  transform: rotate(-3deg) scale(1.06);
+}
+
+button.desk-brand:hover .desk-brand-logo::after {
+  transform: translateX(130%);
+}
+
+.desk-brand-text small {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.desk-brand-text small span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desk-brand-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #ffe78a, #f5a623);
+  color: #2b1804;
+  font-style: normal;
+  font-size: 9.5px;
+  font-weight: 950;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+}
+
+.about-brand-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 18px;
+  background: linear-gradient(160deg, #fffdf7 0%, #f3ebff 100%);
+  box-shadow: 0 3px 0 var(--toy-ink, #312144);
+}
+
+.about-brand-mark {
+  width: 60px;
+  height: 60px;
+  flex: none;
+  display: block;
+  filter: drop-shadow(0 4px 10px #2b1a5e44);
+}
+
+.about-brand-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.about-brand-copy strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--toy-ink, #312144);
+}
+
+.about-brand-copy p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--toy-ink-dim, #6e5e7d);
+  line-height: 1.4;
+}

@@ -48,6 +48,13 @@ export const cupIcon=level=>{
   return `<svg class="cup${rainbow?' rainbow':''}" viewBox="0 0 32 32" aria-hidden="true">${defs}<path d="M9 7H5.500c0 4 1.600 6.400 4.600 6.900M23 7h3.500c0 4-1.600 6.400-4.600 6.900" fill="none" stroke="${line}" stroke-width="2" stroke-linecap="round"/><path d="${bowl}" fill="${fill}" stroke="${line}" stroke-width="1"/><path d="M14.200 18.500h3.600l.7 4.500h-5z" fill="${line}"/><path d="${base}" fill="${fill}" stroke="${line}" stroke-width="1"/>${shine}<path d="M12 7.500v4.500a4 4 0 0 0 1.600 3.200" fill="none" stroke="#ffffffc0" stroke-width="1.400" stroke-linecap="round"/></svg>`;
 };
 
+let logoSeq = 0;
+
+export function brandLogoSvg(): string {
+  const p = 'bl' + ++logoSeq;
+  return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><defs><linearGradient id="${p}Bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#533da8"/><stop offset="55%" stop-color="#2e1f63"/><stop offset="100%" stop-color="#1b123d"/></linearGradient><linearGradient id="${p}Card" x1="16" y1="10" x2="48" y2="54" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#fff9d6"/><stop offset="52%" stop-color="#ffd559"/><stop offset="100%" stop-color="#ee9d22"/></linearGradient><linearGradient id="${p}Earth" x1="22" y1="21" x2="42" y2="43" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#74e4ff"/><stop offset="55%" stop-color="#2d8ff0"/><stop offset="100%" stop-color="#1d55b8"/></linearGradient><linearGradient id="${p}Star" x1="42" y1="7" x2="55" y2="25" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffffff"/><stop offset="48%" stop-color="#fff099"/><stop offset="100%" stop-color="#ffb01f"/></linearGradient><linearGradient id="${p}Orbit" x1="14" y1="41" x2="50" y2="23" gradientUnits="userSpaceOnUse"><stop offset="0%" stop-color="#ffe78a"/><stop offset="50%" stop-color="#ffffff"/><stop offset="100%" stop-color="#ffbe3b"/></linearGradient></defs><rect x="3" y="3" width="58" height="58" rx="17" fill="url(#${p}Bg)" stroke="#1d1338" stroke-width="3"/><path d="M14 9.5h36" stroke="#ffffff30" stroke-width="2.2" stroke-linecap="round"/><circle cx="13" cy="17" r="1.5" fill="#ffd978" opacity=".85"/><circle cx="51" cy="46" r="1.4" fill="#9ae6ff" opacity=".8"/><circle cx="15" cy="49" r="1.1" fill="#ffffff" opacity=".6"/><g class="bl-card-group" transform="rotate(-7 31 33)"><rect x="17.5" y="13.5" width="29" height="40" rx="6.5" fill="#130b2b" opacity=".55"/><rect x="16" y="11" width="29" height="40" rx="6.5" fill="url(#${p}Card)" stroke="#23163b" stroke-width="2.5"/><rect x="20" y="15.5" width="21" height="24" rx="3.5" fill="#23194a" stroke="#23163b" stroke-width="1.6"/><circle cx="30.5" cy="27.5" r="8.2" fill="url(#${p}Earth)" stroke="#1f1436" stroke-width="1.6"/><path d="M25.5 23.6c1.8-.9 3.9-.3 4.6 1.1.6 1.2-.7 2.2-.3 3.4.4 1.1 1.7 1.4 1.3 2.7-.4 1.2-2.2 1.8-3.6 1.1-1.7-.9-2.8-2.9-2.7-5 .1-1.3.2-2.8.7-3.3Z" fill="#7ce5a2"/><path d="M33.2 22.8c1.6.3 3.2 1.7 3.7 3.4.3 1.1-.4 2.4-1.4 2.8-1 .4-1.8-.4-2.3-1.3-.5-.9-1.1-1.5-1.1-2.6 0-1.1.3-2.4 1.1-2.3Z" fill="#ffe074"/><path d="M26.6 22.4a6.2 6.2 0 0 1 4.2-1.2" stroke="#ffffffb8" stroke-width="1.4" stroke-linecap="round"/><path d="M22.5 43.8h10.5" stroke="#23163b" stroke-width="2.2" stroke-linecap="round"/><path d="M22.5 47.4h6.5" stroke="#8f5414" stroke-width="1.8" stroke-linecap="round"/><circle cx="37.8" cy="45.6" r="2.1" fill="#fff7cc" stroke="#23163b" stroke-width="1.4"/></g><path d="M12.5 39.5c4.2 5.4 18.2 3.2 29.8-3.5 9.2-5.3 13.8-12.5 11.2-16.5" stroke="url(#${p}Orbit)" stroke-width="2.3" stroke-linecap="round" opacity=".92"/><path class="bl-star" d="M48 7.5c1.1 5.4 3.4 7.7 8.8 8.8-5.4 1.1-7.7 3.4-8.8 8.8-1.1-5.4-3.4-7.7-8.8-8.8 5.4-1.1 7.7-3.4 8.8-8.8Z" fill="url(#${p}Star)" stroke="#23163b" stroke-width="2.1" stroke-linejoin="round"/><circle cx="48" cy="16.3" r="1.7" fill="#ffffff"/></svg>`;
+}
+
 export function mountStaticIcons(): void {
   document.querySelectorAll<HTMLElement>('[data-icon]').forEach(el => {
     const key = el.dataset.icon;
@@ -56,5 +63,8 @@ export function mountStaticIcons(): void {
   document.querySelectorAll<HTMLElement>('[data-entry]').forEach(el => {
     const key = el.dataset.entry;
     if (key && ENTRY_ICONS[key]) el.innerHTML = ENTRY_ICONS[key];
+  });
+  document.querySelectorAll<HTMLElement>('[data-brand-logo]').forEach(el => {
+    el.innerHTML = brandLogoSvg();
   });
 }

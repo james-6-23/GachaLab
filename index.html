@@ -3,9 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<meta name="theme-color" content="#07070d">
+<meta name="theme-color" content="#2d1f59">
 <meta name="description" content="Open card packs and discover people from across human history.">
 <title>1 in 100 Billion</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<link rel="apple-touch-icon" href="/favicon.svg">
 <link rel="preload" href="/fonts/archive-750.woff" as="font" type="font/woff" crossorigin>
 <style>html.booting{background:#fdf5e6}html.booting #frame{opacity:0}</style>
 <link rel="stylesheet" href="/src/styles/index.css">
@@ -203,13 +205,13 @@
   </section>
 </main>
   <footer id="sharedDock" class="shared-dock">
-    <div class="desk-brand" aria-hidden="true">
-      <span class="desk-brand-badge">100B</span>
+    <button type="button" class="desk-brand" id="brandHomeButton" aria-label="1000亿分之一 · 返回主页" title="返回主页">
+      <span class="desk-brand-logo" data-brand-logo aria-hidden="true"></span>
       <div class="desk-brand-text">
         <b>1000亿分之一</b>
-        <small>人类历史卡册</small>
+        <small><i class="desk-brand-pill" aria-hidden="true">100B</i><span>人类历史卡册</span></small>
       </div>
-    </div>
+    </button>
     <nav class="home-entries" aria-label="入口">
       <button type="button" class="entry selected" id="homeButton" aria-label="主页" aria-current="page"><span class="entry-icon" data-entry="home" aria-hidden="true"></span><span>主页</span><kbd class="desk-kbd" aria-hidden="true">1</kbd></button>
       <button type="button" class="entry" id="binderButton" aria-label="图鉴"><span class="entry-icon" data-entry="binder" aria-hidden="true"></span><span>图鉴</span><kbd class="desk-kbd" aria-hidden="true">2</kbd></button>

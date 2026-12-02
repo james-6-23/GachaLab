@@ -11,7 +11,7 @@ import {
   save,
   storeSave,
 } from '@/core/store';
-import { LANG_ICON, icon } from '@/render/icons';
+import { LANG_ICON, brandLogoSvg, icon } from '@/render/icons';
 import { sfx, suspendAudio } from '@/render/audio';
 import {
   kickMini,
@@ -129,7 +129,14 @@ export function showSettings(): void {
 export function showAbout(): void {
   openDialog(
     '关于',
-    `<nav class="about-links">
+    `<div class="about-brand-hero">
+      <span class="about-brand-mark" aria-hidden="true">${brandLogoSvg()}</span>
+      <div class="about-brand-copy">
+        <strong>1000亿分之一</strong>
+        <p><span>人类历史卡册</span><span aria-hidden="true"> · </span><span>从地球历史上的所有人类中抽一个！</span></p>
+      </div>
+    </div>
+    <nav class="about-links">
     <a class="about-nav" href="/privacy" target="_blank" rel="noopener"><span class="about-nav-icon">${icon('shield')}</span><span>隐私政策</span><span class="about-chevron" aria-hidden="true">›</span></a>
     <a class="about-nav" href="/contact" target="_blank" rel="noopener"><span class="about-nav-icon">${icon('mail')}</span><span>联系</span><span class="about-chevron" aria-hidden="true">›</span></a>
   </nav>`,
@@ -344,6 +351,10 @@ export function bindSettingsEvents(): void {
       sfx('nav');
       showSettings();
     });
+  });
+
+  document.getElementById('brandHomeButton')?.addEventListener('click', () => {
+    byId('homeButton').click();
   });
 
   byId('aboutButton').addEventListener('click', () => {
