@@ -260,12 +260,20 @@ html.tab-layout #frame > main {
   }
 
   .market-grid {
-    gap: 14px;
+    gap: 12px;
   }
 
   .market-grid .offer {
-    padding: 14px 10px 12px;
-    gap: 9px;
+    padding: 12px 10px 10px;
+    gap: 7px;
+  }
+
+  .market-grid .offer-pack {
+    width: min(58%, 88px);
+  }
+
+  .offer.free .offer-pack {
+    width: 74px;
   }
 
   .trophy-list {
