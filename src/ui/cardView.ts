@@ -16,6 +16,7 @@ import {
 } from '@/core/person';
 import { getLang } from '@/core/i18n';
 import { findContemporaries } from '@/core/collections';
+import { getWishTheme, matchesWishTheme } from '@/core/gameplay';
 import { isNamesakeCard, loadCollectedPerson, save } from '@/core/store';
 import { ABILITIES, RARITIES } from '@/data/abilities';
 import { cultureSoundIndex, panFromElement, sfx, type SoundCue } from '@/render/audio';
@@ -319,7 +320,15 @@ export function renderPerson(
     <div class="record"><div class="record-content"><div class="name-row"><span class="rarity name-grade ${grade}">${grade}</span><h2 id="personName" tabindex="-1">${safe(nameOf(p, save.nameOverrides))}</h2><button type="button" class="card-score" data-score-rank title="综合评分 · 点击查看全人类排名" aria-label="综合评分 ${p.score} 分，查看卡片排名"><small class="score-cap">评分</small><b>${p.score}</b></button></div><p class="origin"><span>${birthLabel(p)}出生</span> · ${origin}<br>${calendar(p.year)} · ${p.female ? '女' : '男'}${role}</p>
     <dl class="life"><div><dt>抽到时</dt><dd>${formatAge(p.age)}</dd></div><div><dt>还能活</dt><dd>${lifeKnown ? formatRemaining(p.remaining!) : '—'}</dd></div><div class="life-span ${lifeTier ? 'rare-life ' + lifeRarity : ''}"><dt><button type="button" class="life-rank-trigger" data-life-rank aria-label="一生寿命，查看寿命排名">一生寿命${badge(lifeTier)}</button></dt><dd>${lifeKnown ? formatAge(p.life!) : '未详'}</dd></div></dl>
     ${lifeKnown ? `<div class="life-line ${lifeTier ? lifeRarity : ''}" role="progressbar" aria-label="已度过的寿命" aria-valuenow="${Math.round((100 * p.age) / p.life!)}"><i style="width:${((100 * p.age) / p.life!).toFixed(2)}%"></i></div>` : ''}
-    ${p.wish ? `<p class="wish"><b>此时的愿望</b>「${safe(p.wish)}」</p>` : ''}
+    ${
+      p.wish
+        ? `<p class="wish${matchesWishTheme(p, save.wishFocus) ? ' is-resonated' : ''}"><b>此时的愿望${
+            matchesWishTheme(p, save.wishFocus)
+              ? `<span class="wish-res-tag">心愿共鸣 · ${safe(getWishTheme(save.wishFocus)?.name ?? '')}</span>`
+              : ''
+          }</b>「${safe(p.wish)}」</p>`
+        : ''
+    }
     ${radarMarkup(p.attributes)}
     <div class="tags-heading"><strong>天赋</strong></div>${tags ? `<div class="tag-row${shown === 2 ? ' two' : ''}">${tags}</div>` : `<p class="no-rare">无</p>`}</div></div></div></div>`;
   if (getLang() !== 'zh') trNode(card);

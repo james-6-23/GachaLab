@@ -58,6 +58,8 @@ const I18N_PATS=[
   ['claimStageReward',/^领取阶段奖励（([\d,]+)人）：(.+)$/],
   ['chroniclePlus',/^史料 \+([\d,]+)$/],
   ['chronicleCount',/^史料 ([\d,]+)$/],
+  ['chronicleCost',/^([\d,]+) 史料兑换$/],
+  ['wishResCount',/^已共鸣 ([\d,]+) 次$/],
   ['monthN',/^([\d,]+)月$/],
   ['packN',/^(.+包) ([\d,]+)张$/],['rarePack',/^稀有(.+)包$/],['pack',/^(.+)包$/], // the generic ones last
 ];

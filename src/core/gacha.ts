@@ -20,6 +20,7 @@ import {
   validKey,
 } from '@/core/person';
 import { advanceDrama, dramaScore, requiredDrama, reserveLevel } from '@/core/drama';
+import { matchesWishTheme } from '@/core/gameplay';
 import { save } from '@/core/store';
 import { RARITIES } from '@/data/abilities';
 import { DRAW_WEIGHT, HISTORICAL_ROWS, retiredHistoricalIds } from '@/data/historical/rows';
@@ -196,6 +197,7 @@ export function drawDramaticPack(
   owned = new Set<string>(),
   groups: number[] | null = null,
   keepUR = false,
+  wishFocus: string | null = null,
 ): { person: Person; queue: string[] } {
   if (!weights.some(w => w > 0)) weights = [1, 0, 0, 0, 0];
   const tier = rollCardTier(weights);
@@ -226,18 +228,28 @@ export function drawDramaticPack(
 
   const seen = new Set(seenWishes.slice(-99));
   const preferred = minimum || (Math.random() < 0.48 ? 2 : 0);
+  let wishFallback: Person | null = null;
+  let wishExtraTries = 0;
   for (let i = 0, tried = 0; i < 8000 && tried < 480; i++) {
     const person = drawTierCandidate(tier, group, owned);
     if (person) tried++;
     if (!person || person.tier !== tier || recentNames.has(person.name) || owned.has(personKey(person))) continue;
+    let candidate: Person;
     if (dramaScore(person) < preferred) {
       if (preferred < 6 || person.life === null) continue;
       const late = snapshot(person, person.maxAge);
       if (late.tier !== tier || dramaScore(late) < preferred) continue;
-      return { person: availableWish(late, seen), queue };
+      candidate = availableWish(late, seen);
+    } else {
+      candidate = availableWish(person, seen);
     }
-    return { person: availableWish(person, seen), queue };
+    if (!wishFocus || matchesWishTheme(candidate, wishFocus)) {
+      return { person: candidate, queue };
+    }
+    wishFallback ??= candidate;
+    if (++wishExtraTries >= 4) return { person: wishFallback, queue };
   }
+  if (wishFallback) return { person: wishFallback, queue };
 
   const fresh = (list: string[]) => list.filter(key => !owned.has(key));
   let reserve = fresh(REGIONAL_RESERVES[tier][group][reserveLevel(preferred)]);
@@ -479,7 +491,16 @@ export function drawFromPack(
       if (first.person.tier === 0) return first;
     }
   }
-  const got = drawDramaticPack(state, save.wishHistory, weights, recentNames, ownedHistoricalStages(save.keys), kind.groups, keepUR);
+  const got = drawDramaticPack(
+    state,
+    save.wishHistory,
+    weights,
+    recentNames,
+    ownedHistoricalStages(save.keys),
+    kind.groups,
+    keepUR,
+    save.wishFocus ?? null,
+  );
   if (got.person.tier === 4 && Math.random() < 0.05) {
     const choices: Person[] = [];
     for (const id of [1635859085, 4469487301]) {

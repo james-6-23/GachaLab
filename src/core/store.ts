@@ -20,6 +20,7 @@ import {
 import { RECENT_WISH_LIMIT, WISH_BY_ID, applyWish, availableWish } from '@/data/wishes';
 import { loadPerson, personKey, validKey } from '@/core/person';
 import { dramaScore, dramaState, requiredDrama, validDramaQueue } from '@/core/drama';
+import { ensurePick3ForSlot } from '@/core/gameplay';
 import {
   dayKey,
   levelWeights,
@@ -444,9 +445,20 @@ export function marketState(now = Date.now()): MarketState {
   if (m.slot !== slot || m.offers.length !== 6) {
     m.slot = slot;
     restock(m);
+    save.marketChoice = ensurePick3ForSlot(save.marketChoice, slot);
     storeSave();
   }
   return m;
+}
+
+export function marketChoiceState(now = Date.now()): MarketChoiceState {
+  const slot = slotKey(now);
+  const next = ensurePick3ForSlot(save.marketChoice, slot);
+  if (save.marketChoice !== next) {
+    save.marketChoice = next;
+    storeSave();
+  }
+  return next;
 }
 
 export const giftToday = (): { day: string; count: number } => {

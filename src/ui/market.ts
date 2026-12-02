@@ -9,30 +9,47 @@ import {
   shelfOf,
 } from '@/data/packs';
 import { baseLeft, goldNeed, goldTaken, shelfSlot } from '@/core/progression';
-import { marketState, save, storeSave } from '@/core/store';
+import {
+  CHRONICLE_WORKSHOP,
+  PICK3_SLOT_TAGS,
+  WISH_THEMES,
+  packDisplayName,
+  packTierOfKey,
+} from '@/core/gameplay';
+import { getLang } from '@/core/i18n';
+import { safe } from '@/core/person';
+import { marketChoiceState, marketState, save, storeSave } from '@/core/store';
 import { panFromElement, sfx } from '@/render/audio';
 import { icon } from '@/render/icons';
 import { mountMiniPack, unmountMiniPack } from '@/render/pack3d';
 import { VIVID_TIER_COLORS, floatDots, ripples } from '@/render/effects';
 import { app, byId } from '@/ui/appContext';
 import { renderStatPill, setRegionHtml } from '@/ui/components';
+import { trNode } from '@/ui/i18nDom';
 import { show } from '@/ui/views';
 
 const FREE_CLAIM_LABEL = '免费领取<i class="entry-badge" aria-hidden="true">1</i>';
 let marketTimer: any = 0;
+let workshopFilter: 'all' | 'era' | 'culture' = 'all';
 
 function goldClaimableCount(m: MarketState, lv: number): number {
   if (goldTaken(m, lv)) return 0;
   return Math.floor((lv - goldNeed(m)) / 10) + 1;
 }
 
-export function marketFreeCount(): number {
+function autoClaimableCount(): number {
   const m = marketState();
   return goldClaimableCount(m, save.level.lv) + (baseLeft(m) ? 0 : 1) + m.offers.length - m.claimed.length;
 }
 
+export function marketFreeCount(): number {
+  const choice = marketChoiceState();
+  return autoClaimableCount() + (choice.picked === null ? 1 : 0);
+}
+
 export function updateMarketDot(): void {
   const free = marketFreeCount();
+  const autoFree = autoClaimableCount();
   const button = byId('marketButton');
   let badge = button.querySelector<HTMLElement>('.entry-badge');
   if (!badge) {
@@ -49,9 +66,11 @@ export function updateMarketDot(): void {
   const summaryEl = document.getElementById('marketSummary');
   setRegionHtml(
     summaryEl,
-    free > 0
-      ? `<button type="button" class="market-claim-all" id="marketClaimAll" data-claim-all><span class="market-claim-all-icon" aria-hidden="true">${icon('sparkle')}</span><span>一键领取</span><b>${free}</b></button>`
-      : renderStatPill({ icon: 'star', label: '全部已领', value: '✓', tone: 'mint' }),
+    autoFree > 0
+      ? `<button type="button" class="market-claim-all" id="marketClaimAll" data-claim-all><span class="market-claim-all-icon" aria-hidden="true">${icon('sparkle')}</span><span>一键领取</span><b>${autoFree}</b></button>`
+      : free > 0
+        ? `<button type="button" class="market-claim-all market-claim-all--pick3" data-scroll-pick3><span class="market-claim-all-icon" aria-hidden="true">${icon('star')}</span><span>三选一待选</span><b>1</b></button>`
+        : renderStatPill({ icon: 'star', label: '全部已领', value: '✓', tone: 'mint' }),
   );
   if (app.screen === 'home') app.hooks.updateEmptyStockGuide();
 }
@@ -87,6 +106,108 @@ function tickMarket(): void {
   else if (left) byId('baseTimer').innerHTML = `重置 <b>${pad(Math.ceil(left / 1000))}</b>`;
 }
 
+function renderMarketExtras(): void {
+  const host = document.getElementById('marketExtras');
+  if (!host) return;
+  host.querySelectorAll('canvas').forEach(unmountMiniPack);
+
+  const choice = marketChoiceState();
+  const picked = choice.picked;
+  const chronicles = save.chronicles ?? 0;
+  const activeWish = save.wishFocus ?? null;
+  const filteredWorkshop =
+    workshopFilter === 'all'
+      ? CHRONICLE_WORKSHOP
+      : CHRONICLE_WORKSHOP.filter((w) => w.category === workshopFilter);
+
+  host.innerHTML = `
+    <div class="market-extra-block market-pick3-block">
+      <div class="meb-head">
+        <div>
+          <h3 class="meb-title">精选三选一 <span class="meb-badge${picked === null ? ' is-ready' : ''}">${picked === null ? '本轮可选 1 包' : '本轮已选择 ✓'}</span></h3>
+          <p class="meb-sub">每 15 分钟随货架同步刷新，在国家稀有、时代主题与高阶名人之间权衡其一</p>
+        </div>
+      </div>
+      <div class="pick3-grid" role="list">
+        ${choice.options
+          .map((key, idx) => {
+            const isPicked = picked === idx;
+            const lockedOut = picked !== null && !isPicked;
+            const shelf = shelfOf(key);
+            const name = packDisplayName(key);
+            return `<div class="offer pick3-card shelf-${shelf}${isPicked ? ' is-picked' : ''}${lockedOut ? ' taken is-passed' : ''}" role="listitem">
+              <span class="pick3-tag">${PICK3_SLOT_TAGS[idx]}</span>
+              <div class="offer-pack"><canvas data-mini="${key}" aria-hidden="true"></canvas></div>
+              <div class="offer-name">${safe(name)}</div>
+              <button type="button" class="claim" data-pick3="${idx}" ${picked !== null ? 'disabled' : ''}>${isPicked ? '已选择 ✓' : lockedOut ? '已错过' : '选这一包'}</button>
+            </div>`;
+          })
+          .join('')}
+      </div>
+    </div>
+
+    <div class="market-extra-block market-wish-block">
+      <div class="meb-head">
+        <div>
+          <h3 class="meb-title">心愿共鸣 <span class="meb-badge meb-badge--soft">已共鸣 ${save.wishResonated ?? 0} 次</span></h3>
+          <p class="meb-sub">选定一类人生心愿后，开包更易遇见怀揣同类愿望的人物，命中时额外获赠 +2 史料</p>
+        </div>
+        ${activeWish ? '<button type="button" class="meb-clear-btn" data-wish-focus="">关闭共鸣</button>' : ''}
+      </div>
+      <div class="wish-theme-grid" role="group" aria-label="心愿共鸣主题">
+        ${WISH_THEMES.map(
+          (w) => `<button type="button" class="wish-theme-pill" data-wish-focus="${w.id}" aria-pressed="${activeWish === w.id}">
+            <strong>${w.name}</strong>
+            <small>${w.subtitle}</small>
+          </button>`,
+        ).join('')}
+      </div>
+    </div>
+
+    <div class="market-extra-block market-workshop-block">
+      <div class="meb-head">
+        <div>
+          <h3 class="meb-title">史料工坊 · 定向兑换</h3>
+          <p class="meb-sub">每次开包、重复名人拓片与收集里程碑均会沉淀史料，可随时定向兑换所需主题包</p>
+        </div>
+        <div class="workshop-balance" aria-label="当前史料余额">
+          <span class="wb-icon" aria-hidden="true">${icon('sparkle')}</span>
+          <span>史料</span>
+          <strong id="chronicleBalance">${chronicles}</strong>
+        </div>
+      </div>
+      <div class="workshop-tabs" role="group" aria-label="史料工坊分类">
+        <button type="button" class="tf-pill" data-ws-filter="all" aria-pressed="${workshopFilter === 'all'}">全部定向</button>
+        <button type="button" class="tf-pill" data-ws-filter="era" aria-pressed="${workshopFilter === 'era'}">时代定向</button>
+        <button type="button" class="tf-pill" data-ws-filter="culture" aria-pressed="${workshopFilter === 'culture'}">文明与名人</button>
+      </div>
+      <div class="workshop-grid" role="list">
+        ${filteredWorkshop
+          .map((item) => {
+            const afford = chronicles >= item.cost;
+            const shelf = shelfOf(item.packKey);
+            return `<div class="ws-card shelf-${shelf}${afford ? '' : ' is-short'}" role="listitem">
+              <div class="ws-pack"><canvas data-mini="${item.packKey}" aria-hidden="true"></canvas></div>
+              <div class="ws-body">
+                <span class="ws-tag">${item.tag}</span>
+                <strong class="ws-name">${safe(packDisplayName(item.packKey))}</strong>
+                <button type="button" class="ws-buy-btn" data-ws-buy="${item.packKey}" data-ws-cost="${item.cost}" ${afford ? '' : 'disabled'}>
+                  <span>${item.cost} 史料兑换</span>
+                </button>
+              </div>
+            </div>`;
+          })
+          .join('')}
+      </div>
+    </div>
+  `;
+
+  if (getLang() !== 'zh') trNode(host);
+  host.querySelectorAll<HTMLCanvasElement>('[data-mini]').forEach((c, i) => {
+    mountMiniPack(c, c.dataset.mini, 0.7 + i * 1.1, i % 2 ? 0.05 : -0.05);
+  });
+}
+
 export function renderMarket(state: MarketState = marketState()): void {
   const gold = goldTaken(state, save.level.lv);
   const free = byId('marketFree');
@@ -105,6 +226,7 @@ export function renderMarket(state: MarketState = marketState()): void {
     })
     .join('');
   grid.querySelectorAll<HTMLCanvasElement>('[data-mini]').forEach((c, i) => mountMiniPack(c, c.dataset.mini, i * 1.3, i % 2 ? 0.06 : -0.06));
+  renderMarketExtras();
   tickMarket();
   updateMarketDot();
 }
@@ -275,7 +397,84 @@ export function bindMarketEvents(): void {
 
   byId('marketButton').addEventListener('click', showMarket);
   byId('marketView').addEventListener('click', (event) => {
-    const claimAllBtn = (event.target as Element).closest<HTMLButtonElement>('[data-claim-all]');
+    const target = event.target as Element;
+
+    if (target.closest('[data-scroll-pick3]')) {
+      sfx('nav');
+      document.querySelector('.market-pick3-block')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    // Pick-1-of-3 strategic choice
+    const pick3Btn = target.closest<HTMLButtonElement>('[data-pick3]');
+    if (pick3Btn && !pick3Btn.disabled) {
+      const choice = marketChoiceState();
+      const idx = Number(pick3Btn.dataset.pick3);
+      const key = choice.options[idx];
+      if (choice.picked !== null || !key) return;
+      choice.picked = idx;
+      save.packs[key] = (save.packs[key] ?? 0) + 1;
+      storeSave();
+      const tier = packTierOfKey(key);
+      sfx('claim', tier, null, { pan: panFromElement(pick3Btn) });
+      app.hooks.trophyBump('market');
+      animateMarketClaim(pick3Btn, tier);
+      setTimeout(() => {
+        renderMarketExtras();
+        updateMarketDot();
+      }, 360);
+      return;
+    }
+
+    // Wish Resonance toggle
+    const wishBtn = target.closest<HTMLButtonElement>('[data-wish-focus]');
+    if (wishBtn) {
+      const next = wishBtn.dataset.wishFocus || null;
+      save.wishFocus = save.wishFocus === next ? null : next;
+      storeSave();
+      sfx(save.wishFocus ? 'contemporaryEncounter' : 'tick', 1, null, { pan: panFromElement(wishBtn) });
+      renderMarketExtras();
+      return;
+    }
+
+    // Workshop category filter
+    const wsFilter = target.closest<HTMLButtonElement>('[data-ws-filter]');
+    if (wsFilter) {
+      const next = wsFilter.dataset.wsFilter as 'all' | 'era' | 'culture';
+      if (workshopFilter !== next) {
+        sfx('tick');
+        workshopFilter = next;
+        renderMarketExtras();
+      }
+      return;
+    }
+
+    // Chronicle Workshop exchange
+    const wsBuy = target.closest<HTMLButtonElement>('[data-ws-buy]');
+    if (wsBuy) {
+      const key = wsBuy.dataset.wsBuy!;
+      const cost = Number(wsBuy.dataset.wsCost);
+      if (wsBuy.disabled || (save.chronicles ?? 0) < cost) {
+        sfx('softDeny', 0, null, { pan: panFromElement(wsBuy) });
+        return;
+      }
+      save.chronicles = Math.max(0, (save.chronicles ?? 0) - cost);
+      save.packs[key] = (save.packs[key] ?? 0) + 1;
+      storeSave();
+      const tier = packTierOfKey(key);
+      sfx('claim', tier, null, { pan: panFromElement(wsBuy) });
+      const rect = wsBuy.closest('.ws-card')?.getBoundingClientRect();
+      if (rect && rect.width) {
+        floatDots(rect.x + rect.width / 2, rect.y + rect.height / 2, tier, 24, 52);
+        ripples(rect.x + rect.width / 2, rect.y + rect.height / 2, VIVID_TIER_COLORS[tier] ?? VIVID_TIER_COLORS[0], 2, 95, 0.7, 0.08);
+      }
+      app.hooks.trophyBump('market');
+      app.hooks.renderTray();
+      renderMarketExtras();
+      return;
+    }
+
+    const claimAllBtn = target.closest<HTMLButtonElement>('[data-claim-all]');
     if (claimAllBtn && !claimAllBtn.disabled) {
       claimAllMarket(claimAllBtn);
       return;

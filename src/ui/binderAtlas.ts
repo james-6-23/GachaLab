@@ -11,6 +11,7 @@ import {
   type CollectionReward,
   type EraId,
 } from '@/core/collections';
+import { computeWorldMap } from '@/core/gameplay';
 import { RARITIES } from '@/data/abilities';
 import { addChronicles, loadCollectedPerson, save, storeSave } from '@/core/store';
 import { icon } from '@/render/icons';
@@ -33,6 +34,7 @@ const atlasState = {
   famousPage: 0,
   timelineEra: 'all' as EraId,
   timelineLimit: TIMELINE_BATCH_SIZE,
+  mapRegion: '东亚' as string,
 };
 
 let atlasPaintEpoch = 0;
@@ -352,11 +354,196 @@ function renderTimelineView(container: HTMLElement, epoch: number): void {
   void paintAtlasPortraits(container, epoch);
 }
 
+/* ---------- World Civilization SVG Heatmap ("文明地图") ---------- */
+
+interface MapPlateSpec {
+  region: string;
+  path: string;
+  lx: number;
+  ly: number;
+}
+
+const WORLD_MAP_PLATES: readonly MapPlateSpec[] = [
+  {
+    region: '美洲',
+    path: 'M72 78 C96 52 178 46 218 68 C246 84 252 126 226 154 C202 178 192 198 206 216 C228 232 274 246 286 278 C298 312 266 376 232 388 C206 394 192 348 184 310 C176 272 162 246 146 226 C126 206 96 184 82 146 C68 118 60 92 72 78 Z',
+    lx: 175,
+    ly: 140,
+  },
+  {
+    region: '欧洲',
+    path: 'M402 82 C428 54 510 50 554 70 C574 82 572 124 552 144 C526 164 468 164 422 154 C394 146 388 106 402 82 Z',
+    lx: 482,
+    ly: 108,
+  },
+  {
+    region: '北非',
+    path: 'M386 176 C418 164 494 166 530 178 C542 194 536 226 516 236 C474 244 414 242 382 224 C372 208 374 184 386 176 Z',
+    lx: 458,
+    ly: 204,
+  },
+  {
+    region: '西非',
+    path: 'M378 242 C406 238 456 240 474 252 C484 274 474 316 446 322 C412 324 382 296 374 268 C370 256 372 246 378 242 Z',
+    lx: 426,
+    ly: 280,
+  },
+  {
+    region: '东非',
+    path: 'M482 246 C508 240 546 246 558 268 C568 298 548 358 518 370 C494 374 478 338 478 302 C478 274 476 254 482 246 Z',
+    lx: 520,
+    ly: 304,
+  },
+  {
+    region: '西亚',
+    path: 'M542 156 C574 146 626 154 644 176 C654 198 640 236 610 244 C578 250 548 234 538 206 C532 186 532 166 542 156 Z',
+    lx: 592,
+    ly: 196,
+  },
+  {
+    region: '南亚',
+    path: 'M644 186 C672 178 708 188 716 212 C720 242 698 286 676 292 C656 294 640 258 638 226 C636 206 638 192 644 186 Z',
+    lx: 678,
+    ly: 234,
+  },
+  {
+    region: '东亚',
+    path: 'M654 96 C696 76 792 80 834 114 C856 138 846 184 812 204 C770 218 702 212 666 186 C642 162 634 112 654 96 Z',
+    lx: 748,
+    ly: 146,
+  },
+  {
+    region: '东南亚',
+    path: 'M722 222 C754 214 810 226 828 254 C838 274 816 298 784 298 C748 296 720 274 716 248 C714 234 716 226 722 222 Z',
+    lx: 772,
+    ly: 258,
+  },
+  {
+    region: '大洋洲',
+    path: 'M756 318 C794 304 862 310 882 340 C896 364 872 394 832 396 C790 398 750 378 746 348 C744 334 748 324 756 318 Z',
+    lx: 816,
+    ly: 356,
+  },
+];
+
+function heatFillFor(heat: number): string {
+  if (heat <= 0) return '#efe5d2';
+  if (heat < 0.28) return '#cfe8ff';
+  if (heat < 0.55) return '#9ae3c4';
+  if (heat < 0.8) return '#ffd76e';
+  return '#ff9f43';
+}
+
+function renderWorldMapView(container: HTMLElement, epoch: number): void {
+  const mapData = computeWorldMap(save.keys);
+  const lang = getLang();
+  if (!mapData.byRegion[atlasState.mapRegion]) {
+    atlasState.mapRegion = mapData.regions.slice().sort((a, b) => b.count - a.count)[0]?.region ?? '东亚';
+  }
+  const active = mapData.byRegion[atlasState.mapRegion] ?? mapData.regions[0];
+  const pct = Math.round((mapData.litRegions / mapData.totalRegions) * 100);
+
+  container.innerHTML = `
+    <div class="atlas-hero">
+      <div class="atlas-hero-top">
+        <div>
+          <h3 class="atlas-hero-title">世界文明地图</h3>
+          <p class="atlas-hero-sub">点击地图上的任意文明板块，探索已点亮的地区与代表人物</p>
+        </div>
+        <div class="atlas-hero-stat"><strong>${mapData.litRegions}</strong> / ${mapData.totalRegions}<span> 大区已点亮 (${pct}%)</span></div>
+      </div>
+      <progress class="atlas-progress" value="${mapData.litRegions}" max="${mapData.totalRegions}" aria-label="世界大区点亮进度"></progress>
+    </div>
+
+    <div class="wmap-card">
+      <svg class="wmap-svg" viewBox="0 0 920 420" role="img" aria-label="世界十大文明区域收录热力图">
+        <defs>
+          <pattern id="wmapGrid" width="46" height="46" patternUnits="userSpaceOnUse">
+            <path d="M 46 0 L 0 0 0 46" fill="none" stroke="#31214414" stroke-width="1"/>
+          </pattern>
+        </defs>
+        <rect x="0" y="0" width="920" height="420" rx="18" fill="#eaf4fc"/>
+        <rect x="0" y="0" width="920" height="420" rx="18" fill="url(#wmapGrid)"/>
+        <g class="wmap-compass" opacity="0.22" transform="translate(66,356)" aria-hidden="true">
+          <circle r="24" fill="none" stroke="#312144" stroke-width="1.6"/>
+          <path d="M0-20 L5-5 L20 0 L5 5 L0 20 L-5 5 L-20 0 L-5-5 Z" fill="#312144"/>
+        </g>
+        ${WORLD_MAP_PLATES.map((plate) => {
+          const stat = mapData.byRegion[plate.region];
+          const count = stat?.count ?? 0;
+          const fill = heatFillFor(stat?.heat ?? 0);
+          const selected = plate.region === active.region;
+          return `<g class="wmap-region${selected ? ' is-selected' : ''}${count > 0 ? ' is-lit' : ''}" data-map-region="${plate.region}" role="button" tabindex="0" aria-label="${plate.region}：已收录 ${count} 人">
+            <path class="wmap-land" d="${plate.path}" fill="${fill}"/>
+            <g class="wmap-pin" transform="translate(${plate.lx},${plate.ly})">
+              <rect x="-36" y="-14" width="72" height="28" rx="14" class="wmap-pin-bg"/>
+              <text y="-1" text-anchor="middle" class="wmap-pin-name">${plate.region}</text>
+              <text y="10" text-anchor="middle" class="wmap-pin-count">${count}</text>
+            </g>
+          </g>`;
+        }).join('')}
+      </svg>
+      <div class="wmap-legend" aria-hidden="true">
+        <span>未探索</span>
+        <i style="background:#efe5d2"></i>
+        <i style="background:#cfe8ff"></i>
+        <i style="background:#9ae3c4"></i>
+        <i style="background:#ffd76e"></i>
+        <i style="background:#ff9f43"></i>
+        <span>星火璀璨</span>
+      </div>
+    </div>
+
+    <div class="wmap-dossier">
+      <div class="wmap-dossier-head">
+        <div>
+          <h4>${safe(active.region)} <small>已收录 ${number(active.count)} 人 · 历史名人 ${number(active.famousCount)} 位</small></h4>
+          ${
+            active.topNations.length
+              ? `<div class="wmap-nations">${active.topNations.map((n) => `<span class="wmap-nation-chip">${safe(n.nation)} <b>${n.count}</b></span>`).join('')}</div>`
+              : '<p class="wmap-empty-hint">该大区尚未点亮，可在市场领取对应区域包或史料工坊定向兑换</p>'
+          }
+        </div>
+        ${
+          active.count > 0
+            ? `<button type="button" class="esg-sub-btn" data-map-jump="${active.region}">在图鉴中筛选该大区 →</button>`
+            : ''
+        }
+      </div>
+      ${
+        active.sampleKeys.length
+          ? `<div class="famous-grid wmap-sample-grid" role="list">
+              ${active.sampleKeys
+                .map((key) => {
+                  const p = loadCollectedPerson(key);
+                  const grade = RARITIES[p.tier].key;
+                  const displayName = nameOf(p, save.nameOverrides);
+                  return `<button type="button" class="famous-tile is-owned rarity-frame ${grade}" data-open-card="${key}" role="listitem">
+                    <span class="famous-thumb"><canvas width="224" height="118" data-atlas-key="${key}" aria-hidden="true"></canvas><span class="rarity ${grade}">${grade}</span></span>
+                    <span class="famous-meta">
+                      <strong>${safe(displayName)}</strong>
+                      <small>${safe(p.nation || p.place)}${p.role ? ` · ${safe(p.role)}` : ''}</small>
+                      <em>${calendar(p.birth)}</em>
+                    </span>
+                  </button>`;
+                })
+                .join('')}
+            </div>`
+          : ''
+      }
+    </div>
+  `;
+
+  if (lang !== 'zh') trNode(container);
+  void paintAtlasPortraits(container, epoch);
+}
+
 export function renderBinderAtlas(mode: Exclude<BinderMode, 'cards'>): void {
   const container = byId('binderAtlas');
   const epoch = ++atlasPaintEpoch;
   if (mode === 'famous') renderFamousAtlas(container, epoch);
   else if (mode === 'themes') renderThemeAlbums(container);
+  else if (mode === 'map') renderWorldMapView(container, epoch);
   else renderTimelineView(container, epoch);
 }
 
@@ -465,11 +652,45 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
       return;
     }
 
+    const mapRegionEl = target.closest<HTMLElement>('[data-map-region]');
+    if (mapRegionEl) {
+      const nextRegion = mapRegionEl.dataset.mapRegion!;
+      if (atlasState.mapRegion !== nextRegion) {
+        sfx('tick', 0, null, { pan: panFromElement(mapRegionEl) });
+        atlasState.mapRegion = nextRegion;
+        rerenderBinder();
+      }
+      return;
+    }
+
+    const mapJumpBtn = target.closest<HTMLButtonElement>('[data-map-jump]');
+    if (mapJumpBtn) {
+      sfx('nav');
+      app.binderRegion = mapJumpBtn.dataset.mapJump!;
+      app.binderMode = 'cards';
+      app.binderPage = 0;
+      rerenderBinder();
+      return;
+    }
+
     const openCard = target.closest<HTMLElement>('[data-open-card]');
     if (openCard) {
       const key = openCard.dataset.openCard!;
       sfx('flip');
       renderPerson(loadCollectedPerson(key), 'binder');
+    }
+  });
+
+  container.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    const regionEl = (event.target as Element).closest<HTMLElement>('[data-map-region]');
+    if (!regionEl) return;
+    event.preventDefault();
+    const nextRegion = regionEl.dataset.mapRegion!;
+    if (atlasState.mapRegion !== nextRegion) {
+      sfx('tick', 0, null, { pan: panFromElement(regionEl) });
+      atlasState.mapRegion = nextRegion;
+      rerenderBinder();
     }
   });
 }

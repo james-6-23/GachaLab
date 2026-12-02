@@ -101,3 +101,68 @@ describe('Phase 3 Suite: Bundle A (Search, Unified Cache, Rewards, Backup/Restor
     expect(parseSaveImport('100B2:!!!invalid!!!')).toBeNull();
   });
 });
+
+import {
+  CHRONICLE_WORKSHOP,
+  WISH_THEMES,
+  chroniclesForCard,
+  computeWorldMap,
+  ensurePick3ForSlot,
+  matchesWishTheme,
+  rollPick3Options,
+} from '@/core/gameplay';
+
+describe('Phase 3 Suite: Bundle B (Pick-3, Chronicles Workshop, Wish Resonance, World Map)', () => {
+  const findHistorical = (enName: string) => {
+    const row = HISTORICAL_ROWS.find((r) => r[16] === enName);
+    expect(row).toBeDefined();
+    return identityOf(row![0]);
+  };
+
+  it('rolls 3 valid distinct Pick-3 packs per slot and resets cleanly on new slot', () => {
+    const opts = rollPick3Options();
+    expect(opts.length).toBe(3);
+    expect(new Set(opts).size).toBe(3);
+    for (const k of opts) expect(validPackKey(k)).toBe(true);
+
+    const s1 = ensurePick3ForSlot(null, '15m#100');
+    s1.picked = 1;
+    // Same slot retains choice
+    expect(ensurePick3ForSlot(s1, '15m#100').picked).toBe(1);
+    // New slot rolls a fresh unpicked choice
+    const s2 = ensurePick3ForSlot(s1, '15m#101');
+    expect(s2.slot).toBe('15m#101');
+    expect(s2.picked).toBeNull();
+  });
+
+  it('validates all Chronicle Workshop packs and duplicate historical chronicle distillation', () => {
+    expect(CHRONICLE_WORKSHOP.length).toBeGreaterThanOrEqual(10);
+    for (const item of CHRONICLE_WORKSHOP) {
+      expect(validPackKey(item.packKey)).toBe(true);
+      expect(item.cost).toBeGreaterThan(0);
+    }
+    expect(chroniclesForCard(0, false)).toBe(1);
+    expect(chroniclesForCard(4, false)).toBe(16);
+    expect(chroniclesForCard(3, true)).toBe(chroniclesForCard(3, false) + 6);
+  });
+
+  it('matches Wish Resonance themes accurately and computes World Map heatmap across 10 regions', () => {
+    expect(WISH_THEMES.length).toBe(5);
+    const einstein = snapshot(findHistorical('Albert Einstein'), 480);
+    const tut = snapshot(findHistorical('Tutankhamun'), 180);
+    const confucius = snapshot(findHistorical('Confucius'), 480);
+
+    expect(matchesWishTheme(einstein, 'legacy')).toBe(true);
+    expect(matchesWishTheme({ wishKind: 'heal', historical: false }, 'heal')).toBe(true);
+    expect(matchesWishTheme({ wishKind: 'food', historical: false }, 'heal')).toBe(false);
+    expect(matchesWishTheme({ wishKind: 'learn', historical: false }, 'explore')).toBe(true);
+
+    const map = computeWorldMap([personKey(einstein), personKey(tut), personKey(confucius)]);
+    expect(map.totalRegions).toBe(10);
+    expect(map.litRegions).toBe(3);
+    expect(map.byRegion['欧洲'].count).toBe(1);
+    expect(map.byRegion['北非'].count).toBe(1);
+    expect(map.byRegion['东亚'].count).toBe(1);
+    expect(map.byRegion['东亚'].famousCount).toBe(1);
+  });
+});

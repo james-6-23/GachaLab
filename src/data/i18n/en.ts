@@ -127,6 +127,8 @@ delete enPack.wishMap;})();
   enPack.pats.claimStageReward = 'Claim milestone ($1): $2';
   enPack.pats.chroniclePlus = 'Chronicles +$1';
   enPack.pats.chronicleCount = 'Chronicles $1';
+  enPack.pats.chronicleCost = 'Craft ($1)';
+  enPack.pats.wishResCount = '$1 resonated';
   enPack.pats.monthN = (m: string) => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m) - 1] ?? m;
   Object.assign(enPack.words, {
     '今日礼物已领完': 'Daily gift limit reached',
@@ -346,6 +348,35 @@ delete enPack.wishMap;})();
     '校验通过，点击确认即可恢复存档': 'Validated — click confirm to restore this save',
     '文件格式无效，请选择正确的备份文件': 'Invalid file format — select a valid backup JSON file',
     '警告：清空前建议先导出备份，再次点击将重置全部进度': 'Warning: export a backup first — click again to erase all progress',
+    '文明地图': 'World Map',
+    '世界文明地图': 'World Civilization Map',
+    '点击地图上的任意文明板块，探索已点亮的地区与代表人物': 'Click any region on the map to explore collected figures and countries',
+    '精选三选一': 'Curated Pick-1-of-3',
+    '本轮可选 1 包': 'Choose 1 pack',
+    '本轮已选择 ✓': 'Chosen ✓',
+    '三选一待选': 'Pick 1 of 3',
+    '每 15 分钟随货架同步刷新，在国家稀有、时代主题与高阶名人之间权衡其一': 'Refreshes every 15 min — weigh a rare country, era/theme, or celebrity pack',
+    '稀有国家': 'Rare Country',
+    '时代主题': 'Era / Theme',
+    '高阶名人': 'High Tier',
+    '选这一包': 'Choose this',
+    '已选择 ✓': 'Selected ✓',
+    '已错过': 'Passed',
+    '心愿共鸣': 'Wish Resonance',
+    '关闭共鸣': 'Clear focus',
+    '选定一类人生心愿后，开包更易遇见怀揣同类愿望的人物，命中时额外获赠 +2 史料': 'Focus a human wish theme to encounter matching souls more often (+2 Chronicles each)',
+    '安康长寿': 'Health & Longevity',
+    '家国团聚': 'Family & Home',
+    '烟火温饱': 'Harvest & Hearth',
+    '远方求知': 'Discovery & Craft',
+    '青史留名': 'Historic Legacy',
+    '史料工坊 · 定向兑换': 'Chronicle Workshop',
+    '每次开包、重复名人拓片与收集里程碑均会沉淀史料，可随时定向兑换所需主题包': 'Earn Chronicles from packs, duplicate figures, and milestones to craft targeted packs',
+    '史料': 'Chronicles',
+    '全部定向': 'All Packs',
+    '时代定向': 'By Era',
+    '文明与名人': 'Civilizations & Famous',
+    '在图鉴中筛选该大区 →': 'Filter this region in Binder →',
   });
 
   // Warren Buffett wishes

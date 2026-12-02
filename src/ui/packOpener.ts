@@ -17,7 +17,8 @@ import {
   pastLife,
   pityAfterPack,
 } from '@/core/gacha';
-import { gainExp, save, savedPending, storeSave } from '@/core/store';
+import { chroniclesForCard, matchesWishTheme } from '@/core/gameplay';
+import { addChronicles, gainExp, save, savedPending, storeSave } from '@/core/store';
 import { audio, sfx, tearDrive, tearStart, tearStop, type SoundCue } from '@/render/audio';
 import { pack3d, wakePack } from '@/render/pack3d';
 import { TIER_COLORS, burstFx, ctaRow, emit, endCeremony } from '@/render/effects';
@@ -684,6 +685,15 @@ function collectPendingPack(batch = false): CollectedPack {
   }
   save.pending = null;
   const people = [person, ...queuePeople];
+  for (const drawn of people) {
+    const dupHist = !!drawn.historical && discoveryCache.histIds.has(drawn.id);
+    let earned = chroniclesForCard(drawn.tier, dupHist);
+    if (matchesWishTheme(drawn, save.wishFocus)) {
+      earned += 2;
+      save.wishResonated = (save.wishResonated ?? 0) + 1;
+    }
+    addChronicles(earned);
+  }
   const highlights = computePackHighlights(people);
   if (batch) {
     app.batchHistory.push(...people);
