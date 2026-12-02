@@ -3,13 +3,16 @@ import { tr } from '@/core/i18n';
 import { packCards, packKind, packTiers, shelfOf } from '@/data/packs';
 import { spacedText } from '@/render/pixelPortrait';
 
-export function drawCardBack(canvas){
+export function drawCardBack(canvas, withFrame = true){
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height,u=w/100;
   paintSpace(ctx,w,h,13);
-  ctx.strokeStyle='rgba(225,232,255,.85)';ctx.lineWidth=1.1*u;ctx.strokeRect(5*u,5*u,w-10*u,h-10*u);
-  ctx.strokeStyle='rgba(205,215,255,.35)';ctx.lineWidth=.35*u;ctx.strokeRect(7.4*u,7.4*u,w-14.8*u,h-14.8*u);
-  const g=ctx.createRadialGradient(w/2,h/2,w*.2,w/2,h/2,w*.38);g.addColorStop(0,'rgba(120,190,255,.6)');g.addColorStop(1,'rgba(120,190,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
-  drawGlobe2D(ctx,w/2,h/2,w*.26);
+  if(withFrame){
+    ctx.strokeStyle='rgba(225,232,255,.85)';ctx.lineWidth=1.1*u;ctx.strokeRect(5*u,5*u,w-10*u,h-10*u);
+    ctx.strokeStyle='rgba(205,215,255,.35)';ctx.lineWidth=.35*u;ctx.strokeRect(7.4*u,7.4*u,w-14.8*u,h-14.8*u);
+  }
+  const r=Math.min(w,h)*.26;
+  const g=ctx.createRadialGradient(w/2,h/2,r*.78,w/2,h/2,r*1.46);g.addColorStop(0,'rgba(120,190,255,.6)');g.addColorStop(1,'rgba(120,190,255,0)');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+  drawGlobe2D(ctx,w/2,h/2,r);
 }
 
 export const EARTH_LAND=[

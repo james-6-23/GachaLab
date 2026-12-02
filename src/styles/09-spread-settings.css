@@ -707,13 +707,32 @@ body[data-screen='result'][data-result-mode='spread'] #frame > main {
   place-items: center;
   width: 100%;
   height: 100%;
-  background: #201d36 var(--card-back-art, none) center / 100% 100% no-repeat;
+  background: #201d36 var(--spread-back-art, none) center / cover no-repeat;
   border: 2.5px solid var(--toy-ink);
   box-shadow:
     inset 0 0 0 1.5px #ffffff40,
     0 5px 0 var(--toy-dock-ink),
     0 14px 22px -12px #1a113099;
   transition: transform 0.2s var(--toy-spring), box-shadow 0.2s;
+}
+
+.spread-back::before,
+.spread-back::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+
+.spread-back::before {
+  inset: 5%;
+  border: 1.5px solid rgba(225, 232, 255, 0.84);
+  border-radius: 7px;
+}
+
+.spread-back::after {
+  inset: 7.4%;
+  border: 1px solid rgba(205, 215, 255, 0.36);
+  border-radius: 5px;
 }
 
 .spread-back-glow {

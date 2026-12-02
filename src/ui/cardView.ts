@@ -141,16 +141,28 @@ let cardBackArtStarted = false;
 export function prepareCardBackArt(): void {
   if (cardBackArtStarted) return;
   cardBackArtStarted = true;
-  const texture = document.createElement('canvas');
-  texture.width = 1440;
-  texture.height = 2880;
-  drawCardBack(texture);
-  texture.toBlob((blob) => {
+  const resultEl = byId('resultView');
+
+  const fullTex = document.createElement('canvas');
+  fullTex.width = 1440;
+  fullTex.height = 2880;
+  drawCardBack(fullTex, true);
+  fullTex.toBlob((blob) => {
     if (!blob) {
       cardBackArtStarted = false;
       return;
     }
-    byId('resultView').style.setProperty('--card-back-art', `url(${URL.createObjectURL(blob)})`);
+    resultEl.style.setProperty('--card-back-art', `url(${URL.createObjectURL(blob)})`);
+  });
+
+  // Dedicated aspect-matched frameless art for spread cards so the Earth stays a perfect circle.
+  const spreadTex = document.createElement('canvas');
+  spreadTex.width = 960;
+  spreadTex.height = 1325;
+  drawCardBack(spreadTex, false);
+  spreadTex.toBlob((blob) => {
+    if (!blob) return;
+    resultEl.style.setProperty('--spread-back-art', `url(${URL.createObjectURL(blob)})`);
   });
 }
 
