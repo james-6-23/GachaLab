@@ -37,6 +37,8 @@ import {
   startFx,
 } from '@/render/effects';
 import { app, byId, mobileRender, motion } from '@/ui/appContext';
+import { getLang } from '@/core/i18n';
+import { trNode } from '@/ui/i18nDom';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { packCountLabel, renderPile, renderTray, syncCurrentPack, updateTrayTotal } from '@/ui/tray';
 
@@ -249,11 +251,23 @@ function expBubble(item: any, src: { x: number; top: number }): void {
   const cut = item.label.lastIndexOf(' ');
   el.className = 'exp-tag t' + item.tier;
   el.innerHTML = `<i></i><span>${item.label.slice(0, cut)}</span><b>${item.label.slice(cut + 1)}</b>`;
+  if (getLang() !== 'zh') trNode(el);
   document.body.appendChild(el);
-  const half = el.offsetWidth / 2 + 8;
-  const minLeft = innerWidth >= 960 && src.x < 268 ? 260 + half + 6 : half;
-  el.style.left = Math.max(minLeft, Math.min(innerWidth - half, src.x)) + 'px';
-  el.style.top = src.top - 8 + 'px';
+  const half = Math.ceil(el.offsetWidth / 2) + 10;
+  let left = src.x;
+  let top = src.top - 8;
+  if (innerWidth >= 960) {
+    const dock = document.getElementById('sharedDock');
+    const dockRight = dock && !dock.hidden ? dock.getBoundingClientRect().right : 260;
+    const minLeft = dockRight + half + 20;
+    left = Math.max(minLeft, Math.min(innerWidth - half - 12, src.x));
+    top = Math.max(96, Math.min(innerHeight - 40, src.top + 10));
+  } else {
+    left = Math.max(half, Math.min(innerWidth - half, src.x));
+    top = Math.max(48, src.top - 22);
+  }
+  el.style.left = left + 'px';
+  el.style.top = top + 'px';
   stack.unshift(el);
   stack.forEach((bubble, i) => bubble.style.setProperty('--slot', String(i)));
   void el.offsetWidth;
@@ -704,6 +718,35 @@ export function recoverChargeFx(): void {
   }
 }
 
+function levelDiffMarkup(from: number, to: number): string {
+  const before = levelWeights(from);
+  const after = levelWeights(to);
+  return `<div class="lu-rays" aria-hidden="true"></div>
+    <p class="lu-title">升级</p>
+    <div class="lu-levels"><span class="lu-old">${from}</span><svg viewBox="0 0 40 16" aria-hidden="true"><path d="M2 8h30M26 2l8 6-8 6" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lu-new">${to}</span><i>级</i></div>
+    <div class="lu-rows">${RARITIES.map((r, i) => {
+      const a = oddsPct(before, i);
+      const b = oddsPct(after, i);
+      const up =
+        after[i] / after.reduce((x, y) => x + y, 0) > before[i] / before.reduce((x, y) => x + y, 0);
+      return `<div class="lu-row${a === b ? ' same' : up ? ' up' : ' down'}" style="--i:${i}"><span class="rarity ${r.key}">${r.key}</span><span class="lu-a">${a}</span><svg viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h11M9 1.500l4 3.500-4 3.500" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="lu-b">${b}</b></div>`;
+    }).join('')}</div>
+    <button type="button" class="lu-ok" id="levelDialogOk">太棒了！</button>`;
+}
+
+export function showLevelDiffDialog(from: number, to: number): void {
+  if (to <= from) return;
+  levelDialogFrom = from;
+  levelDialogTo = to;
+  byId('levelDialogBody').innerHTML = levelDiffMarkup(from, to);
+  if (getLang() !== 'zh') trNode(byId('levelDialogBody'));
+  levelDialog.hidden = false;
+  void levelDialog.offsetWidth;
+  levelDialog.classList.add('in');
+  sfx('levelParty');
+  byId('levelDialogOk').focus({ preventScroll: true });
+}
+
 function levelUpDialog(): void {
   if (app.screen !== 'home' || app.opening || app.grip) {
     blockForLevel(false);
@@ -720,19 +763,8 @@ function levelUpDialog(): void {
   if (open && to === levelDialogTo) return;
   levelDialogFrom = from;
   levelDialogTo = to;
-  const before = levelWeights(from);
-  const after = levelWeights(to);
-  byId('levelDialogBody').innerHTML = `<div class="lu-rays" aria-hidden="true"></div>
-    <p class="lu-title">升级</p>
-    <div class="lu-levels"><span class="lu-old">${from}</span><svg viewBox="0 0 40 16" aria-hidden="true"><path d="M2 8h30M26 2l8 6-8 6" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="lu-new">${to}</span><i>级</i></div>
-    <div class="lu-rows">${RARITIES.map((r, i) => {
-      const a = oddsPct(before, i);
-      const b = oddsPct(after, i);
-      const up =
-        after[i] / after.reduce((x, y) => x + y, 0) > before[i] / before.reduce((x, y) => x + y, 0);
-      return `<div class="lu-row${a === b ? ' same' : up ? ' up' : ' down'}" style="--i:${i}"><span class="rarity ${r.key}">${r.key}</span><span class="lu-a">${a}</span><svg viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5h11M9 1.500l4 3.500-4 3.500" fill="none" stroke="currentColor" stroke-width="1.600" stroke-linecap="round" stroke-linejoin="round"/></svg><b class="lu-b">${b}</b></div>`;
-    }).join('')}</div>
-    <button type="button" class="lu-ok" id="levelDialogOk">太棒了！</button>`;
+  byId('levelDialogBody').innerHTML = levelDiffMarkup(from, to);
+  if (getLang() !== 'zh') trNode(byId('levelDialogBody'));
   if (!open) {
     levelDialog.hidden = false;
     void levelDialog.offsetWidth;
@@ -772,6 +804,7 @@ export function renderChest(): void {
     setTimeout(() => levelChest.classList.remove('got'), 620);
   }
   chestSeen = n;
+  if (app.screen === 'home') app.hooks.updateEmptyStockGuide();
 }
 
 const chestFx: {
@@ -1278,12 +1311,25 @@ function openChest(): void {
   }
 }
 
-export function settleBatchHome(): void {
+export function settleBatchHome(suppressDialog = false): void {
   const before = levelShown.lv;
+  if (suppressDialog) {
+    trophyUpgradePending = false;
+    for (const item of [...chargeQueue, ...activeChargeItems, ...app.dockCharges, ...fastTrophyItems]) {
+      (item as any).credited = true;
+      (item as any).filled = LEVEL_CHARGE[item.tier] ?? 0;
+    }
+    app.dockCharges.length = 0;
+    chargeQueue.length = 0;
+  }
   shownFromSave();
   renderLevel();
   if (levelShown.lv > before) {
-    levelFrom ??= before;
+    if (suppressDialog) {
+      levelFrom = null;
+    } else {
+      levelFrom ??= before;
+    }
     levelUpFx();
   }
   app.hooks.nextBanner();
@@ -1298,6 +1344,9 @@ export function bindLevelChestEvents(): void {
   app.hooks.dockToQueue = flushTrophyExp;
   app.hooks.recoverChargeFx = recoverChargeFx;
   app.hooks.settleBatchHome = settleBatchHome;
+  app.hooks.chestShown = chestShown;
+  app.hooks.openChest = openChest;
+  app.hooks.showLevelDiffDialog = showLevelDiffDialog;
   app.hooks.onChestContextLost = () => {
     chestFx.layer = null;
     cancelChestFlights();

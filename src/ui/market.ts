@@ -26,19 +26,26 @@ function goldClaimableCount(m: MarketState, lv: number): number {
   return Math.floor((lv - goldNeed(m)) / 10) + 1;
 }
 
-export function updateMarketDot(): void {
+export function marketFreeCount(): number {
   const m = marketState();
-  const free = goldClaimableCount(m, save.level.lv) + (baseLeft(m) ? 0 : 1) + m.offers.length - m.claimed.length;
+  return goldClaimableCount(m, save.level.lv) + (baseLeft(m) ? 0 : 1) + m.offers.length - m.claimed.length;
+}
+
+export function updateMarketDot(): void {
+  const free = marketFreeCount();
   const button = byId('marketButton');
   let badge = button.querySelector<HTMLElement>('.entry-badge');
   if (!badge) {
     badge = document.createElement('i');
     badge.className = 'entry-badge';
+    badge.setAttribute('aria-hidden', 'true');
     button.querySelector('.entry-icon')!.appendChild(badge);
   }
+  badge.setAttribute('aria-hidden', 'true');
   badge.textContent = String(free);
   badge.hidden = !free;
   button.classList.toggle('nudge', free > 0);
+  button.setAttribute('aria-label', free > 0 ? `市场（${free} 项可领取）` : '市场');
   const summaryEl = document.getElementById('marketSummary');
   setRegionHtml(
     summaryEl,
@@ -46,6 +53,7 @@ export function updateMarketDot(): void {
       ? `<button type="button" class="market-claim-all" id="marketClaimAll" data-claim-all><span class="market-claim-all-icon" aria-hidden="true">${icon('sparkle')}</span><span>一键领取</span><b>${free}</b></button>`
       : renderStatPill({ icon: 'star', label: '全部已领', value: '✓', tone: 'mint' }),
   );
+  if (app.screen === 'home') app.hooks.updateEmptyStockGuide();
 }
 
 function renderBaseOffer(): void {
@@ -252,6 +260,8 @@ export function showMarket(): void {
 export function bindMarketEvents(): void {
   app.hooks.renderMarket = () => renderMarket();
   app.hooks.updateMarketDot = updateMarketDot;
+  app.hooks.showMarket = showMarket;
+  app.hooks.marketFreeCount = marketFreeCount;
 
   setInterval(() => {
     if (app.screen === 'home') updateMarketDot();

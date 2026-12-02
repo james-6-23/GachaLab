@@ -24,7 +24,7 @@ import { batchRarityParticles, ceremony, ctaRow, endCeremony, setupTwinkles } fr
 import { app, byId, mobileRender, motion, type ResultSource } from '@/ui/appContext';
 import { trNode } from '@/ui/i18nDom';
 import { counters, favoriteState, show, views } from '@/ui/views';
-import { abilityDetails, attributeDetails, getDialog, lifeDetails, openDialog } from '@/ui/dialog';
+import { abilityDetails, attributeDetails, cardScoreDetails, getDialog, lifeDetails, openDialog } from '@/ui/dialog';
 
 const card = byId('personCard');
 const cardStage = byId('cardStage');
@@ -237,7 +237,7 @@ export function renderPerson(
   card.className = `card rarity-frame ${grade}${reveal ? ' hold' : ''}${quick ? ' batch-flip' : ''}`;
   renderCardStack(source === 'home' && app.revealTotal > 1 ? app.revealTotal : 0, reveal);
   card.innerHTML = `<div class="card-body">${[1, 2, 3].map((z) => `<i class="edge" style="--z:-${z}px"></i>`).join('')}${reveal && p.tier ? '<div class="card-back" aria-hidden="true"></div>' : ''}<div class="card-inner">${reveal && p.tier === 4 ? '<div class="foil-skin" aria-hidden="true"><i></i></div>' : ''}${p.tier === 3 ? `<div class="twinkles" aria-hidden="true">${'<i></i>'.repeat(11)}</div>` : ''}${p.tier === 4 ? `<div class="ur-motes" aria-hidden="true">${UR_MOTES}</div>` : ''}<div class="portrait"><canvas width="672" height="352" aria-hidden="true"></canvas><div class="portrait-meta">${serial(p)}</div></div>
-    <div class="record"><div class="record-content"><div class="name-row"><span class="rarity name-grade ${grade}">${grade}</span><h2 id="personName" tabindex="-1">${safe(nameOf(p, save.nameOverrides))}</h2><span class="card-score" aria-label="${p.score} 分">${p.score}</span></div><p class="origin"><span>${birthLabel(p)}出生</span> · ${origin}<br>${calendar(p.year)} · ${p.female ? '女' : '男'}${role}</p>
+    <div class="record"><div class="record-content"><div class="name-row"><span class="rarity name-grade ${grade}">${grade}</span><h2 id="personName" tabindex="-1">${safe(nameOf(p, save.nameOverrides))}</h2><button type="button" class="card-score" data-score-rank title="综合评分 · 点击查看全人类排名" aria-label="综合评分 ${p.score} 分，查看卡片排名"><small class="score-cap">评分</small><b>${p.score}</b></button></div><p class="origin"><span>${birthLabel(p)}出生</span> · ${origin}<br>${calendar(p.year)} · ${p.female ? '女' : '男'}${role}</p>
     <dl class="life"><div><dt>抽到时</dt><dd>${formatAge(p.age)}</dd></div><div><dt>还能活</dt><dd>${lifeKnown ? formatRemaining(p.remaining!) : '—'}</dd></div><div class="life-span ${lifeTier ? 'rare-life ' + lifeRarity : ''}"><dt><button type="button" class="life-rank-trigger" data-life-rank aria-label="一生寿命，查看寿命排名">一生寿命${badge(lifeTier)}</button></dt><dd>${lifeKnown ? formatAge(p.life!) : '未详'}</dd></div></dl>
     ${lifeKnown ? `<div class="life-line ${lifeTier ? lifeRarity : ''}" role="progressbar" aria-label="已度过的寿命" aria-valuenow="${Math.round((100 * p.age) / p.life!)}"><i style="width:${((100 * p.age) / p.life!).toFixed(2)}%"></i></div>` : ''}
     ${p.wish ? `<p class="wish"><b>此时的愿望</b>「${safe(p.wish)}」</p>` : ''}
@@ -441,6 +441,10 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
     const target = cardTarget(event);
     if (target.closest('[data-more-tags]')) {
       allTags();
+      return;
+    }
+    if (target.closest('[data-score-rank]') && app.viewed) {
+      cardScoreDetails(app.viewed);
       return;
     }
     if (target.closest('[data-life-rank]') && app.viewed) {

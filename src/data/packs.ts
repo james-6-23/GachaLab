@@ -133,8 +133,8 @@ export const GIFT_DAILY_LIMIT = 3;
 
 export const MARKET_UNLOCK_LEVEL = 2;
 export const GIFT_UNLOCK_LEVEL = 3;
-// Live 100bcards.com gates batch-open at Lv 20; set to 1 here so you can test immediately (change to 20 for vanilla gating).
-export const BATCH_UNLOCK_LEVEL = 1;
+// Unlock batch-open after early onboarding so new players experience tearing packs first.
+export const BATCH_UNLOCK_LEVEL = 5;
 
 export const LEVEL_START = [40000, 10000, 400, 20, 1];
 export const LEVEL_FULL = BASE_CARD_WEIGHTS.slice();

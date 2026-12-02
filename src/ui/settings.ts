@@ -74,6 +74,13 @@ function settingsBodyHtml(): string {
     </div>
     <div class="setting-row">
       <div class="setting-head">
+        <strong>连抽前二次确认</strong>
+        <p>连续开启 3 包以上前弹出确认并可选择 5 连抽</p>
+      </div>
+      <button type="button" class="toy-switch" role="switch" aria-checked="${!prefs.skipBatchConfirm}" data-pref-toggle="confirmBatch" aria-label="连抽前二次确认"><i></i></button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-head">
         <strong>游戏音效</strong>
         <p>开包撕纸、翻卡铃音与升级音效</p>
       </div>
@@ -268,8 +275,33 @@ export function bindSettingsEvents(): void {
   updateFastModePill();
   document.addEventListener('prefschange', updateFastModePill);
 
+  const fastModeTip = document.getElementById('fastModeTip');
+  const hideFastTip = (markSeen = true) => {
+    if (fastModeTip) fastModeTip.hidden = true;
+    if (markSeen && !prefs.fastTipSeen) savePrefs({ fastTipSeen: true });
+  };
+  app.hooks.noteFastSkip = () => {
+    if (prefs.fastMode || prefs.fastTipSeen) return;
+    const next = prefs.skipCount + 1;
+    savePrefs({ skipCount: next });
+    if (next >= 3 && fastModeTip) {
+      fastModeTip.hidden = false;
+      if (getLang() !== 'zh') trNode(fastModeTip);
+    }
+  };
+
   document.getElementById('fastModePill')?.addEventListener('click', () => {
-    savePrefs({ fastMode: !prefs.fastMode });
+    savePrefs({ fastMode: !prefs.fastMode, ...(prefs.fastMode ? {} : { fastTipSeen: true }) });
+    hideFastTip(false);
+    sfx('tick');
+  });
+  document.getElementById('fastTipEnable')?.addEventListener('click', () => {
+    savePrefs({ fastMode: true, fastTipSeen: true });
+    hideFastTip(false);
+    sfx('tick');
+  });
+  document.getElementById('fastTipDismiss')?.addEventListener('click', () => {
+    hideFastTip(true);
     sfx('tick');
   });
 
@@ -327,6 +359,10 @@ export function bindSettingsEvents(): void {
       const key = toggleBtn.dataset.prefToggle;
       if (key === 'keepHighCeremony') {
         savePrefs({ keepHighCeremony: !prefs.keepHighCeremony });
+        sfx('tick');
+        rerenderSettingsDialog();
+      } else if (key === 'confirmBatch') {
+        savePrefs({ skipBatchConfirm: !prefs.skipBatchConfirm });
         sfx('tick');
         rerenderSettingsDialog();
       } else if (key === 'sound') {

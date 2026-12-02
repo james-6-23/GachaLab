@@ -1,6 +1,9 @@
-import { packCards, packKind } from '@/data/packs';
-import { save, storeSave } from '@/core/store';
+import { MARKET_UNLOCK_LEVEL, SHELF_INTERVAL, packCards, packKind } from '@/data/packs';
+import { baseLeft, shelfSlot } from '@/core/progression';
+import { getLang } from '@/core/i18n';
+import { marketState, save, storeSave } from '@/core/store';
 import { sfx } from '@/render/audio';
+import { icon } from '@/render/icons';
 import {
   kickMini,
   miniPack,
@@ -14,10 +17,89 @@ import {
   warmPackLabels,
 } from '@/render/pack3d';
 import { app, byId, motion } from '@/ui/appContext';
+import { trNode } from '@/ui/i18nDom';
 
 const tray = byId('tray');
 const trayWrap = byId('trayWrap');
 const stage = byId('stage');
+const emptyStockGuide = byId('emptyStockGuide');
+const deskHint = document.getElementById('deskHint');
+let emptyCountdownTimer: any = 0;
+
+function formatMmSs(ms: number): string {
+  const secs = Math.max(0, Math.ceil(ms / 1000));
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function stopEmptyCountdown(): void {
+  if (emptyCountdownTimer) {
+    clearInterval(emptyCountdownTimer);
+    emptyCountdownTimer = 0;
+  }
+}
+
+export function updateEmptyStockGuide(): void {
+  const total = shownCount(save.currentPack);
+  const empty = total < 1 && ownedPacks().length === 0;
+  if (deskHint) deskHint.hidden = empty;
+  if (!empty) {
+    emptyStockGuide.hidden = true;
+    emptyStockGuide.innerHTML = '';
+    stopEmptyCountdown();
+    return;
+  }
+  emptyStockGuide.hidden = false;
+  const chests = app.hooks.chestShown();
+  const marketUnlocked = save.level.lv >= MARKET_UNLOCK_LEVEL;
+  const free = marketUnlocked ? app.hooks.marketFreeCount() : 0;
+
+  let html = '';
+  let needsTick = false;
+
+  if (chests > 0) {
+    html = `<p class="esg-text">卡包已开完，你有 <b>${chests}</b> 个升级宝箱</p>
+      <div class="esg-actions"><button type="button" class="primary esg-cta" data-esg="chest"><span class="esg-icon" aria-hidden="true">${icon('star')}</span><span>开启宝箱</span><b>×${chests}</b></button></div>`;
+  } else if (marketUnlocked && free > 0) {
+    html = `<p class="esg-text">当前库存已空，市场有免费卡包等你领取</p>
+      <div class="esg-actions"><button type="button" class="primary esg-cta" data-esg="market"><span class="esg-icon" aria-hidden="true">${icon('sparkle')}</span><span>去市场领取</span><b>${free}</b><span class="esg-arrow" aria-hidden="true">${icon('arrow')}</span></button></div>`;
+  } else {
+    needsTick = true;
+    const now = Date.now();
+    const m = marketState(now);
+    const bLeft = baseLeft(m);
+    const sLeft = Math.max(0, (shelfSlot(now) + 1) * SHELF_INTERVAL - now);
+    const cdLine =
+      bLeft > 0
+        ? `<span>基础包刷新</span><b>${formatMmSs(bLeft)}</b><span class="esg-dot">·</span><span>货架重置</span><b>${formatMmSs(sLeft)}</b>`
+        : `<span>基础包已就绪</span><span class="esg-dot">·</span><span>货架重置</span><b>${formatMmSs(sLeft)}</b>`;
+    html = `<p class="esg-text">卡包冷却中</p>
+      <p class="esg-cd" id="esgCountdown">${cdLine}</p>
+      <div class="esg-actions">
+        ${marketUnlocked ? `<button type="button" class="esg-sub-btn" data-esg="market">去市场看看</button>` : ''}
+        <button type="button" class="esg-sub-btn" data-esg="binder">逛逛图鉴</button>
+      </div>`;
+  }
+
+  emptyStockGuide.innerHTML = html;
+  if (getLang() !== 'zh') trNode(emptyStockGuide);
+
+  if (needsTick && app.screen === 'home') {
+    if (!emptyCountdownTimer) {
+      emptyCountdownTimer = setInterval(() => {
+        if (app.screen !== 'home' || shownCount(save.currentPack) > 0) {
+          stopEmptyCountdown();
+          return;
+        }
+        app.hooks.updateMarketDot();
+        updateEmptyStockGuide();
+      }, 1000);
+    }
+  } else {
+    stopEmptyCountdown();
+  }
+}
 
 export const shownCount = (key: string): number =>
   Math.max(0, (save.packs[key] ?? 0) - (app.chestIncoming[key] ?? 0));
@@ -39,6 +121,7 @@ export function renderPile(): void {
   if (chip.textContent !== '×' + total) chip.textContent = '×' + total;
   stage.classList.toggle('no-packs', total < 1);
   app.hooks.updateBaseBatchButton();
+  updateEmptyStockGuide();
 }
 
 export function updateTrayTotal(): void {
@@ -125,6 +208,20 @@ export function syncCurrentPack(): void {
 
 export function bindTrayEvents(parkPendingFn: () => void): void {
   app.hooks.renderTray = renderTray;
+  app.hooks.updateEmptyStockGuide = updateEmptyStockGuide;
+
+  emptyStockGuide.addEventListener('click', (event) => {
+    const btn = (event.target as Element).closest<HTMLButtonElement>('[data-esg]');
+    if (!btn) return;
+    const action = btn.dataset.esg;
+    if (action === 'chest') {
+      app.hooks.openChest();
+    } else if (action === 'market') {
+      app.hooks.showMarket();
+    } else if (action === 'binder') {
+      byId('binderButton').click();
+    }
+  });
 
   tray.addEventListener('click', (event) => {
     const item = (event.target as Element).closest<HTMLElement>('[data-pack]');

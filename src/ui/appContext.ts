@@ -51,12 +51,20 @@ export function cacheGet<K, V>(map: Map<K, V>, key: K): V | undefined {
 
 export type ResultSource = 'home' | 'binder' | 'gift' | 'batch' | 'spread';
 
+export interface CardHighlight {
+  kind: 'famous' | 'tier' | 'nation';
+  label: string;
+}
+
 export interface SpreadSession {
   people: Person[];
   packKey: string;
-  newKeys: Set<string>;
+  highlights: Map<string, CardHighlight>;
   revealed: boolean[];
   batch: boolean;
+  isSummary?: boolean;
+  summarySort?: 'rarity' | 'order';
+  levelRange?: { from: number; to: number } | null;
 }
 
 /** Shared mutable runtime state across presentation and UI modules (replaces closure globals). */
@@ -68,6 +76,11 @@ export const app = {
   opening: false,
   batchOpening: false,
   batchPackKey: null as string | null,
+  batchRemainingLimit: null as number | null,
+  batchHistory: [] as Person[],
+  batchHighlights: new Map<string, CardHighlight>(),
+  batchStartLevel: null as number | null,
+  batchLevelBannerSeen: false,
   batchTimer: 0 as any,
   batchCue: null as SoundCue | null,
   spread: null as SpreadSession | null,
@@ -101,11 +114,24 @@ export const app = {
     renderTray: (): void => {},
     renderLevel: (): void => {},
     renderMarket: (): void => {},
+    showMarket: (): void => {},
+    marketFreeCount: (): number => 0,
+    chestShown: (): number => 0,
+    openChest: (): void => {},
+    updateEmptyStockGuide: (): void => {},
+    showLevelDiffDialog: (_from: number, _to: number): void => {},
+    noteFastSkip: (): void => {},
     renderTrophies: (): void => {},
     renderBinder: (): void => {},
     paintBinderSort: (): void => {},
     renderPerson: (_p: Person, _source: ResultSource, _animate?: boolean, _cue?: SoundCue | null): void => {},
-    renderSpread: (_people: Person[], _packKey: string, _newKeys: Set<string>, _batch?: boolean): void => {},
+    renderSpread: (
+      _people: Person[],
+      _packKey: string,
+      _highlights: Map<string, CardHighlight>,
+      _batch?: boolean,
+      _opts?: { isSummary?: boolean; levelRange?: { from: number; to: number } | null },
+    ): void => {},
     restoreSpread: (): void => {},
     clearSpread: (): void => {},
     isSpreadActive: (): boolean => false,
@@ -134,7 +160,7 @@ export const app = {
     batchVisualFinished: (_cue: SoundCue, _quick?: boolean): void => {},
     presentBatchCard: (_p: Person): void => {},
     stopBaseBatch: (): void => {},
-    settleBatchHome: (): void => {},
+    settleBatchHome: (_suppressDialog?: boolean): void => {},
     nextBanner: (): void => {},
   },
 };

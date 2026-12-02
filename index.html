@@ -23,7 +23,14 @@
 <header class="topbar">
   <span></span>
   <nav class="tools" aria-label="游戏菜单">
-    <button type="button" class="speed-pill" id="fastModePill" aria-pressed="false" title="切换快速模式"><span class="speed-pill-icon" data-icon="bolt" aria-hidden="true"></span><span id="fastModePillLabel">快速模式</span></button>
+    <div class="speed-pill-wrap">
+      <button type="button" class="speed-pill" id="fastModePill" aria-pressed="false" title="切换快速模式"><span class="speed-pill-icon" data-icon="bolt" aria-hidden="true"></span><span id="fastModePillLabel">快速模式</span></button>
+      <div class="fast-tip" id="fastModeTip" role="status" hidden>
+        <span>觉得演出偏长？可开启快速模式</span>
+        <button type="button" class="fast-tip-go" id="fastTipEnable">开启</button>
+        <button type="button" class="fast-tip-close" id="fastTipDismiss" aria-label="关闭">×</button>
+      </div>
+    </div>
     <button type="button" class="icon-button settings-trigger" id="settingsButton" data-open-settings data-icon="settings" aria-label="设置" title="设置"></button>
     <button class="icon-button" id="soundButton" aria-label="关闭音效" title="关闭音效"></button>
   </nav>
@@ -72,7 +79,8 @@
         </div>
       </div>
       <button type="button" class="base-batch" id="baseBatchButton" hidden>基础包连抽</button>
-      <p class="desk-hint" aria-hidden="true">点击、拖动封口或按 Space 开包</p>
+      <div class="empty-stock-guide" id="emptyStockGuide" hidden role="status" aria-live="polite"></div>
+      <p class="desk-hint" id="deskHint" aria-hidden="true">点击、拖动封口或按 Space 开包</p>
     </div>
     <aside class="tray-wrap" id="trayWrap" hidden aria-label="我的卡包">
       <div class="tray-head" aria-hidden="true"><span class="tray-head-title"><span class="tray-head-icon" data-icon="cards"></span><span>我的卡包</span></span><b id="trayTotal"></b></div>
@@ -95,10 +103,15 @@
           <div class="spread-summary" id="spreadSummary" hidden></div>
         </div>
         <div class="spread-bar-right">
+          <div class="spread-sort-toggle" id="spreadSortToggle" role="group" aria-label="汇总排序" hidden>
+            <button type="button" data-spread-sort="rarity" aria-pressed="true">按稀有度</button>
+            <button type="button" data-spread-sort="order" aria-pressed="false">按顺序</button>
+          </div>
           <button type="button" class="spread-skip" id="spreadRevealAll" hidden>全部翻开</button>
           <button type="button" class="batch-stop spread-stop" id="spreadBatchStop" hidden>停止连开</button>
         </div>
       </div>
+      <div class="spread-level-banner" id="spreadLevelBanner" hidden></div>
       <div class="spread-grid" id="spreadGrid" role="list"></div>
       <div class="spread-actions" id="spreadActions" hidden>
         <button type="button" class="back spread-back-btn" id="spreadBackBtn" hidden><span data-icon="back"></span><span>返回开包</span></button>
@@ -165,10 +178,10 @@
       </div>
     </div>
     <nav class="home-entries" aria-label="入口">
-      <button type="button" class="entry selected" id="homeButton" aria-current="page"><span class="entry-icon" data-entry="home"></span><span>主页</span><kbd class="desk-kbd" aria-hidden="true">1</kbd></button>
-      <button type="button" class="entry" id="binderButton"><span class="entry-icon" data-entry="binder"></span><span>图鉴</span><kbd class="desk-kbd" aria-hidden="true">2</kbd></button>
-      <button type="button" class="entry" id="trophyButton"><span class="entry-icon" data-entry="trophy"></span><span>奖杯</span><kbd class="desk-kbd" aria-hidden="true">3</kbd></button>
-      <button type="button" class="entry" id="marketButton"><span class="entry-icon" data-entry="market"></span><span>市场</span><kbd class="desk-kbd" aria-hidden="true">4</kbd></button>
+      <button type="button" class="entry selected" id="homeButton" aria-label="主页" aria-current="page"><span class="entry-icon" data-entry="home" aria-hidden="true"></span><span>主页</span><kbd class="desk-kbd" aria-hidden="true">1</kbd></button>
+      <button type="button" class="entry" id="binderButton" aria-label="图鉴"><span class="entry-icon" data-entry="binder" aria-hidden="true"></span><span>图鉴</span><kbd class="desk-kbd" aria-hidden="true">2</kbd></button>
+      <button type="button" class="entry" id="trophyButton" aria-label="奖杯"><span class="entry-icon" data-entry="trophy" aria-hidden="true"></span><span>奖杯</span><kbd class="desk-kbd" aria-hidden="true">3</kbd></button>
+      <button type="button" class="entry" id="marketButton" aria-label="市场"><span class="entry-icon" data-entry="market" aria-hidden="true"></span><span>市场</span><kbd class="desk-kbd" aria-hidden="true">4</kbd></button>
     </nav>
     <div class="desk-hud" id="deskHud" aria-hidden="true">
       <div class="desk-hud-stat"><span>已收录</span><b id="deskCardsCount">0</b></div>

@@ -5,6 +5,12 @@ export interface UserPrefs {
   multiCardSpread: boolean;
   /** Keep full dramatic SSR/UR celebration even while Fast Mode is enabled. */
   keepHighCeremony: boolean;
+  /** Skip confirmation dialog when batch-opening multiple packs. */
+  skipBatchConfirm: boolean;
+  /** Number of times the user skipped reveal animations while in standard mode. */
+  skipCount: number;
+  /** Whether the fast-mode discovery hint has already been shown/dismissed. */
+  fastTipSeen: boolean;
 }
 
 const PREFS_KEY = 'gachalab-prefs-1';
@@ -13,6 +19,9 @@ const DEFAULT_PREFS: UserPrefs = {
   fastMode: false,
   multiCardSpread: true,
   keepHighCeremony: true,
+  skipBatchConfirm: false,
+  skipCount: 0,
+  fastTipSeen: false,
 };
 
 function loadPrefs(): UserPrefs {
@@ -28,6 +37,10 @@ function loadPrefs(): UserPrefs {
         typeof parsed.multiCardSpread === 'boolean' ? parsed.multiCardSpread : DEFAULT_PREFS.multiCardSpread,
       keepHighCeremony:
         typeof parsed.keepHighCeremony === 'boolean' ? parsed.keepHighCeremony : DEFAULT_PREFS.keepHighCeremony,
+      skipBatchConfirm:
+        typeof parsed.skipBatchConfirm === 'boolean' ? parsed.skipBatchConfirm : DEFAULT_PREFS.skipBatchConfirm,
+      skipCount: Number.isInteger(parsed.skipCount) && parsed.skipCount >= 0 ? parsed.skipCount : DEFAULT_PREFS.skipCount,
+      fastTipSeen: typeof parsed.fastTipSeen === 'boolean' ? parsed.fastTipSeen : DEFAULT_PREFS.fastTipSeen,
     };
   } catch {
     return { ...DEFAULT_PREFS };

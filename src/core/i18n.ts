@@ -39,6 +39,14 @@ const I18N_PATS=[
   ['g_past',/^回忆起 ([\d,]+) 个前世$/],['g_namesake',/^找到 ([\d,]+) 个同名的人$/],['g_fav',/^收藏 ([\d,]+) 张卡$/],['g_shares',/^分享 ([\d,]+) 次卡片$/],['g_gifts',/^领取 ([\d,]+) 份礼物$/],
   ['g_total',/^获得 ([\d,]+) 个奖杯$/],
   ['expGain',/^(.+) exp\+([\d,]+)$/],['pastOf',/^(.+)的前世是：$/],
+  ['marketAria',/^市场（([\d,]+) 项可领取）$/],
+  ['scoreAria',/^综合评分 ([\d,]+) 分，查看卡片排名$/],
+  ['firstTier',/^首张 (N|R|SR|SSR|UR)$/],
+  ['batchLead',/^即将连续开启「(.+)」，当前库存 ×([\d,]+)。$/],
+  ['batchAllBtn',/^全部连开 ×([\d,]+)$/],
+  ['batchConfirmBtn',/^确认连开 ×([\d,]+)$/],
+  ['batchTitle',/^(.+) · 连抽汇总$/],
+  ['plusChests',/^\+([\d,]+) 宝箱$/],
   ['packN',/^(.+包) ([\d,]+)张$/],['rarePack',/^稀有(.+)包$/],['pack',/^(.+)包$/], // the generic ones last
 ];
 

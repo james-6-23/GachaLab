@@ -1,0 +1,492 @@
+/* ==========================================================================
+   Phase 1 UX Polish: Empty-Stock Guide, Batch Confirm/Summary, Score Label,
+   Semantic Badges, Fast-Mode Tip, and Accessible Controls
+   ========================================================================== */
+
+/* ---------- 1. Fast-Mode Discovery Tip ---------- */
+.speed-pill-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.fast-tip {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 38;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px 7px 13px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffdf5 0%, #fff0c2 100%);
+  color: var(--toy-ink, #312144);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow:
+    0 4px 0 var(--toy-ink, #312144),
+    0 12px 24px -10px #31214466;
+  animation: fast-tip-in 0.28s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+
+.fast-tip[hidden] {
+  display: none;
+}
+
+.fast-tip::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  right: 26px;
+  width: 11px;
+  height: 11px;
+  background: #fffdf5;
+  border-top: 2px solid var(--toy-ink, #312144);
+  border-left: 2px solid var(--toy-ink, #312144);
+  transform: rotate(45deg);
+}
+
+.fast-tip-go {
+  padding: 3px 10px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe77a 0%, #ffb72b 100%);
+  color: var(--toy-ink, #312144);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fast-tip-close {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #31214414;
+  color: var(--toy-ink, #312144);
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+@keyframes fast-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+}
+
+/* ---------- 2. Empty-Stock Guidance on Home ---------- */
+.empty-stock-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 12px 18px;
+  max-width: 360px;
+  width: min(92%, 360px);
+  border: 2.5px solid var(--toy-ink, #312144);
+  border-radius: 20px;
+  background: linear-gradient(180deg, #fffdf8 0%, #f9efe0 100%);
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    0 4px 0 var(--toy-ink, #312144),
+    0 14px 26px -14px #31214455;
+  text-align: center;
+}
+
+.empty-stock-guide[hidden] {
+  display: none;
+}
+
+.empty-stock-guide.is-nudged {
+  animation: esg-nudge 0.4s cubic-bezier(0.22, 1.35, 0.36, 1);
+}
+
+@keyframes esg-nudge {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  35% {
+    transform: scale(1.04) translateY(-2px);
+  }
+}
+
+.esg-text {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--toy-ink-soft, #4b395c);
+  line-height: 1.4;
+}
+
+.esg-text b {
+  color: #c75b00;
+  font-weight: 900;
+}
+
+.esg-cd {
+  margin: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #31214410;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--toy-ink-soft, #4b395c);
+  font-variant-numeric: tabular-nums;
+}
+
+.esg-cd b {
+  color: var(--toy-ink, #312144);
+  font-weight: 850;
+}
+
+.esg-dot {
+  opacity: 0.45;
+}
+
+.esg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.esg-cta {
+  width: auto;
+  min-width: 168px;
+  min-height: 42px;
+  height: auto;
+  padding: 6px 18px;
+  font-size: 13.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.esg-icon,
+.esg-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: #ffe28a;
+}
+
+.esg-icon svg,
+.esg-arrow svg {
+  width: 14px;
+  height: 14px;
+}
+
+.esg-cta b {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #ffffff2e;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.esg-sub-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--toy-ink, #312144);
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 var(--toy-ink, #312144);
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.esg-sub-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--toy-ink, #312144);
+}
+
+/* ---------- 3. Batch Confirm Dialog ---------- */
+.batch-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.batch-confirm-lead {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 750;
+  color: var(--toy-ink, #312144);
+  line-height: 1.5;
+}
+
+.batch-confirm-sub {
+  margin: -4px 0 0;
+  font-size: 12.5px;
+  color: var(--toy-ink-dim, #6e5e7d);
+}
+
+.batch-confirm-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--toy-ink-soft, #4b395c);
+  cursor: pointer;
+  user-select: none;
+}
+
+.batch-confirm-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: #6b4ce6;
+}
+
+.batch-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.batch-confirm-actions .claim {
+  flex: 1 1 auto;
+  min-height: 40px;
+}
+
+.batch-opt-five {
+  background: linear-gradient(180deg, #fff5a8 0%, #ffc838 100%) !important;
+  color: var(--toy-ink, #312144) !important;
+}
+
+.batch-opt-cancel {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 14px;
+  background: #ffffff;
+  color: var(--toy-ink-soft, #4b395c);
+  font-size: 13px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+/* ---------- 4. Spread Summary Sort Toggle & Inline Level Banner ---------- */
+.spread-sort-toggle {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: #fffdf7;
+  box-shadow: 0 3px 0 var(--toy-ink, #312144);
+}
+
+.spread-sort-toggle[hidden] {
+  display: none;
+}
+
+.spread-sort-toggle button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--toy-ink-dim, #6e5e7d);
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.spread-sort-toggle button[aria-pressed='true'] {
+  background: linear-gradient(180deg, #5d47a8 0%, #3d2c7d 100%);
+  color: #fffdf6;
+}
+
+.spread-level-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border: 2.5px solid var(--toy-ink, #312144);
+  border-radius: 18px;
+  background: linear-gradient(90deg, #fff8d4 0%, #ffe699 55%, #ffd978 100%);
+  box-shadow:
+    inset 0 2px 0 #ffffffc0,
+    0 4px 0 var(--toy-ink, #312144);
+}
+
+.spread-level-banner[hidden] {
+  display: none;
+}
+
+.slb-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, #6449b5 0%, #3e2a82 100%);
+  color: #ffe27a;
+  flex: none;
+}
+
+.slb-badge svg {
+  width: 17px;
+  height: 17px;
+}
+
+.slb-copy {
+  flex: 1 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--toy-ink, #312144);
+}
+
+.slb-chest {
+  font-style: normal;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #31214418;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.slb-btn {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 2px solid var(--toy-ink, #312144);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--toy-ink, #312144);
+  font-size: 12.5px;
+  font-weight: 850;
+  box-shadow: 0 3px 0 var(--toy-ink, #312144);
+  cursor: pointer;
+}
+
+.slb-btn:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--toy-ink, #312144);
+}
+
+.spread-card.is-instant .spread-card-inner {
+  transition: none;
+  transform: rotateY(180deg);
+}
+
+/* ---------- 5. Semantic Highlight Badges (replaces noisy NEW) ---------- */
+.spread-badge--famous {
+  background: linear-gradient(180deg, #ffe99e 0%, #f5a623 100%);
+  color: #2b1900;
+}
+
+.spread-badge--tier {
+  background: linear-gradient(180deg, #e5d4ff 0%, #a56bff 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 #31214488;
+}
+
+.spread-badge--nation {
+  background: linear-gradient(180deg, #c9f7e5 0%, #44c493 100%);
+  color: #0e3827;
+}
+
+/* ---------- 6. Interactive Card Score Label ---------- */
+button.card-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  background: transparent;
+  border: 0;
+  border-bottom: 2px dotted #221b2550;
+  cursor: pointer;
+  font-family: inherit;
+  padding: 0 0.14em;
+  transition: transform 0.14s, background 0.15s;
+}
+
+button.card-score:hover {
+  background: #3121440d;
+  border-radius: 6px 6px 0 0;
+}
+
+button.card-score:focus-visible {
+  outline: 2.5px solid #6b4ce6;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+button.card-score .score-cap {
+  font-size: 0.42em;
+  font-weight: 750;
+  letter-spacing: 0.04em;
+  opacity: 0.72;
+  color: var(--ink);
+  -webkit-text-fill-color: var(--ink);
+}
+
+.card.UR button.card-score .score-cap {
+  -webkit-text-fill-color: #4b395c;
+}
+
+button.card-score b {
+  font-weight: inherit;
+}
+
+.spread-score {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.spread-score small {
+  font-size: 0.68em;
+  font-weight: 700;
+  opacity: 0.65;
+}
+
+.spread-score b {
+  font-weight: 850;
+}
+
+html.fast-mode .lu-new {
+  animation-duration: 0.25s;
+  animation-delay: 0s;
+}
+
+html.fast-mode .lu-row {
+  animation-duration: 0.22s;
+  animation-delay: calc(var(--i, 0) * 30ms);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fast-tip,
+  .empty-stock-guide.is-nudged {
+    animation: none;
+  }
+}

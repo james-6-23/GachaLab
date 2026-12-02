@@ -1,8 +1,9 @@
 import type { Person } from '@/types/game';
 import { clamp } from '@/core/rng';
-import { isFastMode, prefs } from '@/core/prefs';
-import { loadPerson, personKey } from '@/core/person';
-import { BASIC_PACK, BATCH_UNLOCK_LEVEL, NAME_PACKS, packCards } from '@/data/packs';
+import { isFastMode, prefs, savePrefs } from '@/core/prefs';
+import { loadPerson, personKey, safe } from '@/core/person';
+import { RARITIES } from '@/data/abilities';
+import { BASIC_PACK, BATCH_UNLOCK_LEVEL, NAME_PACKS, packCards, packKind } from '@/data/packs';
 import { applyWish, availableWish } from '@/data/wishes';
 import {
   advancePackPity,
@@ -18,7 +19,7 @@ import { gainExp, save, savedPending, storeSave } from '@/core/store';
 import { audio, sfx, tearDrive, tearStart, tearStop, type SoundCue } from '@/render/audio';
 import { pack3d, wakePack } from '@/render/pack3d';
 import { TIER_COLORS, burstFx, ctaRow, emit, endCeremony } from '@/render/effects';
-import { app, byId, mobileRender, motion } from '@/ui/appContext';
+import { app, byId, mobileRender, motion, type CardHighlight } from '@/ui/appContext';
 import { getLang } from '@/core/i18n';
 import { trNode } from '@/ui/i18nDom';
 import { counters, show } from '@/ui/views';
@@ -59,11 +60,72 @@ export function updateBaseBatchButton(): void {
   if (!eligible) return;
   const count = shownCount(save.currentPack);
   if (save.currentPack === BASIC_PACK) {
-    baseBatchButton.innerHTML = '<span>基础包连抽</span>';
+    baseBatchButton.innerHTML = `<span>基础包连抽</span><b class="batch-btn-count">×${count}</b>`;
   } else {
     baseBatchButton.innerHTML = `<span>连开全部</span><b class="batch-btn-count">×${count}</b>`;
   }
   if (getLang() !== 'zh') trNode(baseBatchButton);
+}
+
+// Incrementally track previously discovered rarities, nations, and historical IDs
+// so card badges celebrate meaningful firsts instead of tagging every card "NEW".
+const discoveryCache = {
+  seen: new Set<string>(),
+  tiers: new Set<number>(),
+  nations: new Set<string>(),
+  histIds: new Set<number>(),
+};
+
+function syncDiscoveryCache(): void {
+  if (save.keys.length < discoveryCache.seen.size) {
+    discoveryCache.seen.clear();
+    discoveryCache.tiers.clear();
+    discoveryCache.nations.clear();
+    discoveryCache.histIds.clear();
+  }
+  for (const key of save.keys) {
+    if (discoveryCache.seen.has(key)) continue;
+    discoveryCache.seen.add(key);
+    try {
+      const p = loadPerson(key);
+      discoveryCache.tiers.add(p.tier);
+      const area = p.nation || p.place;
+      if (area) discoveryCache.nations.add(area);
+      if (p.historical) discoveryCache.histIds.add(p.id);
+    } catch {}
+  }
+}
+
+function computePackHighlights(people: Person[]): Map<string, CardHighlight> {
+  const map = new Map<string, CardHighlight>();
+  for (const p of people) {
+    const key = personKey(p);
+    const area = p.nation || p.place;
+    let badge: CardHighlight | null = null;
+    if (p.historical && !discoveryCache.histIds.has(p.id)) {
+      badge = { kind: 'famous', label: '历史名人' };
+    } else if (!discoveryCache.tiers.has(p.tier)) {
+      badge = { kind: 'tier', label: `首张 ${RARITIES[p.tier].key}` };
+    } else if (area && !discoveryCache.nations.has(area)) {
+      badge = { kind: 'nation', label: '新地区' };
+    }
+    discoveryCache.seen.add(key);
+    discoveryCache.tiers.add(p.tier);
+    if (area) discoveryCache.nations.add(area);
+    if (p.historical) discoveryCache.histIds.add(p.id);
+    if (badge) map.set(key, badge);
+  }
+  return map;
+}
+
+function nudgeEmptyStockGuide(): void {
+  const guide = document.getElementById('emptyStockGuide');
+  if (!guide || guide.hidden) return;
+  sfx('tick');
+  guide.classList.remove('is-nudged');
+  void guide.offsetWidth;
+  guide.classList.add('is-nudged');
+  guide.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
 }
 
 export function setTear(value: number): void {
@@ -227,7 +289,10 @@ function beginGrip(event: PointerEvent): void {
   ) {
     return;
   }
-  if (!hasPack()) return;
+  if (!hasPack()) {
+    nudgeEmptyStockGuide();
+    return;
+  }
   if (app.chestBusy && shownCount(save.currentPack) < 1) app.hooks.cancelChestFlights();
   if (needsPastName()) {
     app.clickBlocked = true;
@@ -326,7 +391,10 @@ function autoTear(event: MouseEvent): void {
   ) {
     return;
   }
-  if (!hasPack()) return;
+  if (!hasPack()) {
+    nudgeEmptyStockGuide();
+    return;
+  }
   if (needsPastName()) return;
   dismissGuide();
   cancelTearFrame();
@@ -352,6 +420,7 @@ export function stopBaseBatch(): void {
   clearBatchPlayback();
   app.batchOpening = false;
   app.batchPackKey = null;
+  app.batchRemainingLimit = null;
   baseBatchButton.disabled = false;
   card.inert = false;
   (byId('favoriteButton') as HTMLButtonElement).disabled = false;
@@ -363,6 +432,18 @@ export function stopBaseBatch(): void {
     ctaRow.hidden = false;
     ctaRow.classList.remove('waiting');
   }
+}
+
+function canContinueBatch(packKey: string): boolean {
+  return (save.packs[packKey] ?? 0) > 0 && (app.batchRemainingLimit === null || app.batchRemainingLimit > 0);
+}
+
+function resetBatchTracker(limit: number | null): void {
+  app.batchRemainingLimit = limit;
+  app.batchHistory = [];
+  app.batchHighlights = new Map();
+  app.batchStartLevel = save.level.lv;
+  app.batchLevelBannerSeen = false;
 }
 
 export function batchVisualFinished(cue: SoundCue, quick = false): void {
@@ -408,17 +489,31 @@ export function presentBatchCard(person: Person): void {
 
 function showBatchCard(person: Person, packKey: string): void {
   app.hooks.checkTrophies();
-  app.batchOpening = (save.packs[packKey] ?? 0) > 0;
-  if (!app.batchOpening) app.batchPackKey = null;
+  app.batchOpening = canContinueBatch(packKey);
+  if (!app.batchOpening) {
+    app.batchPackKey = null;
+    app.batchRemainingLimit = null;
+    baseBatchButton.disabled = false;
+    if (app.batchHistory.length > 1) {
+      const levelRange =
+        app.batchStartLevel !== null && save.level.lv > app.batchStartLevel
+          ? { from: app.batchStartLevel, to: save.level.lv }
+          : null;
+      app.hooks.renderSpread(app.batchHistory, packKey, app.batchHighlights, false, {
+        isSummary: true,
+        levelRange,
+      });
+      return;
+    }
+  }
   presentBatchCard(person);
-  if (!app.batchOpening) baseBatchButton.disabled = false;
 }
 
 function advanceBaseBatch(): void {
   app.batchTimer = 0;
   if (!app.batchOpening || app.screen !== 'result' || document.hidden) return;
   const targetPack = app.batchPackKey ?? BASIC_PACK;
-  if (save.currentPack !== targetPack || !hasPack()) {
+  if (save.currentPack !== targetPack || !canContinueBatch(targetPack)) {
     stopBaseBatch();
     return;
   }
@@ -431,7 +526,7 @@ function advanceBaseBatch(): void {
     const collected = collectPendingPack(true);
     app.pending = null;
     if (collected.people.length > 1 && prefs.multiCardSpread) {
-      app.hooks.renderSpread(collected.people, collected.packKey, collected.newKeys, true);
+      app.hooks.renderSpread(collected.people, collected.packKey, collected.highlights, true);
     } else {
       showBatchCard(collected.person, collected.packKey);
     }
@@ -510,14 +605,14 @@ interface CollectedPack {
   person: Person;
   people: Person[];
   packKey: string;
-  newKeys: Set<string>;
+  highlights: Map<string, CardHighlight>;
 }
 
 const BATCH_SPREAD_WAVE = 5;
 let batchNeedsSettle = false;
 
 function collectPendingPack(batch = false): CollectedPack {
-  const prevKeys = new Set(save.keys);
+  syncDiscoveryCache();
   let person = app.pending!;
   const queuePeople: Person[] = [];
   const packKey = save.pending?.pack ?? save.currentPack;
@@ -563,9 +658,18 @@ function collectPendingPack(batch = false): CollectedPack {
       save.currentPack = ownedPacks()[0] ?? BASIC_PACK;
     }
   }
+  if (batch && app.batchRemainingLimit !== null) {
+    app.batchRemainingLimit = Math.max(0, app.batchRemainingLimit - 1);
+  }
   save.pending = null;
   const people = [person, ...queuePeople];
-  const newKeys = new Set(people.map((p) => personKey(p)).filter((k) => !prevKeys.has(k)));
+  const highlights = computePackHighlights(people);
+  if (batch) {
+    app.batchHistory.push(...people);
+    highlights.forEach((v, k) => {
+      if (!app.batchHighlights.has(k)) app.batchHighlights.set(k, v);
+    });
+  }
   const tiers = people.map((p) => p.tier);
   app.hooks.trophyOnPack(packKey, people);
   pityAfterPack(people);
@@ -577,7 +681,7 @@ function collectPendingPack(batch = false): CollectedPack {
   }
   storeSave();
   counters();
-  return { person, people, packKey, newKeys };
+  return { person, people, packKey, highlights };
 }
 
 function collectSpreadWave(batch: boolean): CollectedPack {
@@ -585,10 +689,10 @@ function collectSpreadWave(batch: boolean): CollectedPack {
   if (!batch || !prefs.multiCardSpread || first.people.length !== 1) return first;
   const targetPack = first.packKey;
   const people = first.people.slice();
-  const newKeys = new Set(first.newKeys);
+  const highlights = new Map(first.highlights);
   while (
     people.length < BATCH_SPREAD_WAVE &&
-    (save.packs[targetPack] ?? 0) > 0 &&
+    canContinueBatch(targetPack) &&
     save.currentPack === targetPack
   ) {
     app.pending = null;
@@ -597,7 +701,9 @@ function collectSpreadWave(batch: boolean): CollectedPack {
     const next = collectPendingPack(true);
     app.pending = null;
     people.push(...next.people);
-    next.newKeys.forEach((k) => newKeys.add(k));
+    next.highlights.forEach((v, k) => {
+      if (!highlights.has(k)) highlights.set(k, v);
+    });
   }
   app.revealQueue = [];
   app.revealTotal = people.length;
@@ -605,7 +711,7 @@ function collectSpreadWave(batch: boolean): CollectedPack {
     person: people[0],
     people,
     packKey: targetPack,
-    newKeys,
+    highlights,
   };
 }
 
@@ -615,7 +721,7 @@ function finishPack(): void {
   pouch.setAttribute('aria-busy', 'true');
   const isBatch = app.batchOpening;
   const collected = collectSpreadWave(isBatch);
-  const { person, people, packKey, newKeys } = collected;
+  const { person, people, packKey, highlights } = collected;
   const rect = pouch.getBoundingClientRect();
   stage.classList.add('opening');
   pack3d.flyStart = performance.now();
@@ -636,12 +742,13 @@ function finishPack(): void {
     try {
       const useSpread = prefs.multiCardSpread && (people.length > 1 || isBatch);
       if (useSpread) {
-        if (isBatch && (save.packs[packKey] ?? 0) < 1) {
+        if (isBatch && !canContinueBatch(packKey)) {
           app.batchOpening = false;
           app.batchPackKey = null;
+          app.batchRemainingLimit = null;
           baseBatchButton.disabled = false;
         }
-        app.hooks.renderSpread(people, packKey, newKeys, isBatch);
+        app.hooks.renderSpread(people, packKey, highlights, isBatch);
       } else if (isBatch) {
         showBatchCard(person, packKey);
       } else {
@@ -660,16 +767,88 @@ function finishPack(): void {
   }
 }
 
-export function openNextFromSpread(batch = false): void {
+function launchBatchFromHome(limit: number | null): void {
+  if (
+    app.batchOpening ||
+    app.opening ||
+    app.swapping ||
+    app.grip ||
+    app.chestBusy ||
+    app.screen !== 'home' ||
+    !canBatchOpen()
+  ) {
+    return;
+  }
+  resetBatchTracker(limit);
+  app.batchOpening = true;
+  app.batchPackKey = save.currentPack;
+  baseBatchButton.disabled = true;
+  try {
+    dismissGuide();
+    cancelTearFrame();
+    createPending();
+    animateTear();
+  } catch (e) {
+    console.warn('Batch opening interrupted', e);
+    recoverPackInput();
+  }
+}
+
+let pendingBatchAction: ((limit: number | null) => void) | null = null;
+
+function promptBatchConfirm(packKey: string, count: number, onConfirm: (limit: number | null) => void): void {
+  if (prefs.skipBatchConfirm || count < 3) {
+    onConfirm(null);
+    return;
+  }
+  pendingBatchAction = onConfirm;
+  const name = safe(packKind(packKey).name);
+  const fiveBtn = count > 5 ? `<button type="button" class="claim batch-opt-five" data-batch-go="5">先开 5 包</button>` : '';
+  const allLabel = count > 5 ? `全部连开 ×${count}` : `确认连开 ×${count}`;
+  openDialog(
+    '连抽确认',
+    `<div class="batch-confirm">
+      <p class="batch-confirm-lead">即将连续开启「${name}」，当前库存 ×${count}。</p>
+      <p class="batch-confirm-sub">连抽结束后会展示本次全部卡片汇总。</p>
+      <label class="batch-confirm-check"><input type="checkbox" id="batchSkipConfirm"><span>下次不再提示</span></label>
+      <div class="batch-confirm-actions">
+        ${fiveBtn}
+        <button type="button" class="claim batch-opt-all" data-batch-go="all">${allLabel}</button>
+        <button type="button" class="batch-opt-cancel" data-batch-cancel>取消</button>
+      </div>
+    </div>`,
+  );
+  if (getLang() !== 'zh') trNode(byId('dialogBody'));
+}
+
+export function openNextFromSpread(batch = false, startFreshBatch = false): void {
   const targetPack = app.spread?.packKey ?? save.currentPack;
   if (!targetPack || (save.packs[targetPack] ?? 0) < 1) {
     stopBaseBatch();
     app.hooks.prepareNext();
     return;
   }
+  if (batch && startFreshBatch) {
+    const count = save.packs[targetPack] ?? 0;
+    promptBatchConfirm(targetPack, count, (limit) => {
+      resetBatchTracker(limit);
+      openNextFromSpread(true, false);
+    });
+    return;
+  }
+  if (batch && !canContinueBatch(targetPack)) {
+    stopBaseBatch();
+    return;
+  }
   if (save.currentPack !== targetPack) {
     save.currentPack = targetPack;
     storeSave();
+  }
+  if (!batch) {
+    app.batchHistory = [];
+    app.batchHighlights = new Map();
+    app.batchStartLevel = null;
+    app.batchLevelBannerSeen = false;
   }
   app.batchOpening = batch;
   app.batchPackKey = batch ? targetPack : null;
@@ -686,12 +865,13 @@ export function openNextFromSpread(batch = false): void {
     sfx('burst', best);
     const useSpread = prefs.multiCardSpread && (collected.people.length > 1 || batch);
     if (useSpread) {
-      if (batch && (save.packs[collected.packKey] ?? 0) < 1) {
+      if (batch && !canContinueBatch(collected.packKey)) {
         app.batchOpening = false;
         app.batchPackKey = null;
+        app.batchRemainingLimit = null;
         baseBatchButton.disabled = false;
       }
-      app.hooks.renderSpread(collected.people, collected.packKey, collected.newKeys, batch);
+      app.hooks.renderSpread(collected.people, collected.packKey, collected.highlights, batch);
     } else if (batch) {
       showBatchCard(collected.person, collected.packKey);
     } else {
@@ -707,16 +887,22 @@ export function openNextFromSpread(batch = false): void {
 export function prepareNext(playChargeFn: () => void): void {
   if (app.opening || app.batchOpening) return;
   const fromBatch = batchNeedsSettle || (app.screen === 'result' && app.resultSource === 'batch');
+  const suppressBatchModal = fromBatch && app.batchLevelBannerSeen;
   batchNeedsSettle = false;
   if (fromBatch) clearBatchPlayback();
   app.hooks.clearSpread();
   app.batchPackKey = null;
+  app.batchRemainingLimit = null;
+  app.batchHistory = [];
+  app.batchHighlights = new Map();
+  app.batchStartLevel = null;
+  app.batchLevelBannerSeen = false;
   endCeremony();
   app.revealQueue = [];
   renderCardStack(0);
   show('home');
   if (fromBatch) {
-    app.hooks.settleBatchHome();
+    app.hooks.settleBatchHome(suppressBatchModal);
   }
   syncCurrentPack();
   app.hooks.checkTrophies();
@@ -741,10 +927,30 @@ export function bindPackOpenerEvents(playChargeFn: () => void): void {
   app.hooks.batchVisualFinished = batchVisualFinished;
   app.hooks.presentBatchCard = presentBatchCard;
   app.hooks.stopBaseBatch = stopBaseBatch;
-  app.hooks.openNextFromSpread = openNextFromSpread;
+  app.hooks.openNextFromSpread = (batch = false) => openNextFromSpread(batch, batch && !app.batchOpening);
 
   getDialog().addEventListener('click', (event) => {
-    if (!(event.target as Element).closest('[data-past]')) return;
+    const target = event.target as Element;
+    const batchGo = target.closest<HTMLElement>('[data-batch-go]');
+    if (batchGo) {
+      const skip = (document.getElementById('batchSkipConfirm') as HTMLInputElement | null)?.checked;
+      if (skip) savePrefs({ skipBatchConfirm: true });
+      const raw = batchGo.dataset.batchGo;
+      const limit = raw === 'all' ? null : Number(raw);
+      const run = pendingBatchAction;
+      pendingBatchAction = null;
+      getDialog().close();
+      sfx('tick');
+      run?.(Number.isFinite(limit) ? limit : null);
+      return;
+    }
+    if (target.closest('[data-batch-cancel]')) {
+      pendingBatchAction = null;
+      sfx('tick');
+      getDialog().close();
+      return;
+    }
+    if (!target.closest('[data-past]')) return;
     const name = (byId('pastInput') as HTMLInputElement).value.trim();
     if (!name) return;
     app.pastName = name;
@@ -774,18 +980,8 @@ export function bindPackOpenerEvents(playChargeFn: () => void): void {
     ) {
       return;
     }
-    app.batchOpening = true;
-    app.batchPackKey = save.currentPack;
-    baseBatchButton.disabled = true;
-    try {
-      dismissGuide();
-      cancelTearFrame();
-      createPending();
-      animateTear();
-    } catch (e) {
-      console.warn('Batch opening interrupted', e);
-      recoverPackInput();
-    }
+    const count = shownCount(save.currentPack);
+    promptBatchConfirm(save.currentPack, count, (limit) => launchBatchFromHome(limit));
   });
 
   batchStopButton.addEventListener('click', () => {

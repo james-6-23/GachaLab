@@ -107,6 +107,14 @@ delete enPack.wishMap;})();
   enPack.pats.goldLv = 'Free at level $1';
   enPack.pats.giftQuota = 'Gifts claimed today: $1 / $2';
   enPack.pats.birthplace = 'Born in $1';
+  enPack.pats.marketAria = 'Market ($1 available)';
+  enPack.pats.scoreAria = 'Rating $1, see card rank';
+  enPack.pats.firstTier = '1st $1';
+  enPack.pats.batchLead = 'Open "$1" in a batch (×$2 in stock).';
+  enPack.pats.batchAllBtn = 'Open all ×$1';
+  enPack.pats.batchConfirmBtn = 'Open ×$1';
+  enPack.pats.batchTitle = '$1 · Summary';
+  enPack.pats.plusChests = '+$1 chests';
   Object.assign(enPack.words, {
     '今日礼物已领完': 'Daily gift limit reached',
     '关于': 'About',
@@ -143,6 +151,8 @@ delete enPack.wishMap;})();
     '单张堆叠': 'One by one',
     '快速模式保留高稀有度演出': 'Keep SSR/UR celebration in Fast Mode',
     '抽到 SSR / UR 时仍呈现闪耀庆典': 'Still play special sparkle showcase for SSR & UR pulls',
+    '连抽前二次确认': 'Confirm before batch opening',
+    '连续开启 3 包以上前弹出确认并可选择 5 连抽': 'Ask before opening 3+ packs and offer a 5-pack option',
     '游戏音效': 'Sound effects',
     '开包撕纸、翻卡铃音与升级音效': 'Pack tearing, card chimes, and level-up fanfare',
     '连开全部': 'Open all',
@@ -153,6 +163,34 @@ delete enPack.wishMap;})();
     '返回平铺': 'Back to spread',
     '翻开卡片': 'Flip card',
     '点击卡片查看完整档案 · Space 继续 · Esc 返回': 'Click any card for full profile · Space next · Esc back',
+    '评分': 'Score',
+    '综合评分': 'Overall rating',
+    '综合评分 · 点击查看全人类排名': 'Overall rating · click to see rank among all humans',
+    '历史名人': 'Historical',
+    '新地区': 'New region',
+    '连抽确认': 'Batch Open',
+    '连抽结束后会展示本次全部卡片汇总。': 'A full summary of all cards drawn will be shown at the end.',
+    '下次不再提示': "Don't ask again",
+    '先开 5 包': 'Open 5 packs',
+    '取消': 'Cancel',
+    '按稀有度': 'By rarity',
+    '按顺序': 'Draw order',
+    '汇总排序': 'Sort summary',
+    '升级啦！': 'Level up!',
+    '查看概率变化': 'See odds',
+    '查看本次全部汇总': 'View full summary',
+    '觉得演出偏长？可开启快速模式': 'Reveal feel long? Try Fast Mode',
+    '开启': 'Turn on',
+    '卡包已开完，你有': 'Out of packs! You have',
+    '个升级宝箱': 'level chests',
+    '开启宝箱': 'Open chests',
+    '当前库存已空，市场有免费卡包等你领取': 'Out of packs — free packs await in the Market',
+    '去市场领取': 'Claim in Market',
+    '卡包冷却中': 'Packs recharging',
+    '基础包刷新': 'Basic packs in',
+    '基础包已就绪': 'Basic packs ready',
+    '去市场看看': 'Open Market',
+    '逛逛图鉴': 'Browse Collection',
   });
 
   // Warren Buffett wishes

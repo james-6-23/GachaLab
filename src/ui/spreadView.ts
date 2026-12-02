@@ -24,7 +24,7 @@ import {
   urSplash,
   VIVID_TIER_COLORS,
 } from '@/render/effects';
-import { app, byId, motion } from '@/ui/appContext';
+import { app, byId, motion, type CardHighlight } from '@/ui/appContext';
 import { trNode } from '@/ui/i18nDom';
 import { getLang } from '@/core/i18n';
 import { counters, mainViewport, show, toggleFavorite, updateFavoriteButton } from '@/ui/views';
@@ -38,6 +38,8 @@ const spreadSummary = byId('spreadSummary');
 const spreadGrid = byId('spreadGrid');
 const spreadRevealAllBtn = byId<HTMLButtonElement>('spreadRevealAll');
 const spreadBatchStopBtn = byId<HTMLButtonElement>('spreadBatchStop');
+const spreadSortToggle = byId('spreadSortToggle');
+const spreadLevelBanner = byId('spreadLevelBanner');
 const spreadActions = byId('spreadActions');
 const spreadPrimaryBtn = byId<HTMLButtonElement>('spreadPrimaryBtn');
 const spreadBatchBtn = byId<HTMLButtonElement>('spreadBatchBtn');
@@ -77,7 +79,10 @@ export function clearSpread(): void {
   frame.classList.remove('shake-1', 'shake-2');
   app.spread = null;
   spreadStage.hidden = true;
-  resultView.classList.remove('is-spread');
+  spreadLevelBanner.hidden = true;
+  spreadLevelBanner.innerHTML = '';
+  spreadSortToggle.hidden = true;
+  resultView.classList.remove('is-spread', 'is-summary');
   if (document.body.dataset.resultMode === 'spread') {
     delete document.body.dataset.resultMode;
   }
@@ -361,6 +366,126 @@ function setupSpreadTwinkles(): void {
   });
 }
 
+let spreadPaintEpoch = 0;
+
+function orderedSpreadIndices(people: Person[], mode: 'rarity' | 'order'): number[] {
+  const indices = people.map((_, i) => i);
+  if (mode === 'order') return indices;
+  return indices.sort((a, b) => {
+    const pa = people[a];
+    const pb = people[b];
+    return (
+      pb.tier - pa.tier ||
+      Number(!!pb.historical) - Number(!!pa.historical) ||
+      pb.score - pa.score ||
+      a - b
+    );
+  });
+}
+
+function renderSpreadLevelBanner(): void {
+  const session = app.spread;
+  const range = session?.levelRange;
+  if (!session || !range || range.to <= range.from) {
+    spreadLevelBanner.hidden = true;
+    spreadLevelBanner.innerHTML = '';
+    return;
+  }
+  const gained = range.to - range.from;
+  app.batchLevelBannerSeen = true;
+  spreadLevelBanner.innerHTML = `
+    <span class="slb-badge" aria-hidden="true">${icon('sparkle')}</span>
+    <span class="slb-copy"><strong>升级啦！</strong><span>Lv.${range.from} → Lv.${range.to}</span><em class="slb-chest">+${gained} 宝箱</em></span>
+    <button type="button" class="slb-btn" data-level-diff="${range.from}:${range.to}">查看概率变化</button>
+  `;
+  spreadLevelBanner.hidden = false;
+  if (getLang() !== 'zh') trNode(spreadLevelBanner);
+}
+
+function paintSpreadCards(instantFaceUp: boolean): void {
+  const session = app.spread;
+  if (!session) return;
+  const epoch = ++spreadPaintEpoch;
+  const sortMode = session.summarySort ?? 'order';
+  const indices = orderedSpreadIndices(session.people, sortMode);
+  const favored = new Set(save.favorites);
+  spreadGrid.dataset.count = String(session.people.length);
+  spreadGrid.innerHTML = indices
+    .map((idx, pos) => {
+      const p = session.people[idx];
+      const grade = RARITIES[p.tier].key;
+      const key = personKey(p);
+      const isFav = favored.has(key);
+      const favLabel = isFav ? '取消收藏' : '收藏档案';
+      const hl = session.highlights.get(key);
+      const badgeMarkup = hl
+        ? `<span class="spread-new spread-badge--${hl.kind}">${safe(hl.label)}</span>`
+        : '';
+      const extraTags = p.tags.length > 2 ? `<span class="spread-tag-more">+${p.tags.length - 2}</span>` : '';
+      const topTags =
+        p.tags
+          .slice(0, 2)
+          .map((t) => {
+            const tGrade = RARITIES[t.tier].key;
+            return `<span class="ability-tag ${tGrade}"><b>${tGrade}</b><span>${ABILITIES[t.i].name}</span></span>`;
+          })
+          .join('') + extraTags;
+      const originLine = birthplaceMarkup(p) + (p.era ? ` · <span>${safe(p.era)}</span>` : '');
+      const metaLine = `<span>${calendar(p.year)}</span> · <span>${formatShortAge(p.age)}</span>${p.role ? ` · <span>${safe(p.role)}</span>` : ''}`;
+      const famousClass = p.historical ? ' is-famous' : '';
+      const flippedClass = instantFaceUp || session.revealed[idx] ? ' is-flipped is-instant' : '';
+      return `<article class="spread-card rarity-frame ${grade} pre-${grade}${famousClass}${flippedClass}" data-spread-idx="${idx}" data-tier="${p.tier}" style="--i:${Math.min(pos, 15)}" role="listitem">
+        <div class="spread-card-inner">
+          <button type="button" class="spread-face spread-back" data-spread-flip="${idx}" aria-label="翻开卡片">
+            <span class="spread-back-glow" aria-hidden="true"></span>
+            <span class="spread-back-badge" aria-hidden="true">${idx + 1}</span>
+          </button>
+          <div class="spread-face spread-front">
+            ${p.tier === 3 ? `<div class="twinkles" aria-hidden="true">${'<i></i>'.repeat(7)}</div>` : ''}
+            ${p.tier === 4 ? `<div class="ur-motes" aria-hidden="true">${SPREAD_UR_MOTES}</div>` : ''}
+            <button type="button" class="spread-open" data-spread-inspect="${idx}">
+              <span class="spread-thumb">
+                <canvas width="336" height="176" aria-hidden="true"></canvas>
+                <span class="spread-thumb-meta">${serial(p)}${badgeMarkup}</span>
+              </span>
+              <span class="spread-body">
+                <span class="spread-name-row">
+                  <span class="rarity spread-grade ${grade}">${grade}</span>
+                  <strong class="spread-name">${safe(nameOf(p, save.nameOverrides))}</strong>
+                  <span class="spread-score" title="综合评分"><small>评分</small><b>${p.score}</b></span>
+                </span>
+                <small class="spread-origin">${originLine}</small>
+                <small class="spread-meta">${metaLine}</small>
+                ${p.wish ? `<span class="spread-wish">「${safe(p.wish)}」</span>` : ''}
+                ${topTags ? `<span class="spread-tags">${topTags}</span>` : ''}
+              </span>
+            </button>
+            <button type="button" class="spread-fav favorite" data-spread-fav="${key}" aria-pressed="${isFav}" aria-label="${favLabel}" title="${favLabel}">${icon('heart')}</button>
+          </div>
+        </div>
+      </article>`;
+    })
+    .join('');
+
+  if (getLang() !== 'zh') trNode(spreadGrid);
+
+  const canvases = Array.from(spreadGrid.querySelectorAll('canvas'));
+  const immediate = Math.min(8, canvases.length);
+  for (let i = 0; i < immediate; i++) {
+    portrait(canvases[i], session.people[indices[i]]);
+  }
+  if (canvases.length > immediate) {
+    (async () => {
+      for (let i = immediate; i < canvases.length; i++) {
+        if (i % 6 === 0) await new Promise((r) => setTimeout(r, 0));
+        if (epoch !== spreadPaintEpoch || !canvases[i].isConnected) return;
+        portrait(canvases[i], session.people[indices[i]]);
+      }
+    })();
+  }
+  setupSpreadTwinkles();
+}
+
 function updateSpreadHeader(): void {
   const session = app.spread;
   if (!session) return;
@@ -369,16 +494,27 @@ function updateSpreadHeader(): void {
   const allDone = revealedCount >= total;
 
   const sameLeft = save.packs[session.packKey] ?? 0;
+  const limitLeft = app.batchRemainingLimit;
+  const shownLeft = limitLeft !== null ? Math.min(sameLeft, limitLeft) : sameLeft;
   spreadProgress.textContent = `${revealedCount} / ${total}`;
   spreadProgress.hidden = allDone;
   spreadRevealAllBtn.hidden = allDone;
-  spreadBatchStopBtn.hidden = !app.batchOpening || sameLeft < 1;
+  spreadBatchStopBtn.hidden = !app.batchOpening || shownLeft < 1;
+
+  const showSort = allDone && !app.batchOpening && total > 1;
+  spreadSortToggle.hidden = !showSort;
+  if (showSort) {
+    const mode = session.summarySort ?? 'order';
+    spreadSortToggle.querySelectorAll<HTMLButtonElement>('[data-spread-sort]').forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.spreadSort === mode));
+    });
+  }
 
   const leftPill = spreadTitle.querySelector<HTMLElement>('.spread-pack-left');
   if (leftPill) {
-    leftPill.hidden = !app.batchOpening || sameLeft < 1;
+    leftPill.hidden = !app.batchOpening || shownLeft < 1;
     const num = leftPill.querySelector('b');
-    if (num) num.textContent = `×${sameLeft}`;
+    if (num) num.textContent = `×${shownLeft}`;
   }
 
   if (allDone) {
@@ -408,7 +544,13 @@ function updateSpreadActions(): void {
   const hasMoreSame = sameLeft > 0;
   spreadActions.hidden = app.batchOpening;
 
-  if (hasMoreSame) {
+  const hasLargerBatchHistory = !session.isSummary && app.batchHistory.length > session.people.length;
+  if (hasLargerBatchHistory) {
+    spreadPrimaryBtn.dataset.action = 'summary';
+    spreadPrimaryBtn.innerHTML = `<span class="lead">${icon('star')}</span><span>查看本次全部汇总</span><b class="spread-btn-count">${app.batchHistory.length}张</b><span class="arrow">${icon('arrow')}</span>`;
+    spreadBatchBtn.hidden = true;
+    spreadBackBtn.hidden = false;
+  } else if (hasMoreSame) {
     spreadPrimaryBtn.dataset.action = 'next-pack';
     spreadPrimaryBtn.innerHTML = `<span class="lead">${icon('star')}</span><span>再开一包</span><b class="spread-btn-count">×${sameLeft}</b><span class="arrow">${icon('arrow')}</span>`;
     spreadBatchBtn.hidden = sameLeft < 2;
@@ -423,6 +565,25 @@ function updateSpreadActions(): void {
   if (getLang() !== 'zh') trNode(spreadActions);
 }
 
+function finishBatchToSummary(session: NonNullable<typeof app.spread>): void {
+  app.hooks.checkTrophies();
+  const levelRange =
+    app.batchStartLevel !== null && save.level.lv > app.batchStartLevel
+      ? { from: app.batchStartLevel, to: save.level.lv }
+      : null;
+  if (app.batchHistory.length > session.people.length) {
+    renderSpread(app.batchHistory, session.packKey, app.batchHighlights, false, {
+      isSummary: true,
+      levelRange,
+    });
+    return;
+  }
+  session.levelRange = levelRange;
+  renderSpreadLevelBanner();
+  updateSpreadHeader();
+  updateSpreadActions();
+}
+
 function onSpreadAllRevealed(): void {
   const session = app.spread;
   if (!session) return;
@@ -432,17 +593,30 @@ function onSpreadAllRevealed(): void {
   updateSpreadHeader();
   updateSpreadActions();
   const best = Math.max(...session.people.map((p) => p.tier));
-  if (best >= 2) {
+  if (best >= 2 && !session.isSummary) {
     scheduleSpread(() => {
       if (isSpreadActive()) sfx('spreadFinale', best);
     }, 180);
   }
   if (!app.batchOpening) {
-    app.hooks.checkTrophies();
+    if (app.batchHistory.length > 0 && !session.isSummary) {
+      const wait = motion.matches || app.batchHistory.length <= session.people.length ? 0 : isFastMode() ? 520 : 900;
+      if (wait === 0) finishBatchToSummary(session);
+      else {
+        scheduleSpread(() => {
+          if (isSpreadActive() && app.spread === session && !app.batchOpening) {
+            finishBatchToSummary(session);
+          }
+        }, wait);
+      }
+    } else {
+      app.hooks.checkTrophies();
+    }
     return;
   }
   const sameLeft = save.packs[session.packKey] ?? 0;
-  if (sameLeft > 0) {
+  const canMore = sameLeft > 0 && (app.batchRemainingLimit === null || app.batchRemainingLimit > 0);
+  if (canMore) {
     const dwell =
       best >= 3 && prefs.keepHighCeremony
         ? isFastMode()
@@ -457,8 +631,15 @@ function onSpreadAllRevealed(): void {
     }, dwell);
   } else {
     app.hooks.stopBaseBatch();
-    updateSpreadHeader();
-    updateSpreadActions();
+    const wait = motion.matches ? 0 : isFastMode() ? 520 : 900;
+    if (wait === 0) finishBatchToSummary(session);
+    else {
+      scheduleSpread(() => {
+        if (isSpreadActive() && app.spread === session && !app.batchOpening) {
+          finishBatchToSummary(session);
+        }
+      }, wait);
+    }
   }
 }
 
@@ -526,7 +707,7 @@ function scheduleNextAutoFlip(): void {
   performFlip();
 }
 
-export function revealAllSpread(): void {
+export function revealAllSpread(userTriggered = false): void {
   const session = app.spread;
   if (!session || !isSpreadActive()) return;
   clearSpreadTimers();
@@ -538,6 +719,7 @@ export function revealAllSpread(): void {
     if (!done) remaining.push(i);
   });
   if (!remaining.length) return;
+  if (userTriggered) app.hooks.noteFastSkip();
   const best = Math.max(...remaining.map((i) => session.people[i].tier));
   const hasFamous = remaining.some((i) => !!session.people[i].historical);
   sfx('spreadFlip', best);
@@ -570,11 +752,13 @@ export function restoreSpread(): void {
     return;
   }
   endCeremony();
-  app.resultSource = session.batch ? 'batch' : 'home';
+  app.resultSource = session.batch || session.isSummary ? 'batch' : 'home';
   document.body.dataset.resultMode = 'spread';
   resultView.classList.add('is-spread');
+  resultView.classList.toggle('is-summary', !!session.isSummary);
   spreadStage.hidden = false;
   syncSpreadFavorites();
+  renderSpreadLevelBanner();
   updateSpreadHeader();
   updateSpreadActions();
   show('result');
@@ -583,102 +767,57 @@ export function restoreSpread(): void {
 export function renderSpread(
   people: Person[],
   packKey: string,
-  newKeys: Set<string>,
+  highlights: Map<string, CardHighlight>,
   batch = false,
+  opts?: { isSummary?: boolean; levelRange?: { from: number; to: number } | null },
 ): void {
   clearSpreadTimers();
   endCeremony();
   clearTransientFx();
   prepareCardBackArt();
 
+  const isSummary = !!opts?.isSummary;
   const session = {
     people: people.slice(),
     packKey,
-    newKeys,
-    revealed: people.map(() => false),
+    highlights: new Map(highlights),
+    revealed: people.map(() => isSummary),
     batch,
+    isSummary,
+    summarySort: (isSummary ? 'rarity' : 'order') as 'rarity' | 'order',
+    levelRange: opts?.levelRange ?? null,
   };
   app.spread = session;
   app.viewed = people[0] ?? null;
-  app.resultSource = batch ? 'batch' : 'home';
+  app.resultSource = batch || isSummary ? 'batch' : 'home';
   app.revealQueue = [];
   app.revealTotal = people.length;
 
   const kind = packKind(packKey);
   const totalCards = people.length;
   const sameLeft = save.packs[packKey] ?? 0;
-  spreadTitle.innerHTML = `<span class="spread-pack-name">${safe(kind.name)}</span><span class="spread-pack-count">${totalCards}张</span><span class="spread-pack-left"${!app.batchOpening || sameLeft < 1 ? ' hidden' : ''}><span>剩余</span><b>×${sameLeft}</b></span>`;
-  spreadGrid.dataset.count = String(people.length);
+  const titleLabel = isSummary ? `${safe(kind.name)} · 连抽汇总` : safe(kind.name);
+  spreadTitle.innerHTML = `<span class="spread-pack-name">${titleLabel}</span><span class="spread-pack-count">${totalCards}张</span><span class="spread-pack-left"${!app.batchOpening || sameLeft < 1 ? ' hidden' : ''}><span>剩余</span><b>×${sameLeft}</b></span>`;
+  if (getLang() !== 'zh') trNode(spreadTitle);
 
-  const favored = new Set(save.favorites);
-  spreadGrid.innerHTML = people
-    .map((p, i) => {
-      const grade = RARITIES[p.tier].key;
-      const key = personKey(p);
-      const isFav = favored.has(key);
-      const favLabel = isFav ? '取消收藏' : '收藏档案';
-      const isNew = newKeys.has(key);
-      const extraTags = p.tags.length > 2 ? `<span class="spread-tag-more">+${p.tags.length - 2}</span>` : '';
-      const topTags =
-        p.tags
-          .slice(0, 2)
-          .map((t) => {
-            const tGrade = RARITIES[t.tier].key;
-            return `<span class="ability-tag ${tGrade}"><b>${tGrade}</b><span>${ABILITIES[t.i].name}</span></span>`;
-          })
-          .join('') + extraTags;
-      const originLine = birthplaceMarkup(p) + (p.era ? ` · <span>${safe(p.era)}</span>` : '');
-      const metaLine = `<span>${calendar(p.year)}</span> · <span>${formatShortAge(p.age)}</span>${p.role ? ` · <span>${safe(p.role)}</span>` : ''}`;
-      const famousClass = p.historical ? ' is-famous' : '';
-      return `<article class="spread-card rarity-frame ${grade} pre-${grade}${famousClass}" data-spread-idx="${i}" data-tier="${p.tier}" style="--i:${i}" role="listitem">
-        <div class="spread-card-inner">
-          <button type="button" class="spread-face spread-back" data-spread-flip="${i}" aria-label="翻开卡片">
-            <span class="spread-back-glow" aria-hidden="true"></span>
-            <span class="spread-back-badge" aria-hidden="true">${i + 1}</span>
-          </button>
-          <div class="spread-face spread-front">
-            ${p.tier === 3 ? `<div class="twinkles" aria-hidden="true">${'<i></i>'.repeat(7)}</div>` : ''}
-            ${p.tier === 4 ? `<div class="ur-motes" aria-hidden="true">${SPREAD_UR_MOTES}</div>` : ''}
-            <button type="button" class="spread-open" data-spread-inspect="${i}">
-              <span class="spread-thumb">
-                <canvas width="336" height="176" aria-hidden="true"></canvas>
-                <span class="spread-thumb-meta">${serial(p)}${isNew ? '<span class="spread-new">NEW</span>' : ''}</span>
-              </span>
-              <span class="spread-body">
-                <span class="spread-name-row">
-                  <span class="rarity spread-grade ${grade}">${grade}</span>
-                  <strong class="spread-name">${safe(nameOf(p, save.nameOverrides))}</strong>
-                  <b class="spread-score">${p.score}</b>
-                </span>
-                <small class="spread-origin">${originLine}</small>
-                <small class="spread-meta">${metaLine}</small>
-                ${p.wish ? `<span class="spread-wish">「${safe(p.wish)}」</span>` : ''}
-                ${topTags ? `<span class="spread-tags">${topTags}</span>` : ''}
-              </span>
-            </button>
-            <button type="button" class="spread-fav favorite" data-spread-fav="${key}" aria-pressed="${isFav}" aria-label="${favLabel}" title="${favLabel}">${icon('heart')}</button>
-          </div>
-        </div>
-      </article>`;
-    })
-    .join('');
-
-  if (getLang() !== 'zh') trNode(spreadStage);
-
-  const canvases = Array.from(spreadGrid.querySelectorAll('canvas'));
-  for (let i = 0; i < canvases.length; i++) {
-    portrait(canvases[i], people[i]);
-  }
-  setupSpreadTwinkles();
+  paintSpreadCards(isSummary);
+  renderSpreadLevelBanner();
 
   document.body.dataset.resultMode = 'spread';
   resultView.classList.add('is-spread');
+  resultView.classList.toggle('is-summary', isSummary);
   spreadStage.hidden = false;
   updateSpreadHeader();
   updateSpreadActions();
   counters();
   show('result');
   mainViewport.scrollTop = 0;
+
+  if (isSummary) {
+    const bestTier = Math.max(...people.map((p) => p.tier));
+    if (bestTier >= 2) sfx('spreadFinale', bestTier);
+    return;
+  }
 
   // Rhythmic card deal-in swooshes + hidden high-tier shimmer tease
   const fast = isFastMode();
@@ -708,7 +847,7 @@ export function renderSpread(
   // Start automatic sequential one-by-one reveal after cards settle on screen.
   scheduleSpread(() => {
     if (!isSpreadActive()) return;
-    if (motion.matches) revealAllSpread();
+    if (motion.matches) revealAllSpread(false);
     else scheduleNextAutoFlip();
   }, dealStartDelay);
 }
@@ -719,11 +858,32 @@ export function bindSpreadEvents(): void {
   app.hooks.clearSpread = clearSpread;
   app.hooks.isSpreadActive = isSpreadActive;
   app.hooks.isSpreadRevealing = isSpreadRevealing;
-  app.hooks.revealAllSpread = revealAllSpread;
+  app.hooks.revealAllSpread = () => revealAllSpread(true);
 
   spreadRevealAllBtn.addEventListener('click', () => {
     if (!isSpreadRevealing()) return;
-    revealAllSpread();
+    revealAllSpread(true);
+  });
+
+  spreadSortToggle.addEventListener('click', (event) => {
+    const btn = (event.target as Element).closest<HTMLButtonElement>('[data-spread-sort]');
+    const session = app.spread;
+    if (!btn || !session || app.batchOpening) return;
+    const mode = btn.dataset.spreadSort === 'rarity' ? 'rarity' : 'order';
+    if (session.summarySort === mode) return;
+    sfx('tick');
+    session.summarySort = mode;
+    paintSpreadCards(true);
+    updateSpreadHeader();
+  });
+
+  spreadLevelBanner.addEventListener('click', (event) => {
+    const btn = (event.target as Element).closest<HTMLButtonElement>('[data-level-diff]');
+    if (!btn) return;
+    const [from, to] = btn.dataset.levelDiff!.split(':').map(Number);
+    if (Number.isFinite(from) && Number.isFinite(to) && to > from) {
+      app.hooks.showLevelDiffDialog(from, to);
+    }
   });
 
   spreadBatchStopBtn.addEventListener('click', () => {
@@ -731,8 +891,13 @@ export function bindSpreadEvents(): void {
     sfx('tick');
     if (!isSpreadRevealing()) clearSpreadTimers();
     app.hooks.stopBaseBatch();
-    updateSpreadHeader();
-    updateSpreadActions();
+    const session = app.spread;
+    if (session && session.revealed.every(Boolean)) {
+      finishBatchToSummary(session);
+    } else {
+      updateSpreadHeader();
+      updateSpreadActions();
+    }
   });
 
   spreadGrid.addEventListener('click', (event) => {
@@ -762,7 +927,7 @@ export function bindSpreadEvents(): void {
         app.hooks.stopBaseBatch();
       }
       sfx('flip');
-      resultView.classList.remove('is-spread');
+      resultView.classList.remove('is-spread', 'is-summary');
       delete document.body.dataset.resultMode;
       spreadStage.hidden = true;
       renderPerson(app.spread.people[idx], 'spread', false);
@@ -772,7 +937,12 @@ export function bindSpreadEvents(): void {
   spreadPrimaryBtn.addEventListener('click', () => {
     if (!isSpreadActive()) return;
     if (isSpreadRevealing()) {
-      revealAllSpread();
+      revealAllSpread(true);
+      return;
+    }
+    if (spreadPrimaryBtn.dataset.action === 'summary' && app.spread) {
+      sfx('tick');
+      finishBatchToSummary(app.spread);
       return;
     }
     if (spreadPrimaryBtn.dataset.action === 'next-pack') {
