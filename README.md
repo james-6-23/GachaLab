@@ -1,8 +1,10 @@
 # GachaLab · 1000亿分之一（1 in 100 Billion）
 
 > 从地球历史上的 1000 亿人类中拆包抽卡，收录跨越纪元与大洲的普通人与历史群星。
+>
+> **原版出处声明**：本项目灵感与核心玩法源自原网站 **[100bcards.com (1 in 100 Billion)](https://100bcards.com)**，在此向原作者致敬，仅供学习交流与扩展体验使用。
 
-基于零框架 TypeScript + Vite 8 + WebGL 3D 渲染构建，内置**三态自适应后端架构**：服务器默认开箱即用 **SQLite**（零外部数据库即可拥有登录、云存档、五维排行榜与 `/admin` 管理后台），兼容 **Supabase**，同时支持在 Cloudflare / Vercel 上零配置纯静态单机运行（与 `100bcards.com` 体验一致）。
+基于零框架 TypeScript + Vite 8 + WebGL 3D 渲染构建，内置**三态自适应后端架构**：服务器默认开箱即用 **SQLite**（零外部数据库即可拥有登录、云存档、五维排行榜与 `/admin` 管理后台），兼容 **Supabase**，同时支持在 Cloudflare / Vercel 上零配置纯静态单机运行（与原网站 [100bcards.com](https://100bcards.com) 体验一致）。
 
 ---
 
@@ -131,3 +133,11 @@ GachaLab/
 ├── docker-compose.yml          # Docker Compose 编排
 └── .github/workflows/docker.yml# GitHub Actions 自动测试与多架构 GHCR 构建
 ```
+
+---
+
+## 致谢与声明
+
+- 本项目核心创意、世界观与基础玩法致敬并源自原网站 **[https://100bcards.com](https://100bcards.com)**。
+- 如需体验官方原版，请直接访问 [https://100bcards.com](https://100bcards.com)。
+- 本仓库仅作二次开发学习、功能扩展（图鉴检索、文明地图、工坊、可选排行榜与自托管部署）用途。
