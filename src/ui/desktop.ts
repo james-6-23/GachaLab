@@ -1,0 +1,180 @@
+import { sfx } from '@/render/audio';
+import { sizeFx } from '@/render/effects';
+import { invalidatePackMetrics, wakePack } from '@/render/pack3d';
+import { app, byId } from '@/ui/appContext';
+import { advanceResult } from '@/ui/cardView';
+import { getDialog } from '@/ui/dialog';
+import { fitDock, fitTitle } from '@/ui/settings';
+
+const TAB_KEYS: Readonly<Record<string, string>> = {
+  '1': 'homeButton',
+  '2': 'binderButton',
+  '3': 'trophyButton',
+  '4': 'marketButton',
+};
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  if (target.isContentEditable) return true;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+}
+
+function isInteractiveFocus(): boolean {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLElement)) return false;
+  if (el.id === 'pouch') return false;
+  return el.tagName === 'BUTTON' || el.tagName === 'A' || el.getAttribute('role') === 'button';
+}
+
+export function bindDesktopInteractions(): void {
+  const dialog = getDialog();
+  const levelDialog = byId('levelDialog');
+  const tray = byId('tray');
+
+  document.addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey || app.chestBusy) return;
+    if (isEditableTarget(event.target)) return;
+
+    // Level-up modal overlay handling
+    if (!levelDialog.hidden) {
+      if (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter') {
+        const ok = document.getElementById('levelDialogOk') as HTMLButtonElement | null;
+        if (ok && !ok.disabled) {
+          event.preventDefault();
+          ok.click();
+        }
+      }
+      return;
+    }
+
+    if (dialog.open) return;
+
+    const key = event.key;
+
+    // Sound mute/unmute
+    if (key === 'm' || key === 'M') {
+      if (event.repeat) return;
+      event.preventDefault();
+      byId('soundButton').click();
+      return;
+    }
+
+    // Escape: stop batch open or return from result card
+    if (key === 'Escape') {
+      if (app.screen === 'result') {
+        event.preventDefault();
+        if (app.batchOpening) {
+          sfx('tick');
+          app.hooks.stopBaseBatch();
+        } else {
+          const back = byId<HTMLButtonElement>('resultBack');
+          if (!back.hidden && !back.disabled) back.click();
+        }
+      }
+      return;
+    }
+
+    // 1..4 tab navigation on workspace screens
+    const tabId = TAB_KEYS[key];
+    if (tabId) {
+      if (
+        event.repeat ||
+        app.screen === 'result' ||
+        app.opening ||
+        app.batchOpening ||
+        document.body.classList.contains('fresh')
+      ) {
+        return;
+      }
+      const btn = byId<HTMLButtonElement>(tabId);
+      if (!btn.hidden && !btn.disabled) {
+        event.preventDefault();
+        btn.click();
+      }
+      return;
+    }
+
+    // Space / Enter primary action
+    if (key === ' ' || key === 'Enter') {
+      if (event.repeat || isInteractiveFocus()) return;
+      if (app.screen === 'home') {
+        if (!app.opening && !app.swapping && !app.grip && !app.batchOpening) {
+          event.preventDefault();
+          byId('pouch').click();
+        }
+        return;
+      }
+      if (app.screen === 'result') {
+        if (app.batchOpening) {
+          event.preventDefault();
+          sfx('tick');
+          app.hooks.stopBaseBatch();
+          return;
+        }
+        const cta = byId('againButton').closest('.cta-row');
+        if (cta && !cta.classList.contains('waiting')) {
+          event.preventDefault();
+          void advanceResult();
+        }
+      }
+      return;
+    }
+
+    // Arrow navigation on result stack & binder pagination
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      if (app.screen === 'result' && !app.batchOpening) {
+        event.preventDefault();
+        void advanceResult(key === 'ArrowRight' ? 1 : -1);
+        return;
+      }
+      if (app.screen === 'binder') {
+        const pager = byId('binderPager');
+        if (!pager.hidden) {
+          const dir = key === 'ArrowLeft' ? '-1' : '1';
+          const btn = pager.querySelector<HTMLButtonElement>(`button[data-page="${dir}"]`);
+          if (btn && !btn.disabled) {
+            event.preventDefault();
+            btn.click();
+          }
+        }
+      }
+      return;
+    }
+
+    // F to favorite viewed card
+    if ((key === 'f' || key === 'F') && app.screen === 'result' && !app.batchOpening && !event.repeat) {
+      const fav = byId<HTMLButtonElement>('favoriteButton');
+      if (!fav.hidden && !fav.disabled) {
+        event.preventDefault();
+        fav.click();
+      }
+    }
+  });
+
+  // Translate vertical mouse wheel to horizontal tray scroll on compact/tablet widths
+  tray.addEventListener(
+    'wheel',
+    (event) => {
+      if (tray.scrollWidth <= tray.clientWidth + 2) return;
+      if (!event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+        event.preventDefault();
+        tray.scrollLeft += event.deltaY;
+      }
+    },
+    { passive: false },
+  );
+
+  // Recalculate 3D foil metrics and typography when crossing the desktop breakpoint
+  const desktopMql = window.matchMedia('(min-width: 960px)');
+  const onBreakpoint = () => {
+    invalidatePackMetrics();
+    sizeFx();
+    fitTitle();
+    fitDock();
+    if (app.screen === 'home') wakePack();
+  };
+  if (typeof desktopMql.addEventListener === 'function') {
+    desktopMql.addEventListener('change', onBreakpoint);
+  }
+}

@@ -1,0 +1,18 @@
+import { NAME_LATIN } from '@/data/names';
+
+// A few hand-made cards: fixed age, rarity UR, chosen talents. Two of them are prehistoric people with oddly familiar names.
+export const SPECIAL_PEOPLE: Record<number, {
+  name?: string;
+  latin?: string;
+  female?: boolean;
+  age: number;
+  life: number;
+  role: string;
+  attr: number[];
+  tags: Array<[string, number]>;
+}> = {
+  11451419198:{age:288,life:61*12,role:'说书人',attr:[88,96,118,152,128,92],tags:[['讲故事',4],['舞蹈',4],['歌唱',3],['运动模仿',3],['感染力',3],['口音模仿',2],['情绪感知',2],['幽默感',2]]},
+  1635859085:{name:'埃伦·里福·马斯可',latin:'Elun Reef Musko',female:false,age:480,life:83*12,role:'制石人',attr:[72,166,58,171,62,124],tags:[['好奇心',4],['创意联想',4],['胆量',3],['毅力',3],['投掷准度',3],['制器',3],['抽象思维',2],['好胜心',2],['工作记忆',2]]},
+  4469487301:{name:'唐纳多·约翰·特朗朴',latin:'Donuld Jon Trumpp',female:false,age:840,life:96*12,role:'交换货物的行商',attr:[96,118,104,176,74,142],tags:[['口才',4],['说服力',4],['感染力',3],['交易',3],['协商',3],['营造',3],['好胜心',3],['胆量',2],['抗压力',2]]},
+};
+for(const sp of Object.values(SPECIAL_PEOPLE))if(sp.latin)NAME_LATIN.set(sp.name!,sp.latin);

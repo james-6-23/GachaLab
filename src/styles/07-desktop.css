@@ -1,0 +1,795 @@
+/* ===== v10: Desktop archival workstation layout & form-factor polish ===== */
+
+/* --- Base / Mobile (<960px): keep mobile DOM & appearance 100% intact --- */
+.home-hero,
+.market-featured {
+  display: contents;
+}
+
+.desk-brand,
+.desk-kbd,
+.desk-hint,
+.desk-result-hint,
+.tray-head,
+.tray-label {
+  display: none;
+}
+
+h1,
+h2 {
+  text-wrap: balance;
+}
+
+.tagline,
+.wish,
+.dialog-body p {
+  text-wrap: pretty;
+}
+
+/* --- Desktop Workstation (>=960px) --- */
+@media (min-width: 960px) {
+  /* 1. Full-viewport 2-column app shell on tab screens */
+  html.tab-layout #frame {
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr);
+    grid-template-areas: 'dock main';
+    max-width: none;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  /* Left indigo-gold archival navigation rail */
+  html.tab-layout #sharedDock {
+    grid-area: dock;
+    position: relative;
+    z-index: 12;
+    width: 252px;
+    max-width: none;
+    height: 100%;
+    margin: 0;
+    padding: 24px 16px 18px;
+    display: flex;
+    flex-direction: column;
+    color: #f3ead6;
+    background:
+      radial-gradient(140% 55% at 50% 0%, #3d3163 0%, transparent 62%),
+      linear-gradient(180deg, #241d3a 0%, #171229 58%, #110d1f 100%);
+    border-right: 1px solid #d9b46a38;
+    box-shadow:
+      16px 0 38px -28px #100b1ec4,
+      inset -1px 0 0 #ffffff0a;
+  }
+
+  .desk-brand {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 2px 6px 20px;
+    border-bottom: 1px solid #d9b46a26;
+  }
+
+  .desk-brand-badge {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    color: #352106;
+    background: linear-gradient(145deg, #fff1c2, #e4b554 62%, #ba8328);
+    box-shadow:
+      inset 0 1px 0 #fffc,
+      0 6px 16px -6px #07040fb0,
+      0 0 0 1px #f6dc9b80;
+  }
+
+  .desk-brand-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .desk-brand-text b {
+    font-size: 16px;
+    font-weight: 750;
+    letter-spacing: 0.06em;
+    color: #f8efd9;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .desk-brand-text small {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    color: #d9b46ab0;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Vertical sidebar navigation (flex overrides inline grid-template-columns from renderDock) */
+  html.tab-layout .shared-dock .home-entries {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    max-width: none;
+    margin: 18px 0 auto;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  html.tab-layout .shared-dock .entry {
+    height: 46px;
+    min-block-size: 46px;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 12px 0 14px;
+    border-radius: 13px;
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #e8dec8c7;
+    overflow: visible;
+    transition:
+      background 0.16s var(--ease),
+      color 0.16s var(--ease),
+      box-shadow 0.16s var(--ease);
+  }
+
+  html.tab-layout .shared-dock .entry + .entry:before {
+    display: none;
+  }
+
+  html.tab-layout .shared-dock .entry-icon,
+  html.tab-layout .shared-dock .entry-icon svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  html.tab-layout .shared-dock .entry .entry-badge {
+    top: -6px;
+    right: -8px;
+  }
+
+  html.tab-layout .shared-dock .entry.selected {
+    color: #fff4d2;
+    background: linear-gradient(135deg, #3c305e, #271f40);
+    box-shadow:
+      inset 0 1px 0 #ffffff1c,
+      inset 0 0 0 1px #e6c27a88,
+      0 10px 20px -14px #090612;
+  }
+
+  html.tab-layout .shared-dock .entry.selected:after {
+    content: '';
+    position: absolute;
+    left: 4px;
+    top: 50%;
+    width: 3px;
+    height: 20px;
+    transform: translateY(-50%);
+    border-radius: 99px;
+    background: linear-gradient(180deg, #ffe8a3, #d9a342);
+    box-shadow: 0 0 8px #f5cb6e80;
+  }
+
+  html.tab-layout .shared-dock .entry.selected .entry-icon,
+  html.tab-layout .shared-dock .entry.selected > span:last-of-type {
+    transform: none;
+  }
+
+  .desk-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: auto;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 5px;
+    border-radius: 6px;
+    font: 700 10.5px/1 ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    letter-spacing: 0;
+    color: #f3ead666;
+    background: #ffffff0c;
+    border: 1px solid #ffffff16;
+    transition: color 0.16s, background 0.16s, border-color 0.16s;
+  }
+
+  .shared-dock .entry.selected .desk-kbd {
+    color: #ffe5a3;
+    background: #e6c27a1f;
+    border-color: #e6c27a52;
+  }
+
+  /* Sidebar utility footer */
+  html.tab-layout .shared-dock .home-foot {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 10px 6px;
+    padding: 14px 0 0;
+    border-top: 1px solid #d9b46a24;
+  }
+
+  html.tab-layout .shared-dock .home-foot .counter {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    justify-self: stretch;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: #ffffff09;
+    box-shadow: inset 0 0 0 1px #ffffff14;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: #d6cee3b8;
+  }
+
+  html.tab-layout .shared-dock .home-foot .counter strong {
+    color: #f6d98e;
+    font-size: 13px;
+  }
+
+  html.tab-layout .shared-dock .home-foot .foot-left {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    gap: 6px;
+  }
+
+  html.tab-layout .shared-dock .home-foot .gift-button {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: end;
+    height: 30px;
+    padding: 0 10px 0 8px;
+    color: #efe5cf;
+    background: #ffffff0e;
+    box-shadow: inset 0 0 0 1px #d9b46a44;
+  }
+
+  html.tab-layout .shared-dock .about-button,
+  html.tab-layout .shared-dock .lang-button {
+    height: 30px;
+    color: #e8dec8d6;
+    background: #ffffff0c;
+    box-shadow: inset 0 0 0 1px #ffffff1f;
+    transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+  }
+
+  html.tab-layout .shared-dock .about-button {
+    width: 30px;
+  }
+
+  html.tab-layout .shared-dock .lang-button:not(.gift-button) {
+    padding: 0 10px 0 8px;
+  }
+
+  /* 2. Floating desktop sound button */
+  .topbar {
+    position: fixed;
+    top: 18px;
+    right: 18px;
+    height: auto;
+    z-index: 20;
+    pointer-events: none;
+  }
+
+  .topbar .tools {
+    display: flex;
+    pointer-events: auto;
+  }
+
+  body.fresh .topbar .tools {
+    visibility: visible;
+  }
+
+  .topbar #soundButton {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #fffdf9eb;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid #d9cdb6;
+    color: #3a3140;
+    box-shadow:
+      0 8px 20px -10px #2a1d1070,
+      inset 0 1px 0 #fff;
+  }
+
+  /* Center floating notifications & level splash over the main workspace */
+  html.tab-layout .trophy-banner,
+  html.tab-layout .level-splash {
+    left: calc(50% + 126px);
+  }
+
+  /* 3. Main workspace scroll viewport */
+  html.tab-layout #frame > main {
+    grid-area: main;
+    min-width: 0;
+    padding: 28px 68px 36px 40px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #221b2528 transparent;
+    scrollbar-gutter: stable;
+    scroll-padding-bottom: 32px;
+    container-type: inline-size;
+    container-name: workspace;
+  }
+
+  html.tab-layout #frame > main::-webkit-scrollbar {
+    display: block;
+    width: 8px;
+  }
+
+  html.tab-layout #frame > main::-webkit-scrollbar-thumb {
+    background: #221b2524;
+    border-radius: 99px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  html.tab-layout #frame > main::-webkit-scrollbar-thumb:hover {
+    background: #221b2540;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  html.tab-layout #frame > main > section:not(#homeView) {
+    padding-top: 4px;
+  }
+
+  /* 4. Home — 2-column Collector's Desk */
+  #homeView {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 32px;
+    align-items: center;
+    max-width: 1120px;
+    width: 100%;
+    min-height: 100%;
+    margin: 0 auto;
+    padding: 4px 0;
+  }
+
+  #homeView:has(.tray-wrap.tray-none),
+  body.fresh #homeView {
+    grid-template-columns: minmax(0, 680px);
+    justify-content: center;
+  }
+
+  .home-hero {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: min(740px, calc(100dvh - 76px));
+    padding: 26px 32px 22px;
+    border-radius: 28px;
+    background: radial-gradient(ellipse at 50% 48%, #ffffffcc 0%, #f8f5ee90 58%, #f1ece166 100%);
+    box-shadow:
+      inset 0 1px 0 #ffffffd9,
+      0 0 0 1px #dfd5c0a8,
+      0 26px 56px -36px #2a1d1055;
+  }
+
+  .home-hero .intro {
+    padding-top: 0;
+  }
+
+  .home-hero .intro h1 {
+    font-size: clamp(34px, 3.6vw, 50px);
+  }
+
+  .home-hero .tagline {
+    margin-top: 8px;
+    font-size: 12.5px;
+    letter-spacing: 0.2em;
+  }
+
+  .home-hero .level-row {
+    width: min(100%, 380px);
+    margin-top: 14px;
+    padding: 8px 14px;
+    border-radius: 16px;
+    background: #fffdf8cc;
+    box-shadow:
+      inset 0 0 0 1px #e4dac6,
+      0 8px 20px -16px #3a2a1a66;
+  }
+
+  .home-hero .stage {
+    flex: 1;
+    min-height: 360px;
+    max-height: 500px;
+  }
+
+  .home-hero .pack-wrap {
+    height: min(86%, 430px);
+  }
+
+  .home-hero .pile-count {
+    left: calc(50% + 148px);
+    bottom: 13%;
+    padding: 5px 14px;
+    font-size: 14px;
+  }
+
+  .home-hero .base-batch {
+    min-height: 40px;
+    padding: 6px 24px;
+    margin: 2px 0 6px;
+    border-radius: 20px;
+    font-size: 13px;
+  }
+
+  .desk-hint {
+    display: block;
+    margin: 4px 0 0;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: var(--dim);
+    opacity: 0.85;
+  }
+
+  /* Right Pack Vault panel */
+  .tray-wrap {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    max-height: min(740px, calc(100dvh - 76px));
+    margin: 0;
+    padding: 18px 16px 16px;
+    border-radius: 24px;
+    background: linear-gradient(180deg, #fffdf9eb, #f3ede1e0);
+    box-shadow:
+      inset 0 1px 0 #fff,
+      0 0 0 1px #ded3bc,
+      0 22px 46px -30px #2a1d1066;
+  }
+
+  .tray-wrap.tray-none,
+  body.fresh .tray-wrap {
+    display: none;
+  }
+
+  .tray-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin: 0 4px 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #221b2514;
+  }
+
+  .tray-head span {
+    font-size: 14px;
+    font-weight: 750;
+    letter-spacing: 0.12em;
+    color: var(--ink);
+  }
+
+  .tray-head b {
+    padding: 2px 9px;
+    border-radius: 99px;
+    font-size: 11.5px;
+    font-weight: 750;
+    font-variant-numeric: tabular-nums;
+    color: #7a5218;
+    background: #f3e4bf99;
+    box-shadow: inset 0 0 0 1px #d6b66f66;
+  }
+
+  .tray-head b:empty {
+    display: none;
+  }
+
+  .tray-shell {
+    width: 100%;
+    max-width: none;
+    flex: 1;
+    min-height: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    overflow-x: hidden;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: #221b2526 transparent;
+  }
+
+  .tray {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-content: start;
+    gap: 10px 8px;
+    padding: 4px 2px 6px;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .tray-pack {
+    width: 100%;
+    gap: 5px;
+    padding: 8px 4px 7px;
+    border-radius: 14px;
+    background: #ffffff78;
+    box-shadow: inset 0 0 0 1px #e5dcc999;
+    transition:
+      background 0.18s var(--ease),
+      box-shadow 0.18s var(--ease),
+      transform 0.2s var(--ease);
+  }
+
+  .tray-art {
+    width: 62px;
+    height: 82px;
+  }
+
+  .tray-count {
+    top: 4px;
+    right: 4px;
+    padding: 1.5px 6px;
+    font-size: 10px;
+  }
+
+  .tray-label {
+    display: block;
+    max-width: 100%;
+    padding: 0 2px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Narrow desktop adaptation via container query on workspace */
+  @container workspace (max-width: 860px) {
+    #homeView {
+      grid-template-columns: minmax(0, 1fr) 248px;
+      gap: 22px;
+    }
+
+    .tray {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .home-hero .pile-count {
+      left: calc(50% + 126px);
+    }
+  }
+
+  /* 5. Spacious Multi-Column Galleries: Binder, Market, Trophy */
+  #binderView,
+  #marketView,
+  #trophyView {
+    max-width: 1120px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 0 0 40px;
+  }
+
+  /* Binder */
+  #binderView h2 {
+    font-size: 32px;
+    margin-top: 0;
+  }
+
+  #binderView .binder-controls {
+    padding: 10px 14px;
+    border-radius: 18px;
+    background: #fffdf8d9;
+    box-shadow:
+      inset 0 0 0 1px #e3d9c5,
+      0 10px 24px -18px #2a1d1055;
+    margin: 18px 0 14px;
+  }
+
+  #binderView .tier-filter {
+    margin: 0 0 18px;
+  }
+
+  #binderView .binder-list {
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 16px;
+  }
+
+  #binderView .pager {
+    margin-top: 24px;
+    gap: 22px;
+  }
+
+  /* Market */
+  #marketView h2 {
+    font-size: 32px;
+    margin: 0 0 18px;
+  }
+
+  .market-featured {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 24px;
+    align-items: stretch;
+  }
+
+  .market-featured:has(#baseOffer[hidden]) {
+    grid-template-columns: 1fr;
+  }
+
+  .market-featured .market-free {
+    margin-bottom: 0;
+    display: flex;
+  }
+
+  .market-featured .market-free > .offer {
+    flex: 1;
+  }
+
+  .market-featured #baseOffer {
+    margin: 0;
+  }
+
+  #marketView .offer.free {
+    padding: 18px 22px;
+    gap: 20px;
+    border-radius: 22px;
+  }
+
+  #marketView .offer.free .offer-pack {
+    width: 100px;
+  }
+
+  #marketView .market-bar {
+    margin: 0 0 16px;
+    padding: 10px 16px;
+    border-radius: 14px;
+    background: #fffdf8c7;
+    box-shadow: inset 0 0 0 1px #e3d9c5;
+  }
+
+  #marketView .market-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  #marketView .market-grid .offer {
+    padding: 20px 16px 16px;
+    gap: 12px;
+    border-radius: 20px;
+  }
+
+  #marketView .market-grid .offer-pack {
+    width: min(64%, 146px);
+  }
+
+  #marketView .market-grid .offer-name {
+    font-size: 14px;
+    letter-spacing: 0.06em;
+  }
+
+  #marketView .market-grid .claim {
+    height: 36px;
+    border-radius: 18px;
+    font-size: 12.5px;
+    letter-spacing: 0.16em;
+    max-width: 210px;
+  }
+
+  /* Trophy */
+  #trophyView h2 {
+    font-size: 32px;
+    margin: 0 0 18px;
+  }
+
+  #trophyView .trophy-all {
+    max-width: 320px;
+    height: 42px;
+    margin: 0 0 18px;
+    border-radius: 21px;
+  }
+
+  #trophyView .trophy-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 14px;
+  }
+
+  #trophyView .trophy-row {
+    padding: 14px 16px;
+    gap: 14px;
+    border-radius: 18px;
+  }
+
+  /* 6. Result view — centered cinematic inspection stage */
+  body[data-screen='result'] {
+    --ch: min(calc(100dvh - 186px), 700px, calc((100dvw - 80px) * 2));
+  }
+
+  body[data-screen='result'] #frame {
+    max-width: 560px;
+    padding: 14px 24px 24px;
+    justify-content: center;
+  }
+
+  body[data-screen='result'] main {
+    justify-content: center;
+  }
+
+  .desk-result-hint {
+    display: block;
+    margin: 12px 0 0;
+    font-size: 11.5px;
+    letter-spacing: 0.08em;
+    color: var(--dim);
+    text-align: center;
+    opacity: 0.85;
+  }
+
+  /* 7. Tactile desktop hover enhancements */
+  @media (hover: hover) {
+    html.tab-layout .shared-dock .entry:not(.selected):hover {
+      background: #ffffff10;
+      color: #fff3d4;
+    }
+
+    html.tab-layout .shared-dock .about-button:hover,
+    html.tab-layout .shared-dock .lang-button:hover {
+      background: #ffffff1a;
+      color: #fff5dc;
+      box-shadow: inset 0 0 0 1px #e6c27a66;
+    }
+
+    .topbar #soundButton:hover {
+      background: #fff;
+      border-color: #c29b54;
+      color: #1f172b;
+      transform: translateY(-1px);
+    }
+
+    .tray-pack:hover {
+      background: #fffdf7;
+      box-shadow:
+        inset 0 0 0 1px #caa45c,
+        0 10px 18px -12px #3a2a1a66;
+      transform: translateY(-2px);
+    }
+
+    .pager button:hover:not(:disabled) {
+      box-shadow:
+        inset 0 0 0 1px #c29b54,
+        0 8px 16px -10px #3a2a1a80;
+      transform: translateY(-1px);
+    }
+
+    .share-button:hover {
+      box-shadow:
+        0 0 0 1px #c29b54,
+        0 10px 18px -10px #3a2a1a80;
+      transform: translateY(-1px);
+    }
+  }
+}

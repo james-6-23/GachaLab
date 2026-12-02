@@ -1,0 +1,157 @@
+/* language */
+.topbar{position:relative}
+
+body.fresh .lang-button,body.fresh .about-button{visibility:visible}
+.lang-list{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lang-item{height:44px;border:0;border-radius:12px;font-size:14px;font-weight:650;color:var(--ink);background:#221b250a;box-shadow:inset 0 0 0 1px #221b2514}
+.lang-item.on{color:#3a2206;background:linear-gradient(180deg,#ffe9a6,#f0b83c);box-shadow:none}
+
+.card .tag-row,#dialogBody .all-tags{
+  --tag-column:6.65em;
+  grid-template-columns:repeat(auto-fill,minmax(min(100%,var(--tag-column)),1fr));
+}
+.card .tag-row{font-size:clamp(10.5px,4.5cqi,14px)}
+#dialogBody .all-tags{font-size:13px}
+.card .tag-row.two{--tag-column:max(6.65em,calc((100% - 1.8cqi)/2))}
+#dialogBody .all-tags.two{--tag-column:max(6.65em,calc((100% - 8px)/2))}
+.card .tag-row .ability-tag,#dialogBody .all-tags .ability-tag{
+  font-size:inherit;padding-inline:.22em;gap:.24em;
+}
+.card .tag-row .ability-tag span,#dialogBody .all-tags .ability-tag span{
+  font-size:inherit;letter-spacing:normal;white-space:nowrap;text-overflow:ellipsis;
+}
+
+.home-foot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;padding:10px 0 max(18px,env(safe-area-inset-bottom))}
+.home-foot .counter{grid-column:2;grid-row:1;margin:0;padding:0;line-height:26px;font-size:12px;white-space:nowrap}
+.home-foot .foot-left{grid-column:1;grid-row:1;justify-self:start;display:inline-flex;align-items:center;gap:8px}
+.lang-button{display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 7px;border:0;border-radius:99px;font:inherit;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--muted,#7a7066);background:transparent;box-shadow:inset 0 0 0 1px #221b2524;cursor:pointer}
+.lang-button svg{width:15px;height:15px}
+.lang-button:active{transform:scale(.95)}
+.about-button{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:0;border-radius:99px;color:var(--muted,#7a7066);background:transparent;box-shadow:inset 0 0 0 1px #221b2524;cursor:pointer}
+.about-button svg{width:14px;height:14px}
+.about-button:active{transform:scale(.95)}
+.about-links{display:grid;gap:6px}.about-nav{display:flex;align-items:center;gap:10px;padding:12px;border-radius:10px;color:var(--ink);text-decoration:none;background:#221b2508;box-shadow:inset 0 0 0 1px #221b2514;font-size:14px;font-weight:650}.about-nav-icon{display:flex}.about-nav-icon svg{width:17px;height:17px}.about-chevron{margin-left:auto;font-size:20px;color:var(--muted)}.about-nav:active{transform:scale(.98)}
+@media(max-width:360px){.home-foot .foot-left{gap:4px}.lang-button{max-width:104px;overflow:hidden}.lang-button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+html:not(:lang(zh)):not(:lang(zh-Hant)):not(:lang(ja)):not(:lang(ko)) .entry{letter-spacing:.01em;gap:5px;padding:0 6px;min-width:0}
+.entry>span:last-of-type{min-width:0;white-space:nowrap}
+
+/* rainbow exp cells look like the UR chip: holo colours sliding, with a sweep of light */
+.level-bar i.on.ur{background:linear-gradient(105deg,transparent 30%,#ffffffb8 46%,#ffffff40 52%,transparent 66%) 0 0/300% 100% no-repeat,var(--holo) 0 0/200% 100%;animation:chip-flow-ur 2.6s linear infinite}
+.odds-note{margin:14px 0 0;font-size:11px;line-height:1.5;color:var(--dim);text-align:center}
+/* scripts whose letters join or stack must not be spaced apart */
+html:lang(hi) *,html:lang(ar) *,html:lang(th) *{letter-spacing:0!important}
+/* Arabic: a mixed number-and-word line reads right to left */
+html:lang(ar) .life dd,html:lang(ar) .origin,html:lang(ar) .wish,html:lang(ar) p{unicode-bidi:plaintext}
+/* the basic-pack corner: the gold corner's twin, in white */
+#baseOffer{margin:-8px 0 20px}
+.offer.free.base{--a:#d6dbe5;--lamp:#ffffffd0;--badge-outline:#ffffff;background:linear-gradient(170deg,var(--badge-outline),#e8ecf2);box-shadow:inset 0 0 0 1px var(--a),inset 0 1px 0 1px #fff,0 14px 22px -14px #3a2a1a66}
+.offer.free.base .offer-name{color:var(--ink)}
+.offer.free.base .market-timer{color:var(--dim)}.offer.free.base .market-timer b{color:var(--ink)}
+.offer.free.base .claim{color:#f6efdf;background:linear-gradient(180deg,#3a3152,#1f1933);box-shadow:inset 0 1px 0 #ffffff2e}
+.offer.taken.free.base .claim{background:#221b2512;color:var(--dim)}
+/* no pack left to open */
+#stage.no-packs #packWrap{filter:grayscale(1);opacity:.4}
+/* the level chest: grey and still until a level-up drops one in */
+.level-chest{flex:none;position:relative;width:30px;height:28px;margin:-6px 0 -4px 2px;padding:0;border:0;background:none;-webkit-tap-highlight-color:transparent;filter:grayscale(1) brightness(1.15);opacity:.42;transition:filter .3s,opacity .3s}
+.level-chest:after{content:"";position:absolute;inset:-8px}
+.level-chest svg{display:block;width:100%;height:100%;overflow:visible}
+.level-chest .ch-lid{transform-origin:16px 14px;transition:transform .25s var(--ease)}
+.level-chest.has{filter:none;opacity:1;animation:chest-wobble 1.6s ease-in-out infinite}
+.level-chest.has svg{filter:drop-shadow(0 0 4px #f6c84e99)}
+.level-chest.got{animation:chest-got .6s var(--ease)}
+.level-chest.pop .ch-lid{transform:translateY(-3px) rotate(-24deg)}
+@keyframes chest-wobble{0%,55%,100%{transform:rotate(0)}62%{transform:rotate(-11deg)}70%{transform:rotate(9deg)}78%{transform:rotate(-6deg)}86%{transform:rotate(3deg)}}
+@keyframes chest-got{0%{transform:scale(1)}40%{transform:scale(1.35)}100%{transform:scale(1)}}
+.chest-badge{position:absolute;top:-7px;right:-7px;min-width:15px;height:15px;padding:0 4px;border-radius:8px;font:800 10px/15px system-ui,sans-serif;font-style:normal;color:#fff;background:#ff3b30;box-shadow:0 0 0 1.5px #fff;text-align:center}
+@media (prefers-reduced-motion:reduce){.level-chest.has{animation:none}}
+.tray-pack.landed{animation:tray-landed .45s var(--ease)}
+@keyframes tray-landed{40%{transform:translateY(-6px) scale(1.12)}}
+/* gold corner before its level: the pack dims, the button waits */
+.offer.free.locked .offer-pack{filter:grayscale(.6);opacity:.5}
+.offer.free.locked .claim{background:#ffffff1f;color:#ffffff8c;box-shadow:none}
+.offer.free.locked:before,.offer.free.locked:after{animation:none;opacity:.25}
+.offer.free .free-timer{color:#ffe9a6}
+/* the light behind a blue, purple or gold pack on its way out of the chest */
+.chest-halo{position:fixed;left:0;top:0;width:0;height:0;z-index:59;pointer-events:none;border-radius:50%;animation:halo-pulse .8s ease-in-out infinite alternate}
+.chest-halo.t1{background:radial-gradient(closest-side,#6fb0ffb0,#2f7bff40 55%,#2f7bff00)}
+.chest-halo.t2{background:radial-gradient(closest-side,#d6b8ffc0,#8b4dff55 55%,#8b4dff00)}
+.chest-halo.t3{background:radial-gradient(closest-side,#fff1b8d0,#ffb02e66 55%,#ff9f0a00)}
+@keyframes halo-pulse{to{opacity:.65}}
+/* chest v2: enamel and gold */
+.level-chest{width:32px;height:30px;margin:-8px -2px -6px 2px}
+.level-chest .ch-halo{opacity:0;transition:opacity .3s}
+.level-chest.has .ch-halo{animation:chest-halo 1.8s ease-in-out infinite alternate}
+.level-chest.has svg{filter:none}
+.level-chest .ch-lid{transform-origin:16px 15px}
+@keyframes chest-halo{from{opacity:.35}to{opacity:.9}}
+@keyframes chest-wobble{0%,60%,100%{transform:rotate(0) translateY(0)}66%{transform:rotate(-8deg) translateY(-1px)}72%{transform:rotate(7deg) translateY(-1px)}78%{transform:rotate(-4deg)}84%{transform:rotate(2deg)}}
+/* Game-only touch handling: retain real scrolling and all custom pointer gestures. */
+html,body{overscroll-behavior:none;touch-action:pan-x pan-y;overflow-x:hidden}
+#frame{touch-action:pan-x pan-y}
+#tray{touch-action:pan-x;overscroll-behavior-x:contain}
+#dialog{touch-action:pan-y;overscroll-behavior:contain}
+#resultView{touch-action:pan-y}
+#resultView .card-stage.with-stack .card{width:91%;margin-left:1%;margin-right:auto}
+.card-stage.with-stack{padding-bottom:var(--stack-overhang)}
+.card-stack{
+  position:absolute;inset:0 8% var(--stack-overhang,0px) 1%;
+  pointer-events:none;z-index:0;
+}
+.stack-sheet,.card-stage.stack-pending .card-stack::after{
+  position:absolute;inset:0;border:1.5px solid #c8b38e;border-radius:13px;
+  box-shadow:0 2px 0 #3c2d4e,inset 0 0 0 1px #131023;
+}
+.stack-sheet{
+  --stack-offset:var(--stack-depth);
+  transform:translate(calc(var(--stack-offset) * var(--stack-step-x)),calc(var(--stack-offset) * var(--stack-step-y)));
+  transition:transform 220ms cubic-bezier(.2,.8,.2,1);
+}
+.stack-sheet:nth-child(even){border-color:#ead0a0}
+.card-stage.advancing .stack-sheet{--stack-offset:calc(var(--stack-depth) - 1)}
+.card-stage.stack-pending .card-stack::after{content:""}
+.result-bar{position:relative}
+.result-progress{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;
+  padding:3px 10px;border:1px solid #bfae9377;border-radius:12px;background:#fffaf2;
+  color:#61513e;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums;
+}
+#personCard{z-index:1}
+#personCard.swiping{transform:translate3d(var(--swipe-x),var(--swipe-y),0) rotate(var(--swipe-angle))}
+#personCard.swipe-reset{transition:transform 180ms cubic-bezier(.18,.78,.28,1)}
+.card-stage.advancing #personCard{pointer-events:none}
+@media(prefers-reduced-motion:reduce){.stack-sheet,#personCard.swipe-reset{transition:none}}
+.pouch{touch-action:none}
+@media (pointer:coarse){.gift-input{font-size:16px}}
+
+/* Performance: temporary FX layers are never interactive or retained as visible compositing surfaces. */
+#fx[hidden],.pack-fallback[hidden]{display:none!important}
+.pack-fallback{position:absolute;left:8%;top:4%;width:84%;height:92%;object-fit:contain;pointer-events:none;filter:drop-shadow(0 12px 9px #3a2a1a3d)}
+.chest-flight{position:fixed;left:0;top:0;z-index:60;pointer-events:none;object-fit:contain;transform-origin:center;filter:drop-shadow(0 5px 4px #3a2a1a40);width:0;height:0}
+@media (pointer:coarse){.card.tilting,.card.rest{--rx:0deg!important;--ry:0deg!important}.card-stage .aura{filter:blur(10px)}}
+
+/* Shared tab bar: one persistent DOM, only the content viewport scrolls. */
+html.tab-layout,html.tab-layout body{height:100%;overflow:hidden;overscroll-behavior:none}
+html.tab-layout #frame{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+html.tab-layout #frame>main{flex:1 1 0;min-height:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+html.tab-layout #frame>main::-webkit-scrollbar{display:none}
+html.tab-layout #homeView{flex:1 0 auto;min-height:100%}
+html.tab-layout #frame>main>section:not(#homeView){flex-shrink:0;padding-top:12px;animation:none}
+.shared-dock{flex:none;position:relative;z-index:6;width:100%;max-width:420px;margin:0 auto;touch-action:manipulation;padding-top:2px}
+.shared-dock .home-entries{margin:8px 0 4px;max-width:none}
+.shared-dock .entry{min-width:0;border-radius:17px;transition:background .15s,color .15s,box-shadow .15s;isolation:isolate;touch-action:manipulation}
+.shared-dock .entry.selected{color:#fff2c9;background:linear-gradient(180deg,#201a30,#514065);box-shadow:inset 0 3px 7px #100b1dba,inset 0 0 0 1.5px #e6c27ab3,inset 0 -2px 0 #b7955070;opacity:1}
+.shared-dock .entry.selected .entry-icon{color:#ffd77e;transform:translateY(1px)}
+.shared-dock .entry.selected>span:last-of-type{transform:translateY(1px)}
+.shared-dock .entry.selected:before,.shared-dock .entry.selected+.entry:before{opacity:0}
+.shared-dock .home-foot{grid-template-columns:auto minmax(0,1fr) auto;gap:5px;padding:8px 0 max(12px,env(safe-area-inset-bottom));width:100%}
+.shared-dock .home-foot .counter{justify-self:center;text-align:center;min-width:0;white-space:normal;line-height:1.25;font-size:11px;letter-spacing:.04em;overflow-wrap:anywhere}
+.shared-dock .home-foot .foot-left{gap:6px}
+.shared-dock .lang-button,.shared-dock .about-button{display:inline-flex;visibility:visible;touch-action:manipulation}
+.shared-dock .gift-button{grid-column:3;grid-row:1;justify-self:end;max-width:none;gap:4px;padding:0 8px 0 6px;color:var(--muted,#7a7066)}
+.shared-dock .gift-button .gift-color-icon{display:flex;flex:none;align-items:center}
+.shared-dock .gift-button svg{width:18px;height:18px}
+.shared-dock .gift-button>*{pointer-events:none}
+.shared-dock .gift-button[hidden]{display:none!important}
+@media(max-width:360px){.shared-dock .home-foot{gap:3px}.shared-dock .home-foot .foot-left{gap:4px}.shared-dock .lang-button:not(.gift-button){max-width:84px}.shared-dock .gift-button{padding:0 6px 0 4px;font-size:11px}.shared-dock .entry{gap:3px;padding:0 3px}.shared-dock .entry-icon,.shared-dock .entry-icon svg{width:18px;height:18px}}
+

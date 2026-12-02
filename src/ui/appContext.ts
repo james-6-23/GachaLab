@@ -1,0 +1,122 @@
+import type { Person, ScreenName } from '@/types/game';
+import type { SoundCue } from '@/render/audio';
+import { savedPending } from '@/core/store';
+
+export const byId = <T extends HTMLElement = HTMLElement>(id: string): T =>
+  document.getElementById(id) as T;
+
+export const motion =
+  typeof matchMedia === 'function'
+    ? matchMedia('(prefers-reduced-motion: reduce)')
+    : ({ matches: false } as MediaQueryList);
+
+export const mobileRender =
+  typeof matchMedia === 'function' && typeof navigator !== 'undefined'
+    ? matchMedia('(pointer:coarse)').matches ||
+      /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+    : false;
+
+export const renderDpr = (): number =>
+  Math.min(
+    devicePixelRatio || 1,
+    mobileRender ? 1.25 : 2,
+    Math.sqrt((mobileRender ? 1100000 : 3500000) / Math.max(1, innerWidth * innerHeight)),
+  );
+
+export function cachePut<K, V>(
+  map: Map<K, V>,
+  key: K,
+  value: V,
+  limit: number,
+  dispose?: (v: V, k: K) => void,
+): void {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > limit) {
+    const k = map.keys().next().value as K;
+    const v = map.get(k) as V;
+    map.delete(k);
+    dispose?.(v, k);
+  }
+}
+
+export function cacheGet<K, V>(map: Map<K, V>, key: K): V | undefined {
+  if (!map.has(key)) return undefined;
+  const v = map.get(key);
+  map.delete(key);
+  map.set(key, v as V);
+  return v;
+}
+
+export type ResultSource = 'home' | 'binder' | 'gift' | 'batch';
+
+/** Shared mutable runtime state across presentation and UI modules (replaces closure globals). */
+export const app = {
+  screen: 'home' as ScreenName,
+  viewed: null as Person | null,
+  resultSource: 'home' as ResultSource,
+  binderReturn: null as string | null,
+  opening: false,
+  batchOpening: false,
+  batchTimer: 0 as any,
+  batchCue: null as SoundCue | null,
+  swapping: false,
+  chestBusy: false,
+  binderFilter: false,
+  binderTier: null as number | null,
+  binderPage: 0,
+  pending: savedPending() as Person | null,
+  revealQueue: [] as Person[],
+  revealTotal: 1,
+  progress: 0,
+  tearFrame: 0,
+  grip: null as any,
+  clickBlocked: false,
+  pastName: '' as string,
+  revealTimers: [] as Array<ReturnType<typeof setTimeout>>,
+  chestIncoming: {} as Record<string, number>,
+  chestEffectOwner: null as any,
+  dockCharges: [] as Array<{ tier: number; from: string; label: string }>,
+  trophyReady: false,
+  labelWarmTimer: 0 as any,
+  // Hooks registered by UI modules to break circular imports cleanly:
+  hooks: {
+    checkTrophies: (_quiet?: boolean): any => null,
+    startLenticular: (_box: Element): void => {},
+    clearTrophyText: (): void => {},
+    cancelChestFlights: (): void => {},
+    chestResetTex: (): void => {},
+    renderTray: (): void => {},
+    renderLevel: (): void => {},
+    renderMarket: (): void => {},
+    renderTrophies: (): void => {},
+    renderBinder: (): void => {},
+    paintBinderSort: (): void => {},
+    renderPerson: (_p: Person, _source: ResultSource, _animate?: boolean, _cue?: SoundCue | null): void => {},
+    show: (_target: ScreenName): void => {},
+    showTrophies: (): void => {},
+    addCharge: (_tiers: number[]): void => {},
+    dockToQueue: (): void => {},
+    counters: (): void => {},
+    openDialog: (_title: string, _html: string, _back?: (() => void) | null): void => {},
+    updateMarketDot: (): void => {},
+    createPending: (): void => {},
+    prepareNext: (): void => {},
+    setTear: (_value: number): void => {},
+    glowTier: (): number => 0,
+    trophyOnPack: (_packKey: string, _people: Person[]): void => {},
+    trophyDay: (): void => {},
+    trophyBump: (_field: string): void => {},
+    fitDock: (): void => {},
+    recoverChargeFx: (): void => {},
+    onChestContextLost: (): void => {},
+    updateBaseBatchButton: (): void => {},
+    waitForBatchCue: (_cue: SoundCue): void => {},
+    batchVisualFinished: (_cue: SoundCue, _quick?: boolean): void => {},
+    presentBatchCard: (_p: Person): void => {},
+    stopBaseBatch: (): void => {},
+    settleBatchHome: (): void => {},
+    nextBanner: (): void => {},
+  },
+};
