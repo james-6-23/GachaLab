@@ -1,6 +1,6 @@
 import { computePersonalArchiveStats } from '@/core/gameplay';
 import { getLang } from '@/core/i18n';
-import { calendar, formatAge, nameOf, safe } from '@/core/person';
+import { calendar, nameOf, safe } from '@/core/person';
 import { number } from '@/core/rng';
 import { loadCollectedPerson, save } from '@/core/store';
 import { RARITIES } from '@/data/abilities';
@@ -14,6 +14,13 @@ function fmtPct(v: number): string {
   if (v === 0) return '0%';
   if (v < 0.1) return `${v.toFixed(2)}%`;
   return `${v.toFixed(1)}%`;
+}
+
+function formatPlainAge(months: number): string {
+  const y = Math.floor(months / 12);
+  const m = months % 12;
+  if (y <= 0) return `${m}个月`;
+  return m > 0 ? `${y}岁${m}个月` : `${y}岁`;
 }
 
 export function showArchiveProfile(): void {
@@ -38,7 +45,7 @@ export function showArchiveProfile(): void {
   }
   if (stats.longestLife && stats.longestLife.life !== null) {
     recordsHtml.push(
-      cardBtn(stats.longestLife.key, '最长寿记录', formatAge(stats.longestLife.life), stats.longestLife.tier),
+      cardBtn(stats.longestLife.key, '最长寿记录', formatPlainAge(stats.longestLife.life), stats.longestLife.tier),
     );
   }
 

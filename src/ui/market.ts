@@ -419,9 +419,13 @@ export function bindMarketEvents(): void {
       sfx('claim', tier, null, { pan: panFromElement(pick3Btn) });
       app.hooks.trophyBump('market');
       animateMarketClaim(pick3Btn, tier);
+      document.querySelectorAll<HTMLButtonElement>('[data-pick3]').forEach((b) => {
+        b.disabled = true;
+        b.textContent = b === pick3Btn ? '已选择 ✓' : '已错过';
+      });
+      updateMarketDot();
       setTimeout(() => {
         renderMarketExtras();
-        updateMarketDot();
       }, 360);
       return;
     }
