@@ -1858,3 +1858,74 @@ button.desk-brand:hover .desk-brand-logo::after {
     transform: translate(-50%, -38px) scale(0.92);
   }
 }
+
+/* ---------- Topbar Music Button (#musicButton) ---------- */
+#musicButton > * {
+  pointer-events: none;
+}
+
+.topbar #musicButton {
+  position: relative;
+}
+
+.topbar #musicButton.is-playing {
+  color: #1c6b50;
+  background: linear-gradient(180deg, #f2fff9 0%, #cff6e4 100%);
+}
+
+.topbar #musicButton.is-playing svg {
+  animation: music-note-sway 2.4s ease-in-out infinite;
+}
+
+.topbar #musicButton.is-muted {
+  color: var(--toy-coral-deep, #d63864);
+  background: linear-gradient(180deg, #fff2f5 0%, #ffd2de 100%);
+}
+
+@keyframes music-note-sway {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(-1.6px) rotate(4deg);
+  }
+}
+
+@media (min-width: 960px) {
+  .topbar #musicButton {
+    width: 40px;
+    height: 40px;
+    border: var(--toy-border, 3px solid #312144);
+    border-radius: 14px;
+    box-shadow:
+      inset 0 2px 0 #ffffff,
+      0 4px 0 var(--toy-ink, #312144),
+      0 10px 20px -10px #31214460;
+    transition: transform 0.14s var(--toy-spring, ease), box-shadow 0.14s, background 0.15s;
+  }
+
+  .topbar #musicButton svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .topbar #musicButton:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      inset 0 2px 0 #ffffff,
+      0 6px 0 var(--toy-ink, #312144),
+      0 14px 24px -10px #3121446b;
+  }
+
+  .topbar #musicButton:active {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 var(--toy-ink, #312144);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .topbar #musicButton.is-playing svg {
+    animation: none;
+  }
+}

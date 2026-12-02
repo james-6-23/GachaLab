@@ -61,6 +61,14 @@ export function bindDesktopInteractions(): void {
       return;
     }
 
+    // Background music toggle
+    if (key === 'b' || key === 'B') {
+      if (event.repeat) return;
+      event.preventDefault();
+      document.getElementById('musicButton')?.click();
+      return;
+    }
+
     // Escape: stop batch open, skip spread reveal, or return from result/spread view
     if (key === 'Escape') {
       if (app.screen === 'result') {

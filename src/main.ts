@@ -18,7 +18,8 @@ import {
 import { clearTransientFx, fx, resumeFx, sizeFx } from '@/render/effects';
 import { app, byId } from '@/ui/appContext';
 import { setLang } from '@/ui/i18nDom';
-import { bindGlobalViewControls, counters, updateSharedDock, updateSound } from '@/ui/views';
+import { bindGlobalViewControls, counters, updateMusic, updateSharedDock, updateSound } from '@/ui/views';
+import { initBgmHooks } from '@/render/bgm';
 import { bindDialogEvents } from '@/ui/dialog';
 import { allTags, bindCardViewEvents, prepareCardBackArt } from '@/ui/cardView';
 import { bindSpreadEvents } from '@/ui/spreadView';
@@ -71,6 +72,7 @@ async function bootstrap(): Promise<void> {
   bindDesktopInteractions();
   bindArchiveProfileEvents();
   initOpenStockBadge();
+  initBgmHooks();
 
   // Initialize 3D pack surface, procedural paper textures, and FX canvas
   if (!initPack3d()) showPackFallback();
@@ -128,6 +130,7 @@ async function bootstrap(): Promise<void> {
   byId('packWrap').classList.toggle('has-interacted', save.guideSeen);
   setTear(app.progress);
   updateSound();
+  updateMusic();
   counters();
   syncCurrentPack();
   updateMarketDot();

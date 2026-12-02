@@ -169,6 +169,16 @@ describe('Phase 3 Suite: Bundle B (Pick-3, Chronicles Workshop, Wish Resonance, 
 
 import { computePersonalArchiveStats } from '@/core/gameplay';
 import { I18N, ensureLocaleLoaded, tr } from '@/core/i18n';
+import {
+  BGM_BARS,
+  BGM_FREQ,
+  BGM_SCORE,
+  BGM_STEPS_PER_BAR,
+  BGM_STEP_SEC,
+  BGM_TOTAL_STEPS,
+  bgmBarAtStep,
+  bgmStepSwingOffset,
+} from '@/core/bgmScore';
 
 describe('Phase 3 Suite: Bundle C (Personal Archive Stats & Lazy i18n)', () => {
   const findHistorical = (enName: string) => {
@@ -212,5 +222,35 @@ describe('Phase 3 Suite: Bundle C (Personal Archive Stats & Lazy i18n)', () => {
     expect(tr('匹配 24 张', 'en')).toBe('24 matching');
     expect(tr('25 史料兑换', 'en')).toBe('Craft (25)');
     expect(tr('世界文明地图', 'zh-Hant')).toBe('世界文明地圖');
+    expect(tr('背景音乐', 'en')).toBe('Background music');
+    expect(tr('关闭音乐', 'en')).toBe('Mute music');
+  });
+
+  it('defines a valid, seamless 16-bar D-major BGM score with positive frequencies and gentle swing', () => {
+    expect(BGM_SCORE.length).toBe(BGM_BARS);
+    expect(BGM_TOTAL_STEPS).toBe(BGM_BARS * BGM_STEPS_PER_BAR);
+    expect(BGM_STEP_SEC).toBeGreaterThan(0.1);
+    expect(BGM_STEP_SEC).toBeLessThan(0.2);
+
+    for (const bar of BGM_SCORE) {
+      expect(BGM_FREQ[bar.firstHalf.bass]).toBeGreaterThan(60);
+      expect(BGM_FREQ[bar.secondHalf.bass]).toBeGreaterThan(60);
+      expect(bar.firstHalf.chord.length).toBeGreaterThanOrEqual(3);
+      expect(bar.firstHalf.arp.length).toBe(4);
+      expect(bar.lead.length).toBeGreaterThan(0);
+      for (const ev of bar.lead) {
+        expect(ev.step).toBeGreaterThanOrEqual(0);
+        expect(ev.step).toBeLessThan(BGM_STEPS_PER_BAR);
+        expect(ev.dur).toBeGreaterThan(0);
+        expect(BGM_FREQ[ev.note]).toBeGreaterThan(200);
+      }
+    }
+
+    // Seamless wrapping and gentle upbeat swing
+    expect(bgmBarAtStep(BGM_TOTAL_STEPS).barIdx).toBe(0);
+    expect(bgmBarAtStep(BGM_TOTAL_STEPS).stepInBar).toBe(0);
+    expect(bgmStepSwingOffset(0)).toBe(0);
+    expect(bgmStepSwingOffset(2)).toBeGreaterThan(0);
+    expect(bgmStepSwingOffset(2)).toBeLessThan(BGM_STEP_SEC * 0.2);
   });
 });

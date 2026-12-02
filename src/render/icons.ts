@@ -10,6 +10,8 @@ export const shapes: Record<string, string>={
   heart:'<path d="M20.5 8.7c0 4.3-8.5 9.8-8.5 9.8s-8.5-5.5-8.5-9.8A4.3 4.3 0 0 1 12 7.1a4.3 4.3 0 0 1 8.5 1.6Z"/>',
   sound:'<path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5H4Zm11.5 0a4 4 0 0 1 0 5m2.7-7.3a7.5 7.5 0 0 1 0 9.6"/>',
   mute:'<path d="M4 9.5v5h3.5l4.5 3.8V5.7L7.5 9.5H4Zm12 .5 4 4m0-4-4 4"/>',
+  music:'<path d="M9.5 17.5V5.4l10-2v12"/><circle cx="6.8" cy="17.8" r="2.7"/><circle cx="16.8" cy="15.8" r="2.7"/>',
+  musicOff:'<path d="M9.5 9.4V5.4l10-2v9.4M9.5 17.8v-4.2M3.6 3.6l16.8 16.8"/><circle cx="6.8" cy="17.8" r="2.7"/><path d="M19.2 14.6a2.7 2.7 0 0 0-3.4-1.3"/>',
   shield:'<path d="M12 3 4 6v6c0 4.5 4 7.5 8 9 4-1.5 8-4.5 8-9V6z"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   file:'<path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6m-6 4h6"/>',
   mail:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m3 7 9 6 9-6"/>',

@@ -13,6 +13,7 @@ import {
 } from '@/core/store';
 import { LANG_ICON, brandLogoSvg, icon } from '@/render/icons';
 import { sfx, suspendAudio } from '@/render/audio';
+import { syncBgmState } from '@/render/bgm';
 import {
   kickMini,
   miniCache,
@@ -25,7 +26,7 @@ import {
 } from '@/render/pack3d';
 import { app, byId } from '@/ui/appContext';
 import { setLang, trNode } from '@/ui/i18nDom';
-import { tabIds, updateSound } from '@/ui/views';
+import { tabIds, updateMusic, updateSound } from '@/ui/views';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { renderPerson } from '@/ui/cardView';
 import { renderTray } from '@/ui/tray';
@@ -94,6 +95,13 @@ function settingsBodyHtml(): string {
         <p>开包撕纸、翻卡铃音与升级音效</p>
       </div>
       <button type="button" class="toy-switch" role="switch" aria-checked="${save.sound}" data-pref-toggle="sound" aria-label="游戏音效"><i></i></button>
+    </div>
+    <div class="setting-row">
+      <div class="setting-head">
+        <strong>背景音乐</strong>
+        <p>星河漫步 · 轻快柔和的 D 大调循环配乐</p>
+      </div>
+      <button type="button" class="toy-switch" role="switch" aria-checked="${prefs.music}" data-pref-toggle="music" aria-label="背景音乐"><i></i></button>
     </div>
     <div class="setting-card setting-backup-card">
       <div class="setting-head">
@@ -205,7 +213,7 @@ export function bindSettingsEvents(): void {
 
   // Mobile home buttons: dispatch one click at touch-end instead of relying on delayed Safari clicks.
   {
-    const selector = '#homeView button:not(#pouch),#soundButton,#settingsButton,#fastModePill,#sharedDock button';
+    const selector = '#homeView button:not(#pouch),#soundButton,#musicButton,#settingsButton,#fastModePill,#sharedDock button';
     let tap: { b: HTMLButtonElement; id: number; x: number; y: number } | null = null;
     let lastTap: { b: HTMLButtonElement; at: number } | null = null;
     const eligible = (b: Element | null): b is HTMLButtonElement =>
@@ -529,6 +537,13 @@ export function bindSettingsEvents(): void {
         updateSound();
         if (save.sound) sfx('tick');
         else suspendAudio();
+        rerenderSettingsDialog();
+      } else if (key === 'music') {
+        const next = !prefs.music;
+        savePrefs({ music: next });
+        updateMusic();
+        syncBgmState();
+        if (next && save.sound) sfx('tick');
         rerenderSettingsDialog();
       }
       return;

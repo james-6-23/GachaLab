@@ -11,6 +11,8 @@ export interface UserPrefs {
   skipCount: number;
   /** Whether the fast-mode discovery hint has already been shown/dismissed. */
   fastTipSeen: boolean;
+  /** Whether the procedural background music track is enabled. */
+  music: boolean;
 }
 
 const PREFS_KEY = 'gachalab-prefs-1';
@@ -22,6 +24,7 @@ const DEFAULT_PREFS: UserPrefs = {
   skipBatchConfirm: false,
   skipCount: 0,
   fastTipSeen: false,
+  music: true,
 };
 
 function loadPrefs(): UserPrefs {
@@ -41,6 +44,7 @@ function loadPrefs(): UserPrefs {
         typeof parsed.skipBatchConfirm === 'boolean' ? parsed.skipBatchConfirm : DEFAULT_PREFS.skipBatchConfirm,
       skipCount: Number.isInteger(parsed.skipCount) && parsed.skipCount >= 0 ? parsed.skipCount : DEFAULT_PREFS.skipCount,
       fastTipSeen: typeof parsed.fastTipSeen === 'boolean' ? parsed.fastTipSeen : DEFAULT_PREFS.fastTipSeen,
+      music: typeof parsed.music === 'boolean' ? parsed.music : DEFAULT_PREFS.music,
     };
   } catch {
     return { ...DEFAULT_PREFS };

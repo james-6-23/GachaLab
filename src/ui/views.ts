@@ -2,8 +2,10 @@ import type { ScreenName } from '@/types/game';
 import { TAU, number } from '@/core/rng';
 import { personKey } from '@/core/person';
 import { hasStorageIssue, save, storeSave } from '@/core/store';
+import { prefs, savePrefs } from '@/core/prefs';
 import { icon } from '@/render/icons';
 import { sfx, suspendAudio } from '@/render/audio';
+import { syncBgmState } from '@/render/bgm';
 import { syncPortraitLoop } from '@/render/pixelPortrait';
 import { clearMouthFx, invalidatePackMetrics, kickMini, labelWarmTimer, pack3d, swap3d, wakePack } from '@/render/pack3d';
 import { clearTransientFx, emit } from '@/render/effects';
@@ -98,6 +100,18 @@ export function updateSound(): void {
   button.title = label;
 }
 
+export function updateMusic(): void {
+  const button = document.getElementById('musicButton');
+  if (!button) return;
+  const label = prefs.music ? '关闭音乐' : '开启音乐';
+  button.innerHTML = icon(prefs.music ? 'music' : 'musicOff');
+  button.classList.toggle('is-playing', prefs.music);
+  button.classList.toggle('is-muted', !prefs.music);
+  button.setAttribute('aria-pressed', String(prefs.music));
+  button.setAttribute('aria-label', label);
+  button.title = label;
+}
+
 let freshTimer: any = 0;
 export function counters(): void {
   const count = `已开启 <strong>${number(save.draws)}</strong> 包`;
@@ -171,6 +185,14 @@ export function bindGlobalViewControls(): void {
     counters();
     if (save.sound) sfx('tick');
     else suspendAudio();
+  });
+
+  document.getElementById('musicButton')?.addEventListener('click', () => {
+    const next = !prefs.music;
+    savePrefs({ music: next });
+    updateMusic();
+    syncBgmState();
+    if (next && save.sound) sfx('tick');
   });
 
   app.hooks.show = show;

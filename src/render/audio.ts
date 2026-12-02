@@ -7,12 +7,35 @@ import {
   panFromX,
   trophyStageProfile,
 } from '@/core/audioMath';
+import { prefs } from '@/core/prefs';
 import { save } from '@/core/store';
 
 /* ---------- sound ---------- */
 let AC: any=null,master: any,verbIn: any,noiseBuf: any,tearNodes: any=null;
 const iosAudio=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 let audioRebuildAfterReturn=false;
+
+export interface MusicAudioHandles {
+  ctx: AudioContext;
+  master: GainNode;
+  verbIn: ConvolverNode | null;
+  noiseBuf: AudioBuffer | null;
+}
+
+interface BgmHooks {
+  onWake: () => void;
+  onHide: () => void;
+  onDuck: (targetGain: number, holdSec: number) => void;
+}
+let bgmHooks: BgmHooks | null = null;
+export function setBgmHooks(hooks: BgmHooks): void {
+  bgmHooks = hooks;
+}
+
+function anyAudioEnabled(): boolean {
+  return Boolean(save.sound || prefs.music);
+}
+
 function resetAudioContext(){
   const previous=AC;
   if(tearNodes){try{tearNodes.src.stop();}catch{}tearNodes=null;}
@@ -21,11 +44,11 @@ function resetAudioContext(){
   if(previous&&previous.state!=='closed'){try{previous.close().catch(()=>{});}catch{}}
 }
 function resumeAudioContext(){
-  if(!save.sound||!AC||document.hidden||AC.state==='closed'||AC.state==='running')return;
-  try{AC.resume().catch(()=>{});}catch{}
+  if(!anyAudioEnabled()||!AC||document.hidden||AC.state==='closed'||AC.state==='running')return;
+  try{AC.resume().then(()=>{if(prefs.music&&!document.hidden)bgmHooks?.onWake();}).catch(()=>{});}catch{}
 }
-export function audio(){
-  if(!save.sound||document.hidden)return null;
+function ensureAudioContext(){
+  if(!anyAudioEnabled()||document.hidden)return null;
   if(AC?.state==='closed')resetAudioContext();
   try{
     if(!AC){
@@ -48,6 +71,16 @@ export function audio(){
     resumeAudioContext();
     return AC;
   }catch{return null;}
+}
+export function audio(){
+  if(!save.sound||document.hidden)return null;
+  return ensureAudioContext();
+}
+export function musicAudioContext(): MusicAudioHandles | null {
+  if(!prefs.music||document.hidden)return null;
+  const ctx=ensureAudioContext();
+  if(!ctx||!master)return null;
+  return {ctx,master,verbIn,noiseBuf};
 }
 let currentPan = 0;
 let currentIntensity = 0;
@@ -188,6 +221,15 @@ export function sfx(kind: string, tier = 0, cue: SoundCue | null = null, options
   currentPan = typeof options?.pan === 'number' && Number.isFinite(options.pan) ? options.pan : 0;
   currentIntensity = typeof options?.intensity === 'number' && Number.isFinite(options.intensity) ? options.intensity : 0;
   try {
+    if (
+      (kind === 'reveal' && tier >= 2) ||
+      (kind === 'spreadReveal' && tier >= 3) ||
+      kind === 'levelUp' ||
+      (kind === 'trophyUnlock' && tier >= 2) ||
+      kind === 'chestFinale'
+    ) {
+      bgmHooks?.onDuck(tier >= 4 ? 0.24 : 0.36, tier >= 4 ? 2.8 : 1.5);
+    }
     playSoundEffect(kind, tier);
   } catch (e) {
     console.warn('Sound effect interrupted', e);
@@ -603,7 +645,10 @@ function playSoundEffect(kind,tier=0){
   }catch{}
 }
 export function suspendAudio(): void {
-  if (AC) AC.suspend().catch(() => {});
+  if (AC && !prefs.music) AC.suspend().catch(() => {});
+}
+export function suspendAudioIfIdle(): void {
+  if (AC && !save.sound && !prefs.music) AC.suspend().catch(() => {});
 }
 export function tearStart(){
   if(!audio()||tearNodes)return;
@@ -633,19 +678,24 @@ export function tearStop(){
 
 /* Recover Web Audio after a tab/app switch, phone lock, or audio interruption. */
 function onAudioForeground(){
-  if(!document.hidden&&save.sound)resumeAudioContext();
+  if(!document.hidden&&anyAudioEnabled()){
+    resumeAudioContext();
+    if(prefs.music)bgmHooks?.onWake();
+  }
 }
 function onAudioGesture(event){
-  if(!event.isTrusted||!save.sound||document.hidden)return;
+  if(!event.isTrusted||!anyAudioEnabled()||document.hidden)return;
   if(audioRebuildAfterReturn){
     audioRebuildAfterReturn=false;
     if(AC)resetAudioContext();
   }
-  audio();
+  ensureAudioContext();
+  if(prefs.music)bgmHooks?.onWake();
 }
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){
     if(iosAudio&&AC)audioRebuildAfterReturn=true;
+    bgmHooks?.onHide();
     tearStop();
   }else onAudioForeground();
 });
