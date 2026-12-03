@@ -3,21 +3,15 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GachaLab 管理后台 · 1000亿分之一</title>
+  <title>GachaLab 运营指挥台 · 管理后台</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <link rel="stylesheet" href="/src/admin/styles.css">
 </head>
 <body>
-  <div id="adminRoot" class="admin-shell">
+  <div id="adminApp">
     <div class="admin-loading">正在加载管理后台…</div>
   </div>
-  <dialog id="adminDialog" class="admin-dialog">
-    <div class="admin-dialog-head">
-      <h2 id="adminDialogTitle"></h2>
-      <button type="button" class="admin-dialog-close" id="adminDialogClose" aria-label="关闭">×</button>
-    </div>
-    <div class="admin-dialog-body" id="adminDialogBody"></div>
-  </dialog>
+  <dialog id="adminDialog" class="admin-dialog" closedby="any" aria-labelledby="adminDialogTitle"></dialog>
   <script type="module" src="/src/admin/main.ts"></script>
 </body>
 </html>

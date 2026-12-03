@@ -167,8 +167,9 @@ function extractSafeCollection(rawSaveData: unknown): {
   cardWishes: Record<string, number>;
   nameOverrides: Record<string, string>;
   favorites: string[];
+  gifted: string[];
 } {
-  const empty = { keys: [], cardWishes: {}, nameOverrides: {}, favorites: [] };
+  const empty = { keys: [], cardWishes: {}, nameOverrides: {}, favorites: [], gifted: [] };
   if (!rawSaveData || typeof rawSaveData !== 'object') return empty;
   const obj = rawSaveData as Record<string, unknown>;
   const keys = Array.isArray(obj.keys)
@@ -177,6 +178,9 @@ function extractSafeCollection(rawSaveData: unknown): {
   const present = new Set(keys);
   const favorites = Array.isArray(obj.favorites)
     ? [...new Set(obj.favorites.filter((k): k is string => typeof k === 'string' && present.has(k)))]
+    : [];
+  const gifted = Array.isArray(obj.gifted)
+    ? [...new Set(obj.gifted.filter((k): k is string => typeof k === 'string' && present.has(k)))]
     : [];
   const cardWishes: Record<string, number> = {};
   if (obj.cardWishes && typeof obj.cardWishes === 'object') {
@@ -194,7 +198,7 @@ function extractSafeCollection(rawSaveData: unknown): {
       }
     }
   }
-  return { keys, cardWishes, nameOverrides, favorites };
+  return { keys, cardWishes, nameOverrides, favorites, gifted };
 }
 
 function formatLeaderboardRow(raw: Record<string, any>) {
@@ -231,6 +235,9 @@ function formatAdminUser(u: SqliteUserRow, e: Record<string, any> | undefined) {
     username: u.username,
     displayName: u.display_name,
     avatarCardKey: u.avatar_card_key,
+    bio: typeof u.bio === 'string' ? u.bio : '',
+    archivePublic: u.archive_public === undefined ? true : Boolean(u.archive_public),
+    acceptGifts: u.accept_gifts === undefined ? true : Boolean(u.accept_gifts),
     isBanned: Boolean(u.is_banned),
     leaderboardHidden: Boolean(u.leaderboard_hidden),
     role: u.role === 'admin' ? 'admin' : 'player',
@@ -247,6 +254,9 @@ function formatAdminUser(u: SqliteUserRow, e: Record<string, any> | undefined) {
           urCount: Number(e.ur_count ?? 0),
           ssrCount: Number(e.ssr_count ?? 0),
           srCount: Number(e.sr_count ?? 0),
+          litRegions: Number(e.lit_regions ?? 0),
+          nationsCount: Number(e.nations_count ?? 0),
+          timeSpanYears: Number(e.time_span_years ?? 0),
           topCardScore: Number(e.top_card_score ?? 0),
           topCardTier: Number(e.top_card_tier ?? 0),
           topCardKey: (e.top_card_key as string | null) ?? null,
@@ -401,7 +411,56 @@ export class SqliteStore {
       CREATE INDEX IF NOT EXISTS idx_audit_created_at ON admin_audit_logs (created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_audit_target ON admin_audit_logs (target_user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_audit_admin ON admin_audit_logs (admin_user_id);
+
+      CREATE TABLE IF NOT EXISTS traffic_hourly (
+        hour_key TEXT PRIMARY KEY,
+        page_views INTEGER NOT NULL DEFAULT 0,
+        api_requests INTEGER NOT NULL DEFAULT 0,
+        admin_requests INTEGER NOT NULL DEFAULT 0,
+        error_4xx INTEGER NOT NULL DEFAULT 0,
+        error_5xx INTEGER NOT NULL DEFAULT 0,
+        latency_sum_ms INTEGER NOT NULL DEFAULT 0,
+        latency_count INTEGER NOT NULL DEFAULT 0
+      );
+
+      CREATE TABLE IF NOT EXISTS traffic_visitors (
+        day_key TEXT NOT NULL,
+        visitor_hash TEXT NOT NULL,
+        is_authed INTEGER NOT NULL DEFAULT 0,
+        first_seen TEXT NOT NULL,
+        last_seen TEXT NOT NULL,
+        hits INTEGER NOT NULL DEFAULT 1,
+        PRIMARY KEY (day_key, visitor_hash)
+      );
+      CREATE INDEX IF NOT EXISTS idx_traffic_visitors_day ON traffic_visitors (day_key);
+
+      CREATE TABLE IF NOT EXISTS traffic_routes (
+        day_key TEXT NOT NULL,
+        route TEXT NOT NULL,
+        hits INTEGER NOT NULL DEFAULT 0,
+        errors INTEGER NOT NULL DEFAULT 0,
+        latency_sum_ms INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (day_key, route)
+      );
+      CREATE INDEX IF NOT EXISTS idx_traffic_routes_day ON traffic_routes (day_key, hits DESC);
+
+      CREATE TABLE IF NOT EXISTS online_daily_peaks (
+        day_key TEXT PRIMARY KEY,
+        peak_users INTEGER NOT NULL DEFAULT 0,
+        peak_connections INTEGER NOT NULL DEFAULT 0,
+        peak_at TEXT NOT NULL
+      );
     `);
+
+    // Prune traffic telemetry older than 30 days on startup so DB remains compact
+    const cutoffDay = utcDayKey(new Date(Date.now() - 30 * 86_400_000));
+    const cutoffHour = `${cutoffDay}T00`;
+    try {
+      this.db.prepare(`DELETE FROM traffic_hourly WHERE hour_key < ?`).run(cutoffHour);
+      this.db.prepare(`DELETE FROM traffic_visitors WHERE day_key < ?`).run(cutoffDay);
+      this.db.prepare(`DELETE FROM traffic_routes WHERE day_key < ?`).run(cutoffDay);
+      this.db.prepare(`DELETE FROM online_daily_peaks WHERE day_key < ?`).run(cutoffDay);
+    } catch {}
 
     // Backfill newly added social columns for pre-existing SQLite databases
     const cols = this.db.prepare(`PRAGMA table_info(users)`).all() as Array<{ name: string }>;
@@ -415,6 +474,9 @@ export class SqliteStore {
     if (!colNames.has('accept_gifts')) {
       this.db.exec(`ALTER TABLE users ADD COLUMN accept_gifts INTEGER NOT NULL DEFAULT 1`);
     }
+
+    // Administrators do not participate in the game leaderboard
+    this.db.exec(`DELETE FROM leaderboard_entries WHERE user_id IN (SELECT id FROM users WHERE role = 'admin')`);
   }
 
   private resolveJwtSecret(explicitSecret?: string | null): string {
@@ -485,6 +547,7 @@ export class SqliteStore {
       this.db
         .prepare(`UPDATE users SET role = 'admin', last_sign_in_at = ?, updated_at = ? WHERE id = ?`)
         .run(now, now, row.id);
+      this.db.prepare(`DELETE FROM leaderboard_entries WHERE user_id = ?`).run(row.id);
     } else {
       this.db.prepare(`UPDATE users SET last_sign_in_at = ? WHERE id = ?`).run(now, row.id);
     }
@@ -515,6 +578,7 @@ export class SqliteStore {
     if (row.role !== 'admin' && bootstrapAdminUsernames.includes(row.username)) {
       const now = new Date().toISOString();
       this.db.prepare(`UPDATE users SET role = 'admin', updated_at = ? WHERE id = ?`).run(now, row.id);
+      this.db.prepare(`DELETE FROM leaderboard_entries WHERE user_id = ?`).run(row.id);
       row.role = 'admin';
     }
 
@@ -603,6 +667,10 @@ export class SqliteStore {
     }
 
     const now = new Date().toISOString();
+    const userRow = this.db.prepare(`SELECT role FROM users WHERE id = ?`).get(userId) as
+      | { role: string }
+      | undefined;
+    const isAdminAccount = userRow?.role === 'admin';
     const existing = this.db.prepare(`SELECT revision FROM player_saves WHERE user_id = ?`).get(userId) as
       | { revision: number }
       | undefined;
@@ -623,7 +691,9 @@ export class SqliteStore {
         )
         .run(userId, serialized, revision, clientUpdatedAt || now, now);
 
-      if (lb) {
+      if (isAdminAccount) {
+        this.db.prepare(`DELETE FROM leaderboard_entries WHERE user_id = ?`).run(userId);
+      } else if (lb) {
         const level = clampInt(lb.level, 1, 100_000, 1);
         const totalCards = clampInt(lb.totalCards, 0, 500_000, 0);
         const historicalUnique = clampInt(lb.historicalUnique, 0, totalCards, 0);
@@ -739,7 +809,7 @@ export class SqliteStore {
         `SELECT COUNT(*) AS cnt
          FROM leaderboard_entries e
          JOIN users u ON u.id = e.user_id
-         WHERE u.is_banned = 0 AND u.leaderboard_hidden = 0 ${extraWhere}`,
+         WHERE u.role <> 'admin' AND u.is_banned = 0 AND u.leaderboard_hidden = 0 ${extraWhere}`,
       )
       .get() as { cnt: number };
 
@@ -748,7 +818,7 @@ export class SqliteStore {
         `SELECT e.*, u.username, u.display_name, u.avatar_card_key
          FROM leaderboard_entries e
          JOIN users u ON u.id = e.user_id
-         WHERE u.is_banned = 0 AND u.leaderboard_hidden = 0 ${extraWhere}
+         WHERE u.role <> 'admin' AND u.is_banned = 0 AND u.leaderboard_hidden = 0 ${extraWhere}
          ORDER BY ${orderBy}
          LIMIT ? OFFSET ?`,
       )
@@ -766,7 +836,7 @@ export class SqliteStore {
         `SELECT e.*, u.username, u.display_name, u.avatar_card_key
          FROM leaderboard_entries e
          JOIN users u ON u.id = e.user_id
-         WHERE e.user_id = ? AND u.is_banned = 0 AND u.leaderboard_hidden = 0`,
+         WHERE e.user_id = ? AND u.role <> 'admin' AND u.is_banned = 0 AND u.leaderboard_hidden = 0`,
       )
       .get(userId) as Record<string, any> | undefined;
 
@@ -801,7 +871,7 @@ export class SqliteStore {
         `SELECT COUNT(*) AS cnt
          FROM leaderboard_entries e
          JOIN users u ON u.id = e.user_id
-         WHERE u.is_banned = 0 AND u.leaderboard_hidden = 0 ${extraWhere} AND e.${col} > ?`,
+         WHERE u.role <> 'admin' AND u.is_banned = 0 AND u.leaderboard_hidden = 0 ${extraWhere} AND e.${col} > ?`,
       )
       .get(myVal) as { cnt: number };
 
@@ -840,7 +910,7 @@ export class SqliteStore {
            COALESCE(e.luck_title, '初入史册') AS luck_title
          FROM users u
          LEFT JOIN leaderboard_entries e ON e.user_id = u.id
-         WHERE u.is_banned = 0 AND u.leaderboard_hidden = 0 ${filterSql}
+         WHERE u.role <> 'admin' AND u.is_banned = 0 AND u.leaderboard_hidden = 0 ${filterSql}
          ORDER BY COALESCE(e.composite_score, 0) DESC, u.created_at DESC
          LIMIT ?`,
       )
@@ -872,7 +942,7 @@ export class SqliteStore {
       | undefined;
     if (!u || u.is_banned) return null;
     const isSelf = viewerId === u.id;
-    if (u.leaderboard_hidden && !isSelf) return null;
+    if ((u.leaderboard_hidden || u.role === 'admin') && !isSelf) return null;
 
     const lb = this.db.prepare(`SELECT * FROM leaderboard_entries WHERE user_id = ?`).get(u.id) as
       | Record<string, any>
@@ -1061,6 +1131,9 @@ export class SqliteStore {
     const recipient = this.getUserById(input.recipientId);
     if (!recipient || recipient.is_banned) {
       return { ok: false, status: 404, error: '未找到目标玩家或对方账号已受限' };
+    }
+    if (recipient.role === 'admin') {
+      return { ok: false, status: 403, error: '管理员账号不参与游戏，无法接收赠卡' };
     }
     if (recipient.accept_gifts !== undefined && !recipient.accept_gifts) {
       return { ok: false, status: 403, error: '对方已关闭接收好友赠卡' };
@@ -1292,6 +1365,211 @@ export class SqliteStore {
     };
   }
 
+  /* ---------------- Traffic & Presence Telemetry ---------------- */
+
+  recordTrafficHit(input: {
+    hourKey: string;
+    dayKey: string;
+    nowIso: string;
+    visitorHash: string;
+    isAuthed: boolean;
+    isPageView: boolean;
+    isPlayerApi: boolean;
+    isAdminApi: boolean;
+    is4xx: boolean;
+    is5xx: boolean;
+    durationMs: number;
+    countLatency: boolean;
+    route: string | null;
+    routeError: boolean;
+    trackVisitor: boolean;
+  }): void {
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO traffic_hourly (
+             hour_key, page_views, api_requests, admin_requests, error_4xx, error_5xx, latency_sum_ms, latency_count
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(hour_key) DO UPDATE SET
+             page_views = page_views + excluded.page_views,
+             api_requests = api_requests + excluded.api_requests,
+             admin_requests = admin_requests + excluded.admin_requests,
+             error_4xx = error_4xx + excluded.error_4xx,
+             error_5xx = error_5xx + excluded.error_5xx,
+             latency_sum_ms = latency_sum_ms + excluded.latency_sum_ms,
+             latency_count = latency_count + excluded.latency_count`,
+        )
+        .run(
+          input.hourKey,
+          input.isPageView ? 1 : 0,
+          input.isPlayerApi ? 1 : 0,
+          input.isAdminApi ? 1 : 0,
+          input.is4xx ? 1 : 0,
+          input.is5xx ? 1 : 0,
+          input.countLatency ? input.durationMs : 0,
+          input.countLatency ? 1 : 0,
+        );
+
+      if (input.trackVisitor) {
+        this.db
+          .prepare(
+            `INSERT INTO traffic_visitors (day_key, visitor_hash, is_authed, first_seen, last_seen, hits)
+             VALUES (?, ?, ?, ?, ?, 1)
+             ON CONFLICT(day_key, visitor_hash) DO UPDATE SET
+               is_authed = MAX(is_authed, excluded.is_authed),
+               last_seen = excluded.last_seen,
+               hits = hits + 1`,
+          )
+          .run(input.dayKey, input.visitorHash, input.isAuthed ? 1 : 0, input.nowIso, input.nowIso);
+      }
+
+      if (input.route) {
+        this.db
+          .prepare(
+            `INSERT INTO traffic_routes (day_key, route, hits, errors, latency_sum_ms)
+             VALUES (?, ?, 1, ?, ?)
+             ON CONFLICT(day_key, route) DO UPDATE SET
+               hits = hits + 1,
+               errors = errors + excluded.errors,
+               latency_sum_ms = latency_sum_ms + excluded.latency_sum_ms`,
+          )
+          .run(input.dayKey, input.route, input.routeError ? 1 : 0, input.durationMs);
+      }
+    } catch {
+      // Telemetry must never interrupt player/admin traffic
+    }
+  }
+
+  upsertOnlineDailyPeak(dayKey: string, users: number, connections: number, nowIso: string): void {
+    try {
+      this.db
+        .prepare(
+          `INSERT INTO online_daily_peaks (day_key, peak_users, peak_connections, peak_at)
+           VALUES (?, ?, ?, ?)
+           ON CONFLICT(day_key) DO UPDATE SET
+             peak_at = CASE
+               WHEN excluded.peak_users > online_daily_peaks.peak_users
+                 OR (excluded.peak_users = online_daily_peaks.peak_users AND excluded.peak_connections > online_daily_peaks.peak_connections)
+               THEN excluded.peak_at
+               ELSE online_daily_peaks.peak_at
+             END,
+             peak_users = MAX(online_daily_peaks.peak_users, excluded.peak_users),
+             peak_connections = MAX(online_daily_peaks.peak_connections, excluded.peak_connections)`,
+        )
+        .run(dayKey, users, connections, nowIso);
+    } catch {}
+  }
+
+  queryTrafficWindow(startDay: string, todayKey: string) {
+    const startHour = `${startDay}T00`;
+    const hourlyRows = this.db
+      .prepare(`SELECT * FROM traffic_hourly WHERE hour_key >= ? ORDER BY hour_key ASC`)
+      .all(startHour) as Array<Record<string, any>>;
+
+    const hourlyByKey = new Map<
+      string,
+      {
+        pageViews: number;
+        apiRequests: number;
+        adminRequests: number;
+        error4xx: number;
+        error5xx: number;
+        latencySumMs: number;
+        latencyCount: number;
+      }
+    >();
+    for (const r of hourlyRows) {
+      hourlyByKey.set(String(r.hour_key), {
+        pageViews: Number(r.page_views ?? 0),
+        apiRequests: Number(r.api_requests ?? 0),
+        adminRequests: Number(r.admin_requests ?? 0),
+        error4xx: Number(r.error_4xx ?? 0),
+        error5xx: Number(r.error_5xx ?? 0),
+        latencySumMs: Number(r.latency_sum_ms ?? 0),
+        latencyCount: Number(r.latency_count ?? 0),
+      });
+    }
+
+    const uvRows = this.db
+      .prepare(`SELECT day_key, COUNT(*) AS cnt FROM traffic_visitors WHERE day_key >= ? GROUP BY day_key`)
+      .all(startDay) as Array<{ day_key: string; cnt: number }>;
+    const uvByDay = new Map<string, number>();
+    for (const r of uvRows) uvByDay.set(String(r.day_key), Number(r.cnt ?? 0));
+
+    const peakRows = this.db
+      .prepare(`SELECT day_key, peak_users, peak_connections, peak_at FROM online_daily_peaks WHERE day_key >= ?`)
+      .all(startDay) as Array<Record<string, any>>;
+    const peakByDay = new Map<string, { peakUsers: number; peakConnections: number; peakAt: string }>();
+    for (const r of peakRows) {
+      peakByDay.set(String(r.day_key), {
+        peakUsers: Number(r.peak_users ?? 0),
+        peakConnections: Number(r.peak_connections ?? 0),
+        peakAt: String(r.peak_at ?? ''),
+      });
+    }
+
+    const routeRows = this.db
+      .prepare(
+        `SELECT route, hits, errors, latency_sum_ms
+         FROM traffic_routes
+         WHERE day_key = ?
+         ORDER BY hits DESC
+         LIMIT 8`,
+      )
+      .all(todayKey) as Array<Record<string, any>>;
+    const topRoutesToday = routeRows.map((r) => {
+      const hits = Number(r.hits ?? 0);
+      return {
+        route: String(r.route),
+        hits,
+        errors: Number(r.errors ?? 0),
+        avgLatencyMs: hits > 0 ? Math.round(Number(r.latency_sum_ms ?? 0) / hits) : 0,
+      };
+    });
+
+    return { hourlyByKey, uvByDay, peakByDay, topRoutesToday };
+  }
+
+  getUsersBriefByIds(ids: string[]) {
+    const out = new Map<
+      string,
+      {
+        id: string;
+        username: string;
+        displayName: string;
+        avatarCardKey: string | null;
+        role: string;
+        level: number;
+        totalCards: number;
+        compositeScore: number;
+      }
+    >();
+    if (ids.length === 0) return out;
+    const placeholders = ids.map(() => '?').join(',');
+    const rows = this.db
+      .prepare(
+        `SELECT u.id, u.username, u.display_name, u.avatar_card_key, u.role,
+                e.level, e.total_cards, e.composite_score
+         FROM users u
+         LEFT JOIN leaderboard_entries e ON e.user_id = u.id
+         WHERE u.id IN (${placeholders})`,
+      )
+      .all(...ids) as Array<Record<string, any>>;
+    for (const r of rows) {
+      out.set(String(r.id), {
+        id: String(r.id),
+        username: String(r.username),
+        displayName: String(r.display_name),
+        avatarCardKey: (r.avatar_card_key as string | null) ?? null,
+        role: r.role === 'admin' ? 'admin' : 'player',
+        level: Number(r.level ?? 1),
+        totalCards: Number(r.total_cards ?? 0),
+        compositeScore: Number(r.composite_score ?? 0),
+      });
+    }
+    return out;
+  }
+
   /* ---------------- Admin Operations ---------------- */
 
   getAdminStats() {
@@ -1309,9 +1587,11 @@ export class SqliteStore {
       .prepare(
         `SELECT
            COUNT(*) AS ranked_users,
-           COALESCE(SUM(draws), 0) AS total_draws,
-           COALESCE(SUM(total_cards), 0) AS total_cards
-         FROM leaderboard_entries`,
+           COALESCE(SUM(e.draws), 0) AS total_draws,
+           COALESCE(SUM(e.total_cards), 0) AS total_cards
+         FROM leaderboard_entries e
+         JOIN users u ON u.id = e.user_id
+         WHERE u.role <> 'admin'`,
       )
       .get() as Record<string, number>;
 
@@ -1325,7 +1605,73 @@ export class SqliteStore {
     };
   }
 
-  listAdminUsers(params: { q: string; filter: string; page: number; pageSize: number }) {
+  getAdminAnalyticsGameStats(startDay: string, todayKey: string) {
+    const base = this.getAdminStats();
+    const todayPrefix = `${todayKey}%`;
+    const startIso = `${startDay}T00:00:00.000Z`;
+
+    const regRows = this.db
+      .prepare(
+        `SELECT substr(created_at, 1, 10) AS day_key, COUNT(*) AS cnt
+         FROM users
+         WHERE created_at >= ?
+         GROUP BY substr(created_at, 1, 10)`,
+      )
+      .all(startIso) as Array<{ day_key: string; cnt: number }>;
+    const newUsersByDay = new Map<string, number>();
+    let newUsers7d = 0;
+    for (const r of regRows) {
+      const cnt = Number(r.cnt ?? 0);
+      newUsersByDay.set(String(r.day_key), cnt);
+      newUsers7d += cnt;
+    }
+
+    const dauRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt FROM users
+         WHERE (last_sign_in_at LIKE ? OR id IN (SELECT user_id FROM player_saves WHERE updated_at LIKE ?))`,
+      )
+      .get(todayPrefix, todayPrefix) as { cnt: number };
+
+    const active7dRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt FROM users
+         WHERE (last_sign_in_at >= ? OR id IN (SELECT user_id FROM player_saves WHERE updated_at >= ?))`,
+      )
+      .get(startIso, startIso) as { cnt: number };
+
+    const giftRow = this.db
+      .prepare(
+        `SELECT
+           COUNT(*) AS total,
+           SUM(CASE WHEN send_day = ? THEN 1 ELSE 0 END) AS sent_today,
+           SUM(CASE WHEN claim_day = ? AND status = 'claimed' THEN 1 ELSE 0 END) AS claimed_today,
+           SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending
+         FROM card_gifts`,
+      )
+      .get(todayKey, todayKey) as Record<string, number>;
+
+    return {
+      ...base,
+      newUsersToday: newUsersByDay.get(todayKey) ?? 0,
+      newUsers7d,
+      newUsersByDay,
+      dauToday: Number(dauRow?.cnt ?? 0),
+      activeUsers7d: Number(active7dRow?.cnt ?? 0),
+      giftsTotal: Number(giftRow?.total ?? 0),
+      giftsToday: Number(giftRow?.sent_today ?? 0),
+      giftsClaimedToday: Number(giftRow?.claimed_today ?? 0),
+      giftsPending: Number(giftRow?.pending ?? 0),
+    };
+  }
+
+  listAdminUsers(params: {
+    q: string;
+    filter: string;
+    page: number;
+    pageSize: number;
+    onlineUserIds?: Set<string>;
+  }) {
     const where: string[] = ['1 = 1'];
     const args: Array<string | number> = [];
 
@@ -1334,7 +1680,14 @@ export class SqliteStore {
       const pat = `%${params.q}%`;
       args.push(pat, pat);
     }
-    if (params.filter === 'banned') where.push('u.is_banned = 1');
+    if (params.filter === 'online') {
+      const onlineIds = params.onlineUserIds ? [...params.onlineUserIds] : [];
+      if (onlineIds.length === 0) {
+        return { users: [], total: 0, page: params.page, pageSize: params.pageSize };
+      }
+      where.push(`u.id IN (${onlineIds.map(() => '?').join(',')})`);
+      args.push(...onlineIds);
+    } else if (params.filter === 'banned') where.push('u.is_banned = 1');
     else if (params.filter === 'hidden') where.push('u.leaderboard_hidden = 1');
     else if (params.filter === 'active') where.push('u.is_banned = 0');
     else if (params.filter === 'admins') where.push(`u.role = 'admin'`);
@@ -1388,13 +1741,17 @@ export class SqliteStore {
       keysCount: number;
       favoritesCount: number;
     } | null = null;
+    let collection = {
+      keys: [] as string[],
+      cardWishes: {} as Record<string, number>,
+      nameOverrides: {} as Record<string, string>,
+      favorites: [] as string[],
+      gifted: [] as string[],
+    };
     if (saveRow) {
-      let keysCount = 0;
-      let favoritesCount = 0;
       try {
         const parsed = JSON.parse(String(saveRow.save_data ?? '{}'));
-        if (Array.isArray(parsed.keys)) keysCount = parsed.keys.length;
-        if (Array.isArray(parsed.favorites)) favoritesCount = parsed.favorites.length;
+        collection = extractSafeCollection(parsed);
       } catch {}
       saveMeta = {
         saveVersion: Number(saveRow.save_version ?? 2),
@@ -1402,14 +1759,39 @@ export class SqliteStore {
         clientUpdatedAt: String(saveRow.client_updated_at ?? ''),
         updatedAt: String(saveRow.updated_at ?? ''),
         sizeBytes: Buffer.byteLength(String(saveRow.save_data ?? ''), 'utf8'),
-        keysCount,
-        favoritesCount,
+        keysCount: collection.keys.length,
+        favoritesCount: collection.favorites.length,
       };
     }
+
+    const today = utcDayKey();
+    const sentRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS total, SUM(CASE WHEN send_day = ? AND status <> 'cancelled' THEN 1 ELSE 0 END) AS today
+         FROM card_gifts WHERE sender_id = ?`,
+      )
+      .get(today, userId) as Record<string, number>;
+    const recvRow = this.db
+      .prepare(
+        `SELECT
+           SUM(CASE WHEN status = 'claimed' THEN 1 ELSE 0 END) AS claimed,
+           SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,
+           SUM(CASE WHEN claim_day = ? AND status = 'claimed' THEN 1 ELSE 0 END) AS today
+         FROM card_gifts WHERE recipient_id = ?`,
+      )
+      .get(today, userId) as Record<string, number>;
 
     return {
       user: formatAdminUser(u, entry),
       saveMeta,
+      collection,
+      giftStats: {
+        sentTotal: Number(sentRow?.total ?? 0),
+        sentToday: Number(sentRow?.today ?? 0),
+        claimedReceived: Number(recvRow?.claimed ?? 0),
+        pendingReceived: Number(recvRow?.pending ?? 0),
+        receivedToday: Number(recvRow?.today ?? 0),
+      },
     };
   }
 
@@ -1440,6 +1822,9 @@ export class SqliteStore {
     this.db
       .prepare(`UPDATE users SET display_name = ?, leaderboard_hidden = ?, role = ?, updated_at = ? WHERE id = ?`)
       .run(displayName, leaderboardHidden, role, now, targetId);
+    if (role === 'admin') {
+      this.db.prepare(`DELETE FROM leaderboard_entries WHERE user_id = ?`).run(targetId);
+    }
   }
 
   adminSetBan(targetId: string, banned: boolean): void {

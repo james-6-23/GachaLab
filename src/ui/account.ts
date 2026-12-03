@@ -604,15 +604,21 @@ export function getSettingsCloudBannerHtml(): string {
   const auth = getAuthState();
   if (auth.user && auth.profile) {
     const meta = syncStatusMeta();
+    const rt = realtimeStatusMeta();
     return `<div class="setting-card setting-cloud-card">
       <div class="setting-head">
-        <strong>云端账号与自动同步</strong>
+        <strong>云端账号与实时同步</strong>
         <p>${safe(auth.profile.displayName)} (@${safe(auth.profile.username)}) · ${safe(meta.label)}</p>
+      </div>
+      <div class="setting-cloud-rt">
+        <span class="cloud-rt-badge ${rt.tone}"><i class="cloud-rt-dot" aria-hidden="true"></i><span>${safe(rt.label)}</span></span>
+        <small>所有图鉴、奖杯、史料与赠礼记录均由云端数据库自动保存，跨设备登录自动恢复，无需手动导出备份。</small>
       </div>
       <div class="backup-actions">
         <button type="button" class="backup-btn backup-btn--primary" data-open-account>管理云端账号</button>
-        <button type="button" class="backup-btn" data-account-quick-sync>立即同步</button>
+        <button type="button" class="backup-btn" data-account-quick-sync>立即同步云端</button>
       </div>
+      <p class="backup-status" id="backupStatus" role="status"></p>
     </div>`;
   }
   return `<div class="setting-card setting-cloud-card">

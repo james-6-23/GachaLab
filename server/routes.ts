@@ -15,6 +15,7 @@ import { toPublicConfig, type ServerConfig } from './config.js';
 import { SlidingWindowRateLimiter } from './rateLimit.js';
 import { RealtimeHub } from './realtimeHub.js';
 import { SqliteStore } from './sqliteDb.js';
+import { TrafficTracker, utcDayKey } from './trafficTracker.js';
 import {
   createSupabaseAdminClient,
   extractBearerToken,
@@ -150,6 +151,47 @@ function parseBoardParam(raw: string | null): LeaderboardBoardId {
   return VALID_BOARDS.has(candidate) ? candidate : 'composite';
 }
 
+const CARD_KEY_REGEX = /^\d+:\d+$/;
+
+function extractSafeCollectionFromSave(rawSaveData: unknown): {
+  keys: string[];
+  cardWishes: Record<string, number>;
+  nameOverrides: Record<string, string>;
+  favorites: string[];
+  gifted: string[];
+} {
+  const empty = { keys: [], cardWishes: {}, nameOverrides: {}, favorites: [], gifted: [] };
+  if (!rawSaveData || typeof rawSaveData !== 'object') return empty;
+  const obj = rawSaveData as Record<string, unknown>;
+  const keys = Array.isArray(obj.keys)
+    ? [...new Set(obj.keys.filter((k): k is string => typeof k === 'string' && CARD_KEY_REGEX.test(k)))]
+    : [];
+  const present = new Set(keys);
+  const favorites = Array.isArray(obj.favorites)
+    ? [...new Set(obj.favorites.filter((k): k is string => typeof k === 'string' && present.has(k)))]
+    : [];
+  const gifted = Array.isArray(obj.gifted)
+    ? [...new Set(obj.gifted.filter((k): k is string => typeof k === 'string' && present.has(k)))]
+    : [];
+  const cardWishes: Record<string, number> = {};
+  if (obj.cardWishes && typeof obj.cardWishes === 'object') {
+    for (const [k, v] of Object.entries(obj.cardWishes as Record<string, unknown>)) {
+      if (present.has(k) && Number.isInteger(v) && (v as number) > 0 && (v as number) < 1000) {
+        cardWishes[k] = v as number;
+      }
+    }
+  }
+  const nameOverrides: Record<string, string> = {};
+  if (obj.nameOverrides && typeof obj.nameOverrides === 'object') {
+    for (const [k, v] of Object.entries(obj.nameOverrides as Record<string, unknown>)) {
+      if (present.has(k) && typeof v === 'string' && v.trim()) {
+        nameOverrides[k] = v.trim().slice(0, 24);
+      }
+    }
+  }
+  return { keys, cardWishes, nameOverrides, favorites, gifted };
+}
+
 function formatSupabaseAdminUserSummary(
   profile: Record<string, any>,
   entry: Record<string, any> | undefined,
@@ -157,17 +199,33 @@ function formatSupabaseAdminUserSummary(
 ) {
   const role = typeof authUser?.app_metadata?.role === 'string' ? authUser.app_metadata.role : 'player';
   const authBanned = isAuthUserBanned(authUser);
+  const lastSignInAt = authUser?.last_sign_in_at ?? null;
+  const recentMs = 5 * 60_000;
+  const activeTs = Math.max(
+    lastSignInAt ? Date.parse(lastSignInAt) || 0 : 0,
+    entry?.updated_at ? Date.parse(String(entry.updated_at)) || 0 : 0,
+  );
+  const isRecentlyActive = activeTs > 0 && Date.now() - activeTs <= recentMs;
   return {
     id: profile.id as string,
     username: profile.username as string,
     displayName: profile.display_name as string,
     avatarCardKey: (profile.avatar_card_key as string | null) ?? null,
+    bio: typeof profile.bio === 'string' ? profile.bio : '',
+    archivePublic: profile.archive_public === undefined ? true : Boolean(profile.archive_public),
+    acceptGifts: profile.accept_gifts === undefined ? true : Boolean(profile.accept_gifts),
     isBanned: Boolean(profile.is_banned) || authBanned,
     leaderboardHidden: Boolean(profile.leaderboard_hidden),
     role,
     createdAt: (profile.created_at as string) ?? authUser?.created_at ?? null,
     updatedAt: (profile.updated_at as string) ?? null,
-    lastSignInAt: authUser?.last_sign_in_at ?? null,
+    lastSignInAt,
+    isOnline: isRecentlyActive,
+    sseConnected: false,
+    onlineConnections: 0,
+    lastActiveAt: activeTs > 0 ? new Date(activeTs).toISOString() : lastSignInAt,
+    device: null as string | null,
+    ipMasked: null as string | null,
     stats: entry
       ? {
           level: Number(entry.level ?? 1),
@@ -178,6 +236,9 @@ function formatSupabaseAdminUserSummary(
           urCount: Number(entry.ur_count ?? 0),
           ssrCount: Number(entry.ssr_count ?? 0),
           srCount: Number(entry.sr_count ?? 0),
+          litRegions: Number(entry.lit_regions ?? 0),
+          nationsCount: Number(entry.nations_count ?? 0),
+          timeSpanYears: Number(entry.time_span_years ?? 0),
           topCardScore: Number(entry.top_card_score ?? 0),
           topCardTier: Number(entry.top_card_tier ?? 0),
           topCardKey: (entry.top_card_key as string | null) ?? null,
@@ -307,13 +368,77 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
 
   const registerLimiter = deps.registerRateLimiter ?? new SlidingWindowRateLimiter(10 * 60_000, 15);
   const loginLimiter = deps.loginRateLimiter ?? new SlidingWindowRateLimiter(5 * 60_000, 30);
-  const adminLimiter = deps.adminRateLimiter ?? new SlidingWindowRateLimiter(60_000, 120);
+  const adminLimiter = deps.adminRateLimiter ?? new SlidingWindowRateLimiter(60_000, 180);
   const giftLimiter = new SlidingWindowRateLimiter(60_000, 30);
-  const realtimeHub = sqliteStore ? new RealtimeHub() : null;
+  const realtimeHub = new RealtimeHub();
+  const trafficTracker = new TrafficTracker(sqliteStore);
+  realtimeHub.setPeakObserver((users, connections) => {
+    trafficTracker.recordOnlinePeak(users, connections);
+  });
   const giftLimits = {
     dailySendLimit: cfg.dailySendLimit,
     dailyReceiveLimit: cfg.dailyReceiveLimit,
   };
+
+  function buildSqliteAnalytics(store: SqliteStore) {
+    const todayKey = utcDayKey();
+    const startDay = utcDayKey(new Date(Date.now() - 6 * 86_400_000));
+    const presenceSnap = realtimeHub.getPresenceSnapshot();
+    const game = store.getAdminAnalyticsGameStats(startDay, todayKey);
+    const traffic = trafficTracker.getAnalytics(
+      game.newUsersByDay,
+      presenceSnap.onlineUsersCount,
+      presenceSnap.sseConnections,
+    );
+    const briefMap = store.getUsersBriefByIds(presenceSnap.onlineUsers.map((u) => u.userId));
+    const onlineUsers = presenceSnap.onlineUsers
+      .map((p) => {
+        const u = briefMap.get(p.userId);
+        if (!u) return null;
+        return {
+          ...u,
+          sseConnected: p.sseConnected,
+          connections: p.connections,
+          connectedAt: p.connectedAt,
+          lastActiveAt: p.lastActiveAt,
+          device: p.device,
+          ipMasked: p.ipMasked,
+          currentRoute: p.currentRoute,
+        };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    return {
+      generatedAt: new Date().toISOString(),
+      uptimeSeconds: trafficTracker.uptimeSeconds(),
+      presence: {
+        onlineUsersCount: onlineUsers.length,
+        sseConnections: presenceSnap.sseConnections,
+        activeVisitors5m: presenceSnap.activeVisitors5m,
+        peakOnlineToday: traffic.peakOnlineToday,
+        peakConnectionsToday: traffic.peakConnectionsToday,
+        peakAt: traffic.peakAt,
+        onlineUsers,
+      },
+      traffic,
+      game: {
+        totalUsers: game.totalUsers,
+        newUsersToday: game.newUsersToday,
+        newUsers7d: game.newUsers7d,
+        dauToday: Math.max(game.dauToday, onlineUsers.length),
+        activeUsers7d: Math.max(game.activeUsers7d, onlineUsers.length),
+        bannedUsers: game.bannedUsers,
+        hiddenUsers: game.hiddenUsers,
+        rankedUsers: game.rankedUsers,
+        totalDraws: game.totalDraws,
+        totalCollectedCards: game.totalCollectedCards,
+        giftsTotal: game.giftsTotal,
+        giftsToday: game.giftsToday,
+        giftsClaimedToday: game.giftsClaimedToday,
+        giftsPending: game.giftsPending,
+      },
+    };
+  }
 
   async function handleSqliteRoutes(
     req: IncomingMessage,
@@ -324,6 +449,10 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
     store: SqliteStore,
   ): Promise<boolean> {
     const ip = getClientIp(req);
+    const ua = String(req.headers['user-agent'] ?? '');
+    const touchPlayer = (userId: string) => {
+      realtimeHub.touchUserActivity(userId, ip, ua, pathname);
+    };
 
     // POST /api/auth/register
     if (pathname === '/api/auth/register' && method === 'POST') {
@@ -364,6 +493,9 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, out.status, { error: out.error });
         return true;
       }
+      if (out.user.role !== 'admin') {
+        touchPlayer(out.user.id);
+      }
       sendJson(res, 201, { ok: true, token: out.token, user: out.user });
       return true;
     }
@@ -395,6 +527,9 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, out.status, { error: out.error });
         return true;
       }
+      if (out.user.role !== 'admin') {
+        touchPlayer(out.user.id);
+      }
       sendJson(res, 200, { ok: true, token: out.token, user: out.user });
       return true;
     }
@@ -406,6 +541,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, auth.status, { error: auth.error });
         return true;
       }
+      touchPlayer(auth.user.id);
       sendJson(res, 200, {
         ok: true,
         user: {
@@ -427,6 +563,13 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
 
     // POST /api/auth/logout
     if (pathname === '/api/auth/logout' && method === 'POST') {
+      const token = extractBearerToken(req.headers.authorization);
+      if (token) {
+        const verified = store.verifyAuthToken(token, cfg.bootstrapAdminUsernames);
+        if (verified.ok) {
+          realtimeHub.disconnectUser(verified.user.id);
+        }
+      }
       sendJson(res, 200, { ok: true });
       return true;
     }
@@ -438,6 +581,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, auth.status, { error: auth.error });
         return true;
       }
+      touchPlayer(auth.user.id);
       const parsed = await readJsonBody(req);
       if (!parsed.ok) {
         sendJson(res, parsed.status, { error: parsed.error });
@@ -519,6 +663,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, auth.status, { error: auth.error });
         return true;
       }
+      touchPlayer(auth.user.id);
       if (method === 'GET') {
         const saved = store.getPlayerSave(auth.user.id);
         sendJson(res, 200, { save: saved });
@@ -551,7 +696,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         return true;
       }
       const originClientId = typeof parsed.data.clientId === 'string' ? parsed.data.clientId.slice(0, 64) : null;
-      realtimeHub?.publishToUser(auth.user.id, 'save_updated', {
+      realtimeHub.publishToUser(auth.user.id, 'save_updated', {
         revision: out.revision,
         updatedAt: out.updatedAt,
         clientId: originClientId,
@@ -567,7 +712,8 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, auth.status, { error: auth.error });
         return true;
       }
-      const ticket = realtimeHub!.issueTicket(auth.user.id);
+      touchPlayer(auth.user.id);
+      const ticket = realtimeHub.issueTicket(auth.user.id);
       sendJson(res, 200, { ok: true, ticket });
       return true;
     }
@@ -575,12 +721,12 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
     // GET /api/events?ticket=... -> SSE realtime event stream
     if (pathname === '/api/events' && method === 'GET') {
       const ticket = url.searchParams.get('ticket');
-      const userId = realtimeHub!.consumeTicket(ticket);
+      const userId = realtimeHub.consumeTicket(ticket);
       if (!userId) {
         sendJson(res, 401, { error: '实时通道票据无效或已过期' });
         return true;
       }
-      realtimeHub!.attachClient(userId, req, res);
+      realtimeHub.attachClient(userId, req, res, { ip, userAgent: ua });
       return true;
     }
 
@@ -604,7 +750,10 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
       const token = extractBearerToken(req.headers.authorization);
       if (token) {
         const verified = store.verifyAuthToken(token, cfg.bootstrapAdminUsernames);
-        if (verified.ok) viewerId = verified.user.id;
+        if (verified.ok) {
+          viewerId = verified.user.id;
+          touchPlayer(verified.user.id);
+        }
       }
       const archive = store.getPublicPlayerArchive(targetId, viewerId);
       if (!archive) {
@@ -622,6 +771,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, auth.status, { error: auth.error });
         return true;
       }
+      touchPlayer(auth.user.id);
       sendJson(res, 200, store.getGiftInbox(auth.user.id, giftLimits));
       return true;
     }
@@ -633,6 +783,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, auth.status, { error: auth.error });
         return true;
       }
+      touchPlayer(auth.user.id);
       const rate = giftLimiter.check(`gift:${auth.user.id}`);
       if (!rate.allowed) {
         sendJson(res, 429, { error: '赠送操作过于频繁，请稍后再试' }, { 'Retry-After': String(rate.retryAfterSec) });
@@ -692,6 +843,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, auth.status, { error: auth.error });
         return true;
       }
+      touchPlayer(auth.user.id);
       const giftId = giftActionMatch[1];
       const action = giftActionMatch[2] as 'claim' | 'decline' | 'cancel';
       if (!UUID_REGEX.test(giftId)) {
@@ -759,6 +911,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, auth.status, { error: auth.error });
         return true;
       }
+      touchPlayer(auth.user.id);
       const board = parseBoardParam(url.searchParams.get('board'));
       sendJson(res, 200, store.getMyRank(board, auth.user.id));
       return true;
@@ -794,12 +947,37 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, 200, store.getAdminStats());
         return true;
       }
+      if (pathname === '/api/admin/analytics' && method === 'GET') {
+        sendJson(res, 200, buildSqliteAnalytics(store));
+        return true;
+      }
       if (pathname === '/api/admin/users' && method === 'GET') {
         const q = sanitizeSearchLike(url.searchParams.get('q') ?? '');
         const filter = (url.searchParams.get('filter') ?? 'all').trim();
         const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
         const pageSize = Math.min(50, Math.max(5, Number.parseInt(url.searchParams.get('pageSize') ?? '20', 10) || 20));
-        sendJson(res, 200, store.listAdminUsers({ q, filter, page, pageSize }));
+        const presenceSnap = realtimeHub.getPresenceSnapshot();
+        const presenceById = new Map(presenceSnap.onlineUsers.map((p) => [p.userId, p]));
+        const list = store.listAdminUsers({
+          q,
+          filter,
+          page,
+          pageSize,
+          onlineUserIds: presenceSnap.onlineUserIds,
+        });
+        const users = list.users.map((u) => {
+          const p = presenceById.get(u.id);
+          return {
+            ...u,
+            isOnline: Boolean(p),
+            sseConnected: p?.sseConnected ?? false,
+            onlineConnections: p?.connections ?? 0,
+            lastActiveAt: p?.lastActiveAt ?? u.lastSignInAt,
+            device: p?.device ?? null,
+            ipMasked: p?.ipMasked ?? null,
+          };
+        });
+        sendJson(res, 200, { ...list, users });
         return true;
       }
       if (pathname === '/api/admin/audit-logs' && method === 'GET') {
@@ -824,7 +1002,19 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
             sendJson(res, 404, { error: '未找到该用户' });
             return true;
           }
-          sendJson(res, 200, detail);
+          const p = realtimeHub.getUserPresence(targetId);
+          sendJson(res, 200, {
+            ...detail,
+            user: {
+              ...detail.user,
+              isOnline: Boolean(p),
+              sseConnected: p?.sseConnected ?? false,
+              onlineConnections: p?.connections ?? 0,
+              lastActiveAt: p?.lastActiveAt ?? detail.user.lastSignInAt,
+              device: p?.device ?? null,
+              ipMasked: p?.ipMasked ?? null,
+            },
+          });
           return true;
         }
 
@@ -910,6 +1100,9 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
             return true;
           }
           store.adminSetBan(targetId, banned);
+          if (banned) {
+            realtimeHub.disconnectUser(targetId);
+          }
           store.writeAuditLog(
             admin,
             banned ? 'ban_user' : 'unban_user',
@@ -944,6 +1137,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
             sendJson(res, 400, { error: '不能删除当前登录管理员自身' });
             return true;
           }
+          realtimeHub.disconnectUser(targetId);
           store.adminDeleteUser(targetId);
           store.writeAuditLog(admin, 'delete_user', { id: targetId, username: targetUser.username }, {});
           sendJson(res, 200, { ok: true });
@@ -962,6 +1156,25 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
     const method = (req.method ?? 'GET').toUpperCase();
     const url = new URL(req.url ?? '/', `http://${req.headers.host || 'localhost'}`);
     const pathname = url.pathname;
+    const reqStartMs = Date.now();
+    const clientIp = getClientIp(req);
+    const clientUa = String(req.headers['user-agent'] ?? '');
+    const hasAuthHeader = Boolean(req.headers.authorization);
+
+    res.on('finish', () => {
+      const out = trafficTracker.recordRequest({
+        method,
+        pathname,
+        statusCode: res.statusCode,
+        durationMs: Date.now() - reqStartMs,
+        ip: clientIp,
+        userAgent: clientUa,
+        isAuthed: hasAuthHeader,
+      });
+      if (out.visitorHash) {
+        realtimeHub.touchVisitor(out.visitorHash);
+      }
+    });
 
     try {
       // 1. Health check
@@ -1070,6 +1283,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
             username: uCheck.username,
             display_name: dCheck.displayName,
             avatar_card_key: avatarKey,
+            leaderboard_hidden: role === 'admin',
           },
           { onConflict: 'id' },
         );
@@ -1141,6 +1355,116 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
             rankedUsers: rankedRes.count ?? 0,
             totalDraws,
             totalCollectedCards,
+          });
+          return;
+        }
+
+        if (pathname === '/api/admin/analytics' && method === 'GET') {
+          const todayKey = utcDayKey();
+          const startDay = utcDayKey(new Date(Date.now() - 6 * 86_400_000));
+          const startIso = `${startDay}T00:00:00.000Z`;
+          const fiveMinAgoIso = new Date(Date.now() - 5 * 60_000).toISOString();
+
+          const [totalRes, bannedRes, hiddenRes, rankedRes, drawsSampleRes, recentProfilesRes, recentSavesRes] =
+            await Promise.all([
+              adminClient.from('profiles').select('id', { count: 'exact', head: true }),
+              adminClient.from('profiles').select('id', { count: 'exact', head: true }).eq('is_banned', true),
+              adminClient.from('profiles').select('id', { count: 'exact', head: true }).eq('leaderboard_hidden', true),
+              adminClient.from('leaderboard_entries').select('user_id', { count: 'exact', head: true }),
+              adminClient.from('leaderboard_entries').select('draws, total_cards').limit(5000),
+              adminClient.from('profiles').select('id, created_at').gte('created_at', startIso).limit(2000),
+              adminClient
+                .from('player_saves')
+                .select('user_id, updated_at')
+                .gte('updated_at', fiveMinAgoIso)
+                .order('updated_at', { ascending: false })
+                .limit(100),
+            ]);
+
+          let totalDraws = 0;
+          let totalCollectedCards = 0;
+          for (const row of drawsSampleRes.data ?? []) {
+            totalDraws += Number(row.draws ?? 0);
+            totalCollectedCards += Number(row.total_cards ?? 0);
+          }
+          const newUsersByDay = new Map<string, number>();
+          let newUsers7d = 0;
+          for (const row of recentProfilesRes.data ?? []) {
+            const dk = String(row.created_at ?? '').slice(0, 10);
+            if (dk) {
+              newUsersByDay.set(dk, (newUsersByDay.get(dk) ?? 0) + 1);
+              newUsers7d += 1;
+            }
+          }
+
+          const activeIds = (recentSavesRes.data ?? []).map((r) => String(r.user_id));
+          const activeUpdatedMap = new Map(
+            (recentSavesRes.data ?? []).map((r) => [String(r.user_id), String(r.updated_at)]),
+          );
+          const [{ data: activeProfiles }, { data: activeEntries }] = activeIds.length
+            ? await Promise.all([
+                adminClient.from('profiles').select('id, username, display_name, avatar_card_key').in('id', activeIds),
+                adminClient
+                  .from('leaderboard_entries')
+                  .select('user_id, level, total_cards, composite_score')
+                  .in('user_id', activeIds),
+              ])
+            : [{ data: [] as any[] }, { data: [] as any[] }];
+          const activeEntryById = new Map((activeEntries ?? []).map((e) => [String(e.user_id), e]));
+          const onlineUsers = (activeProfiles ?? []).map((p) => {
+            const e = activeEntryById.get(String(p.id));
+            const ts = activeUpdatedMap.get(String(p.id)) ?? new Date().toISOString();
+            return {
+              id: String(p.id),
+              username: String(p.username),
+              displayName: String(p.display_name),
+              avatarCardKey: (p.avatar_card_key as string | null) ?? null,
+              role: 'player',
+              level: Number(e?.level ?? 1),
+              totalCards: Number(e?.total_cards ?? 0),
+              compositeScore: Number(e?.composite_score ?? 0),
+              sseConnected: false,
+              connections: 0,
+              connectedAt: ts,
+              lastActiveAt: ts,
+              device: '云端同步活跃',
+              ipMasked: '-',
+              currentRoute: 'Supabase 同步',
+            };
+          });
+
+          const traffic = trafficTracker.getAnalytics(newUsersByDay, onlineUsers.length, 0);
+          const presenceSnap = realtimeHub.getPresenceSnapshot();
+
+          sendJson(res, 200, {
+            generatedAt: new Date().toISOString(),
+            uptimeSeconds: trafficTracker.uptimeSeconds(),
+            presence: {
+              onlineUsersCount: onlineUsers.length,
+              sseConnections: 0,
+              activeVisitors5m: Math.max(presenceSnap.activeVisitors5m, onlineUsers.length),
+              peakOnlineToday: traffic.peakOnlineToday,
+              peakConnectionsToday: 0,
+              peakAt: traffic.peakAt,
+              onlineUsers,
+            },
+            traffic,
+            game: {
+              totalUsers: totalRes.count ?? 0,
+              newUsersToday: newUsersByDay.get(todayKey) ?? 0,
+              newUsers7d,
+              dauToday: onlineUsers.length,
+              activeUsers7d: Math.max(onlineUsers.length, newUsers7d),
+              bannedUsers: bannedRes.count ?? 0,
+              hiddenUsers: hiddenRes.count ?? 0,
+              rankedUsers: rankedRes.count ?? 0,
+              totalDraws,
+              totalCollectedCards,
+              giftsTotal: 0,
+              giftsToday: 0,
+              giftsClaimedToday: 0,
+              giftsPending: 0,
+            },
           });
           return;
         }
@@ -1283,6 +1607,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
             }
 
             const summary = formatSupabaseAdminUserSummary(profile, entry ?? undefined, authData?.user ?? null);
+            const collection = extractSafeCollectionFromSave(saveRow?.save_data);
             const saveMeta = saveRow
               ? {
                   saveVersion: saveRow.save_version,
@@ -1290,16 +1615,23 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
                   clientUpdatedAt: saveRow.client_updated_at,
                   updatedAt: saveRow.updated_at,
                   sizeBytes: Buffer.byteLength(JSON.stringify(saveRow.save_data ?? {}), 'utf8'),
-                  keysCount: Array.isArray((saveRow.save_data as any)?.keys)
-                    ? (saveRow.save_data as any).keys.length
-                    : 0,
-                  favoritesCount: Array.isArray((saveRow.save_data as any)?.favorites)
-                    ? (saveRow.save_data as any).favorites.length
-                    : 0,
+                  keysCount: collection.keys.length,
+                  favoritesCount: collection.favorites.length,
                 }
               : null;
 
-            sendJson(res, 200, { user: summary, saveMeta });
+            sendJson(res, 200, {
+              user: summary,
+              saveMeta,
+              collection,
+              giftStats: {
+                sentTotal: 0,
+                sentToday: 0,
+                claimedReceived: 0,
+                pendingReceived: 0,
+                receivedToday: 0,
+              },
+            });
             return;
           }
 
@@ -1395,6 +1727,10 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
               if (roleErr) {
                 sendJson(res, 500, { error: `更新角色失败：${roleErr.message}` });
                 return;
+              }
+              if (nextRole === 'admin') {
+                profilePatch.leaderboard_hidden = true;
+                await adminClient.from('leaderboard_entries').delete().eq('user_id', targetId);
               }
               auditDetail.role = nextRole;
             }

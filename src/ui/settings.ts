@@ -35,6 +35,7 @@ import { renderMarket } from '@/ui/market';
 import { chestResetTex, renderLevel } from '@/ui/levelChest';
 import { renderTrophies } from '@/ui/trophy';
 import { getSettingsCloudBannerHtml } from '@/ui/account';
+import { getCachedRuntimeConfig } from '@/cloud/runtimeConfig';
 
 export function paintLangButton(): void {
   const lang = getLang();
@@ -56,7 +57,36 @@ export function updateFastModePill(): void {
 
 function settingsBodyHtml(): string {
   const curLang = getLang();
+  const cfg = getCachedRuntimeConfig();
+  const isCloudDb = cfg.features.cloudSave;
   const cloudBanner = getSettingsCloudBannerHtml();
+
+  const localBackupCardHtml = !isCloudDb
+    ? `<div class="setting-card setting-backup-card">
+        <div class="setting-head">
+          <strong>存档备份与恢复</strong>
+          <p>当前进度：${save.level.lv} 级 · ${save.keys.length} 张卡 · 史料 ${save.chronicles ?? 0}</p>
+        </div>
+        <div class="backup-actions">
+          <button type="button" class="backup-btn" data-save-action="download">导出 JSON 文件</button>
+          <button type="button" class="backup-btn" data-save-action="copy">复制存档码</button>
+          <button type="button" class="backup-btn" data-save-action="toggle-import">导入存档</button>
+          <button type="button" class="backup-btn backup-btn--danger" data-save-action="reset">清空重来</button>
+        </div>
+        <div class="backup-import-box" id="backupImportBox" hidden>
+          <textarea id="backupImportInput" class="backup-textarea" rows="3" placeholder="粘贴 100B2:... 存档码或 JSON 内容，或点击下方选择备份文件"></textarea>
+          <div class="backup-import-row">
+            <label class="backup-file-label">
+              <input type="file" id="backupFileInput" accept=".json,.txt,application/json,text/plain" hidden>
+              <span>选择备份文件</span>
+            </label>
+            <button type="button" class="backup-btn backup-btn--primary" data-save-action="parse-import">校验并导入</button>
+          </div>
+          <div class="backup-preview" id="backupPreview" hidden></div>
+        </div>
+        <p class="backup-status" id="backupStatus" role="status"></p>
+      </div>`
+    : '';
 
   return `<div class="settings-panel settings-panel--wide">
     <div class="settings-col settings-col--left">
@@ -134,34 +164,10 @@ function settingsBodyHtml(): string {
         </div>
       </div>
 
-      <div class="settings-group-label">云端与存档备份</div>
+      <div class="settings-group-label">${isCloudDb ? '云端账号与实时存档' : '本地存档备份'}</div>
 
       ${cloudBanner}
-
-      <div class="setting-card setting-backup-card">
-        <div class="setting-head">
-          <strong>存档备份与恢复</strong>
-          <p>当前进度：${save.level.lv} 级 · ${save.keys.length} 张卡 · 史料 ${save.chronicles ?? 0}</p>
-        </div>
-        <div class="backup-actions">
-          <button type="button" class="backup-btn" data-save-action="download">导出 JSON 文件</button>
-          <button type="button" class="backup-btn" data-save-action="copy">复制存档码</button>
-          <button type="button" class="backup-btn" data-save-action="toggle-import">导入存档</button>
-          <button type="button" class="backup-btn backup-btn--danger" data-save-action="reset">清空重来</button>
-        </div>
-        <div class="backup-import-box" id="backupImportBox" hidden>
-          <textarea id="backupImportInput" class="backup-textarea" rows="3" placeholder="粘贴 100B2:... 存档码或 JSON 内容，或点击下方选择备份文件"></textarea>
-          <div class="backup-import-row">
-            <label class="backup-file-label">
-              <input type="file" id="backupFileInput" accept=".json,.txt,application/json,text/plain" hidden>
-              <span>选择备份文件</span>
-            </label>
-            <button type="button" class="backup-btn backup-btn--primary" data-save-action="parse-import">校验并导入</button>
-          </div>
-          <div class="backup-preview" id="backupPreview" hidden></div>
-        </div>
-        <p class="backup-status" id="backupStatus" role="status"></p>
-      </div>
+      ${localBackupCardHtml}
     </div>
   </div>`;
 }
@@ -478,6 +484,7 @@ export function bindSettingsEvents(): void {
     const target = event.target as Element;
     const saveAction = target.closest<HTMLElement>('[data-save-action]')?.dataset.saveAction;
     if (saveAction) {
+      if (getCachedRuntimeConfig().features.cloudSave) return;
       if (saveAction === 'download') {
         sfx('shutter');
         const blob = new Blob([exportSavePayload(save)], { type: 'application/json;charset=utf-8' });

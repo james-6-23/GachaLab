@@ -13,6 +13,102 @@ export interface AdminDashboardStats {
   totalCollectedCards: number;
 }
 
+export interface HourlyTrafficPoint {
+  hourKey: string;
+  label: string;
+  pv: number;
+  api: number;
+  errors: number;
+  avgLatencyMs: number;
+}
+
+export interface DailyTrafficPoint {
+  dayKey: string;
+  label: string;
+  pv: number;
+  uv: number;
+  api: number;
+  errors: number;
+  newUsers: number;
+  peakOnline: number;
+}
+
+export interface TopRouteStat {
+  route: string;
+  hits: number;
+  errors: number;
+  avgLatencyMs: number;
+}
+
+export interface OnlineUserItem {
+  id: string;
+  username: string;
+  displayName: string;
+  avatarCardKey: string | null;
+  role: string;
+  level: number;
+  totalCards: number;
+  compositeScore: number;
+  sseConnected: boolean;
+  connections: number;
+  connectedAt: string;
+  lastActiveAt: string;
+  device: string;
+  ipMasked: string;
+  currentRoute: string;
+}
+
+export interface AdminAnalyticsPayload {
+  generatedAt: string;
+  uptimeSeconds: number;
+  presence: {
+    onlineUsersCount: number;
+    sseConnections: number;
+    activeVisitors5m: number;
+    peakOnlineToday: number;
+    peakConnectionsToday: number;
+    peakAt: string | null;
+    onlineUsers: OnlineUserItem[];
+  };
+  traffic: {
+    todayPv: number;
+    todayUv: number;
+    todayApiRequests: number;
+    todayAdminRequests: number;
+    todayErrors4xx: number;
+    todayErrors5xx: number;
+    todayErrorRatePct: number;
+    avgLatencyMs: number;
+    p95LatencyMs: number;
+    requestsPerMin: number;
+    pv7d: number;
+    uv7d: number;
+    api7d: number;
+    peakOnlineToday: number;
+    peakConnectionsToday: number;
+    peakAt: string | null;
+    hourly24h: HourlyTrafficPoint[];
+    daily7d: DailyTrafficPoint[];
+    topRoutes: TopRouteStat[];
+  };
+  game: {
+    totalUsers: number;
+    newUsersToday: number;
+    newUsers7d: number;
+    dauToday: number;
+    activeUsers7d: number;
+    bannedUsers: number;
+    hiddenUsers: number;
+    rankedUsers: number;
+    totalDraws: number;
+    totalCollectedCards: number;
+    giftsTotal: number;
+    giftsToday: number;
+    giftsClaimedToday: number;
+    giftsPending: number;
+  };
+}
+
 export interface AdminUserStats {
   level: number;
   totalCards: number;
@@ -22,6 +118,9 @@ export interface AdminUserStats {
   urCount: number;
   ssrCount: number;
   srCount: number;
+  litRegions?: number;
+  nationsCount?: number;
+  timeSpanYears?: number;
   topCardScore: number;
   topCardTier: number;
   topCardKey: string | null;
@@ -37,13 +136,38 @@ export interface AdminUserSummary {
   username: string;
   displayName: string;
   avatarCardKey: string | null;
+  bio?: string;
+  archivePublic?: boolean;
+  acceptGifts?: boolean;
   isBanned: boolean;
   leaderboardHidden: boolean;
   role: string;
   createdAt: string | null;
   updatedAt: string | null;
   lastSignInAt: string | null;
+  isOnline?: boolean;
+  sseConnected?: boolean;
+  onlineConnections?: number;
+  lastActiveAt?: string | null;
+  device?: string | null;
+  ipMasked?: string | null;
   stats: AdminUserStats | null;
+}
+
+export interface AdminUserCollection {
+  keys: string[];
+  cardWishes: Record<string, number>;
+  nameOverrides: Record<string, string>;
+  favorites: string[];
+  gifted: string[];
+}
+
+export interface AdminUserGiftStats {
+  sentTotal: number;
+  sentToday: number;
+  claimedReceived: number;
+  pendingReceived: number;
+  receivedToday: number;
 }
 
 export interface AdminUserDetail {
@@ -57,6 +181,8 @@ export interface AdminUserDetail {
     keysCount: number;
     favoritesCount: number;
   } | null;
+  collection?: AdminUserCollection;
+  giftStats?: AdminUserGiftStats;
 }
 
 export interface AuditLogRow {
@@ -108,6 +234,7 @@ export function createAdminApi(getToken: TokenProvider) {
   return {
     me: () => requestAdmin<{ ok: true; admin: AdminIdentity }>(getToken, '/api/admin/me'),
     stats: () => requestAdmin<AdminDashboardStats>(getToken, '/api/admin/stats'),
+    analytics: () => requestAdmin<AdminAnalyticsPayload>(getToken, '/api/admin/analytics'),
     listUsers: (params: { q: string; filter: string; page: number; pageSize: number }) => {
       const sp = new URLSearchParams({
         q: params.q,
@@ -156,3 +283,5 @@ export function createAdminApi(getToken: TokenProvider) {
       ),
   };
 }
+
+export type AdminApiClient = ReturnType<typeof createAdminApi>;
