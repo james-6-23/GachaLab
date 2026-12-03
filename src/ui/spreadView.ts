@@ -30,7 +30,7 @@ import { getLang } from '@/core/i18n';
 import { counters, mainViewport, show, toggleFavorite, updateFavoriteButton } from '@/ui/views';
 import { prepareCardBackArt, renderPerson } from '@/ui/cardView';
 import { batchStockLeft } from '@/ui/batchStock';
-import { rubbingChip, rubbingFrameClass } from '@/ui/rubbingView';
+import { rubbingChip, rubbingFrameClass, scoreBonusChip } from '@/ui/rubbingView';
 
 const resultView = byId('resultView');
 const spreadStage = byId('spreadStage');
@@ -475,7 +475,7 @@ function paintSpreadCards(instantFaceUp: boolean): void {
                 <span class="spread-name-row">
                   <span class="rarity spread-grade ${grade}">${grade}</span>
                   <strong class="spread-name">${safe(nameOf(p, save.nameOverrides))}</strong>
-                  <span class="spread-score" title="综合评分"><small>评分</small><b>${p.score}</b></span>
+                  <span class="spread-score" title="综合评分"><small>评分</small><b>${p.score}</b>${scoreBonusChip(p)}</span>
                 </span>
                 <small class="spread-origin">${originLine}</small>
                 <small class="spread-meta">${metaLine}</small>

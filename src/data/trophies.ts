@@ -26,6 +26,8 @@ export interface TrophyEvalContext {
   favCount: number;
   pastCount: number;
   namesakeCount: number;
+  /** 拓片 totals: rubbings collected and figures at ★1 / ★3 / ★5. */
+  rubbings: { total: number; star1: number; star3: number; star5: number };
   n: (key: string) => number;
 }
 
@@ -94,6 +96,10 @@ export const TROPHY_TRACKS: TrophyTrackDef[] = [
   { id: 'shares', name: '分享', goal: (n) => `分享 ${n} 次卡片`, steps: [[1, TW], [5, TB], [20, TP], [50, TO], [60, TX]], value: (_s, c) => c.n('shares') },
   { id: 'gifts', name: '礼物', goal: (n) => `领取 ${n} 份礼物`, steps: [[1, TB], [5, TP], [15, TO], [24, TX]], value: (_s, c) => c.n('gifts') },
   { id: 'ads', retired: true, name: '支持', goal: (n) => `${n} 次`, steps: [[3, TW], [10, TB], [30, TP], [80, TO], [120, TX]], value: (_s, c) => c.n('ads') },
+  { id: 'rubbing', name: '拓印', goal: (n) => `累计获得 ${n} 张拓片`, steps: [[5, TW], [30, TB], [100, TP], [300, TO], [600, TX]], value: (_s, c) => c.rubbings.total },
+  { id: 'starUp', name: '升星', goal: (n) => `${n} 位历史名人达到 ★1`, steps: [[1, TW], [10, TB], [40, TP], [100, TO], [250, TX]], value: (_s, c) => c.rubbings.star1 },
+  { id: 'gilded', name: '镶金', goal: (n) => `${n} 位历史名人达到 ★3`, steps: [[1, TB], [5, TP], [20, TO], [60, TX]], value: (_s, c) => c.rubbings.star3 },
+  { id: 'prism', name: '流光', goal: (n) => `${n} 位历史名人达到 ★5`, steps: [[1, TP], [3, TO], [10, TX]], value: (_s, c) => c.rubbings.star5 },
   { id: 'total', name: '奖杯', goal: (n) => `获得 ${n} 个奖杯`, steps: [[20, TW], [50, TB], [90, TP], [140, TO], [190, TX]], value: (s) => s.total },
 ];
 

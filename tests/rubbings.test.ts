@@ -5,9 +5,12 @@ import {
   mergeRubbings,
   nextStarNeed,
   readRubbings,
+  rubbingScoreBonus,
   rubbingStars,
+  rubbingTotals,
   starString,
 } from '@/core/rubbings';
+import { computeTrophyStates } from '@/core/progression';
 import { createFreshSave, normalizeSave } from '@/core/store';
 import { mergeSaveData } from '@/core/saveSync';
 
@@ -41,5 +44,35 @@ describe('rubbing stars', () => {
     expect(normalizeSave(local)?.save.rubbings).toEqual({ '100': 2 });
     expect(mergeSaveData(local, cloud).rubbings).toEqual({ '100': 5, '200': 1 });
     expect(normalizeSave({ ...createFreshSave(), rubbings: undefined })?.save.rubbings).toEqual({});
+  });
+});
+
+describe('rubbing score bonus & trophies', () => {
+  it('shows a percentage bonus per star, rounded up, never touching ★0', () => {
+    expect(rubbingScoreBonus(120, 0)).toBe(0);
+    expect(rubbingScoreBonus(120, 1)).toBe(3); // 2.4 -> 3
+    expect(rubbingScoreBonus(120, 3)).toBe(8); // 7.2 -> 8
+    expect(rubbingScoreBonus(150, 1)).toBe(3); // exactly 3, no float creep
+    expect(rubbingScoreBonus(120, 5)).toBe(12);
+    expect(rubbingScoreBonus(120, 9)).toBe(12); // capped at ★5
+    expect(rubbingScoreBonus(10, 1)).toBe(1); // at least +1
+    expect(rubbingScoreBonus(0, 5)).toBe(0);
+  });
+
+  it('counts rubbings and figures per star level', () => {
+    expect(rubbingTotals({ '1': 1, '2': 4, '3': 9, '4': 2 })).toEqual({ total: 16, star1: 4, star3: 2, star5: 1 });
+    expect(rubbingTotals(undefined)).toEqual({ total: 0, star1: 0, star3: 0, star5: 0 });
+  });
+
+  it('feeds the rubbing trophy tracks from save.rubbings', () => {
+    const save = { ...createFreshSave(), rubbings: { '1': 9, '2': 4, '3': 1, '4': 1, '5': 1, '6': 1, '7': 1, '8': 1, '9': 1, '10': 1, '11': 1 } };
+    const byId = new Map(computeTrophyStates(save, 1).map((s) => [s.track.id, s]));
+    expect(byId.get('rubbing')?.value).toBe(22);
+    expect(byId.get('rubbing')?.reached).toBe(1);
+    expect(byId.get('starUp')?.value).toBe(11);
+    expect(byId.get('starUp')?.reached).toBe(2);
+    expect(byId.get('gilded')?.value).toBe(2);
+    expect(byId.get('prism')?.value).toBe(1);
+    expect(byId.get('prism')?.reached).toBe(1);
   });
 });

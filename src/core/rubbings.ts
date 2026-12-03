@@ -68,6 +68,37 @@ export function mergeRubbings(a: RubbingMap | null | undefined, b: RubbingMap | 
   return out;
 }
 
+/** Display-only score bonus per star (★1..★5), as a percentage of the card score. */
+export const RUBBING_SCORE_BONUS_PCT = [2, 4, 6, 8, 10] as const;
+
+/**
+ * The "+N" shown beside a starred figure's score. Purely cosmetic: the card's own
+ * score, its global rank and every leaderboard keep using the original value.
+ */
+export function rubbingScoreBonus(score: number, stars: number): number {
+  if (!(score > 0) || stars <= 0) return 0;
+  const pct = RUBBING_SCORE_BONUS_PCT[Math.min(stars, RUBBING_MAX_STARS) - 1];
+  return Math.max(1, Math.ceil((Math.round(score) * pct) / 100));
+}
+
+/** Figure counts by star level, for the rubbing trophy tracks. */
+export function rubbingTotals(map: RubbingMap | null | undefined): {
+  total: number;
+  star1: number;
+  star3: number;
+  star5: number;
+} {
+  const out = { total: 0, star1: 0, star3: 0, star5: 0 };
+  for (const count of Object.values(map ?? {})) {
+    out.total += count;
+    const stars = rubbingStars(count);
+    if (stars >= 1) out.star1++;
+    if (stars >= RUBBING_GILD_STARS) out.star3++;
+    if (stars >= RUBBING_MAX_STARS) out.star5++;
+  }
+  return out;
+}
+
 export function starString(stars: number): string {
   const n = Math.max(0, Math.min(RUBBING_MAX_STARS, stars));
   return '★'.repeat(n) + '☆'.repeat(RUBBING_MAX_STARS - n);

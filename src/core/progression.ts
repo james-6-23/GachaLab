@@ -15,6 +15,7 @@ import {
 } from '@/data/packs';
 import { TROPHY_ERAS, TROPHY_TRACKS, stepGoal, type TrophyEvalContext } from '@/data/trophies';
 import { loadPerson, validKey } from '@/core/person';
+import { rubbingTotals } from '@/core/rubbings';
 
 export function validPackKey(key: unknown): key is string {
   if (typeof key !== 'string') return false;
@@ -190,6 +191,7 @@ export function computeTrophyStates(save: SaveData, levelForTrophy: number): Tro
     favCount: save.favorites.length,
     pastCount: Object.keys(save.pastLives ?? {}).length,
     namesakeCount: Object.keys(save.nameOverrides ?? {}).length,
+    rubbings: rubbingTotals(save.rubbings),
     n: (key: string) => save.trophy?.n?.[key] ?? 0,
   };
   const state = (trackDef: (typeof TROPHY_TRACKS)[number]): TrophyState | null => {

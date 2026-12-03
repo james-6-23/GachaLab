@@ -41,6 +41,7 @@ const enPack: any ={ready:true,words:{
   '强健':'Strong','聪慧':'Brilliant','喜乐':'Joyful','闻名':'Famous','俊美':'Good-looking','尝鲜':'Taster','豪气':'High Roller','淘金':'Gold Digger','识货':'Connoisseur',
   '双喜':'Double Luck','欧气':'Hot Streak','非酋':'Cold Streak','夜猫子':'Night Owl','早起':'Early Bird','常来':'Regular','常客':'Shopper','挑剔':'Picky','前世':'Past Lives','同名':'Namesakes',
   '心头好':'Favorites','支持':'Supporter',
+  '拓印':'Rubbings','升星':'Star-Ups','镶金':'Gilded','流光':'Prismatic','评分加成仅作展示，不影响全人类排名与排行榜。':'The score bonus is for display only — global rank and leaderboards are unchanged.',
 },pats:{
   lv:'Lv $1',lvSplash:'Lv $1',pts:'$1 pts',cards:'$1 cards',times:'×$1',countX:'×$1',packN:'$1 · $2 cards',rarePack:'Rare $1 Pack',pack:'$1 Pack',
   bornDBC:(y,m,d)=>`Born ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]} ${d}, ${y} BC`,bornD:(y,m,d)=>`Born ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]} ${d}, ${y}`,yearAD:'$1',yearsM:'y $1 mo',quote:'“$1”',rankOf:'#$1 of $2',rankN:'#$1',peopleN:'$1 people',beyond:'Above $1% of humans.',tooEarly:'$1 only appears around $2.',
@@ -146,6 +147,10 @@ delete enPack.wishMap;})();
   enPack.pats.rubChipAria = 'Rubbing ★$1';
   enPack.pats.rubStep = '$1 rubbings in total';
   enPack.pats.rubOwned = '$1 rubbings · $2';
+  enPack.pats.rubScorePct = 'Score +$1%';
+  enPack.pats.rubScoreBonus = 'Rubbing bonus ★$1: score +$2 (display only; rank and leaderboards unchanged)';
+  enPack.pats.g_rubbing = 'Collect $1 rubbings';
+  enPack.pats.g_rubStars = '$1 historical figures at ★$2';
   enPack.pats.bdayBonus = 'Collect a birthday figure today for +$1 Chronicles';
   enPack.pats.wishResCount = '$1 resonated';
   enPack.pats.monthN = (m: string) => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m) - 1] ?? m;
