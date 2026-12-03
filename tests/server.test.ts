@@ -214,6 +214,7 @@ describe('HTTP Server Routes (Standalone, Built-in SQLite, and Supabase Admin)',
     expect(adminReg.status).toBe(201);
     const adminData = await adminReg.json();
     expect(adminData.user.role).toBe('admin');
+    expect(adminData.user.avatarCardKey).toMatch(/^px:[0-9a-f]{8}$/);
     const adminToken: string = adminData.token;
 
     const aliceReg = await fetch(`${baseUrl}/api/auth/register`, {

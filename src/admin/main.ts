@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { usernameToSyntheticEmail, validatePassword, validateUsername } from '@/core/username';
 import { formatLuckBp } from '@/core/leaderboardFormula';
+import { renderPixelAvatarSvg } from '@/core/pixelAvatar';
 import { loadRuntimeConfig, type PublicRuntimeConfig } from '@/cloud/runtimeConfig';
 import {
   createAdminApi,
@@ -299,8 +300,13 @@ function renderUsersTab(): string {
                     : '<small style="color:var(--muted)">尚未同步成绩</small>';
                   return `<tr>
                     <td class="admin-user-cell">
-                      <strong>${esc(u.displayName)}${isSelf ? '（我）' : ''}</strong>
-                      <small>@${esc(u.username)}</small>
+                      <div class="admin-user-row">
+                        <div class="admin-avatar">${renderPixelAvatarSvg(u.avatarCardKey, u.username, { alt: u.displayName })}</div>
+                        <div>
+                          <strong>${esc(u.displayName)}${isSelf ? '（我）' : ''}</strong>
+                          <small>@${esc(u.username)}</small>
+                        </div>
+                      </div>
                     </td>
                     <td>${progressHtml}</td>
                     <td>${badges}</td>

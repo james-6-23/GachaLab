@@ -1,5 +1,6 @@
 import { LANGS, getLang, tr } from '@/core/i18n';
 import { safe } from '@/core/person';
+import { generateRandomAvatarSeed, renderPixelAvatarSvg } from '@/core/pixelAvatar';
 import { number } from '@/core/rng';
 import { resetSaveData } from '@/core/store';
 import { clearCardMetaCache } from '@/core/collections';
@@ -11,6 +12,7 @@ import {
   signInWithUsername,
   signOutAccount,
   subscribeAuth,
+  updatePlayerAvatar,
   updatePlayerDisplayName,
 } from '@/cloud/client';
 import { getCachedRuntimeConfig, loadRuntimeConfig } from '@/cloud/runtimeConfig';
@@ -37,6 +39,7 @@ const LAST_UID_KEY = 'gachalab-last-uid';
 
 let authTab: 'login' | 'register' = 'login';
 let gateMode: 'login' | 'register' = 'login';
+let pendingAvatarKey: string = generateRandomAvatarSeed();
 let activeConflict: SyncConflictInfo | null = null;
 let cloudInitialized = false;
 
@@ -133,6 +136,18 @@ function authGateHtml(errorMsg = ''): string {
         </div>
 
         <form class="cloud-form auth-gate-form" id="authGateForm" data-gate-mode="${gateMode}" novalidate>
+          ${
+            isReg
+              ? `<div class="px-avatar-picker">
+                  <div class="px-avatar-frame px-avatar-frame--lg" id="gateAvatarPreview">${renderPixelAvatarSvg(pendingAvatarKey, null, { alt: '随机像素头像' })}</div>
+                  <div class="px-avatar-picker-copy">
+                    <strong>随机像素头像</strong>
+                    <small>注册后将自动绑定该像素头像，随时可重新随机</small>
+                    <button type="button" class="cloud-btn px-reroll-btn" data-reroll-avatar="gate">🎲 随机换一个</button>
+                  </div>
+                </div>`
+              : ''
+          }
           <label class="cloud-field">
             <span>用户名 <small>（3–24 位字母、数字、下划线或连字符）</small></span>
             <input type="text" name="username" required minlength="3" maxlength="24" autocomplete="username" placeholder="例如：archive_01" spellcheck="false" autocapitalize="off">
@@ -244,7 +259,7 @@ export function renderAccountButton(): void {
             ? 'is-pending'
             : 'is-ok';
     btn.classList.add('is-signed-in');
-    btn.innerHTML = `<span class="account-dot ${dotClass}" aria-hidden="true"></span><span class="account-pill-name">${safe(auth.profile.displayName)}</span>`;
+    btn.innerHTML = `<span class="account-pill-avatar">${renderPixelAvatarSvg(auth.profile.avatarCardKey, auth.profile.username)}<span class="account-dot ${dotClass}" aria-hidden="true"></span></span><span class="account-pill-name">${safe(auth.profile.displayName)}</span>`;
     btn.setAttribute('aria-label', `${auth.profile.displayName} · 账号与云端存档`);
     btn.title = `@${auth.profile.username}`;
   } else {
@@ -270,6 +285,18 @@ function authDialogHtml(errorMsg = ''): string {
       }
     </p>
     <form class="cloud-form" id="cloudAuthForm" data-auth-mode="${authTab}" novalidate>
+      ${
+        isReg
+          ? `<div class="px-avatar-picker">
+              <div class="px-avatar-frame px-avatar-frame--lg" id="dialogAvatarPreview">${renderPixelAvatarSvg(pendingAvatarKey, null, { alt: '随机像素头像' })}</div>
+              <div class="px-avatar-picker-copy">
+                <strong>随机像素头像</strong>
+                <small>自动为你分配专属像素头像</small>
+                <button type="button" class="cloud-btn px-reroll-btn" data-reroll-avatar="dialog">🎲 随机换一个</button>
+              </div>
+            </div>`
+          : ''
+      }
       <label class="cloud-field">
         <span>用户名 <small>（3–24 位字母、数字、下划线）</small></span>
         <input type="text" name="username" required minlength="3" maxlength="24" autocomplete="username" placeholder="例如：archive_master" spellcheck="false" autocapitalize="off">
@@ -314,14 +341,18 @@ function accountDialogHtml(statusMsg = '', isError = false): string {
   return `<div class="cloud-modal" data-cloud-modal="account">
     <div class="cloud-account-card">
       <div class="cloud-account-head">
-        <div>
-          <strong class="cloud-account-name">${safe(profile.displayName)}</strong>
-          <div class="cloud-account-handle">@${safe(profile.username)}${auth.isAdmin ? ' <span class="cloud-role-badge">管理员</span>' : ''}${profile.leaderboardHidden ? ' <span class="cloud-role-badge is-warn">榜单已隐藏</span>' : ''}</div>
+        <div class="cloud-account-identity">
+          <div class="px-avatar-frame px-avatar-frame--lg">${renderPixelAvatarSvg(profile.avatarCardKey, profile.username, { alt: profile.displayName })}</div>
+          <div>
+            <strong class="cloud-account-name">${safe(profile.displayName)}</strong>
+            <div class="cloud-account-handle">@${safe(profile.username)}${auth.isAdmin ? ' <span class="cloud-role-badge">管理员</span>' : ''}${profile.leaderboardHidden ? ' <span class="cloud-role-badge is-warn">榜单已隐藏</span>' : ''}</div>
+          </div>
         </div>
         <span class="cloud-sync-pill ${meta.tone}">${safe(meta.label)}</span>
       </div>
       ${sync.error ? `<p class="cloud-inline-warn">${safe(sync.error)}</p>` : ''}
       <div class="cloud-account-actions">
+        <button type="button" class="cloud-btn" data-account-action="reroll-avatar">🎲 随机换头像</button>
         <button type="button" class="cloud-btn cloud-btn--primary" data-account-action="sync-now">${icon('refresh')}<span>立即同步云端</span></button>
         ${
           auth.isAdmin && cfg.features.admin
@@ -504,11 +535,20 @@ export function bindAccountEvents(): void {
       return;
     }
 
+    if (target.closest('[data-reroll-avatar="gate"]')) {
+      pendingAvatarKey = generateRandomAvatarSeed();
+      sfx('tick');
+      const box = document.getElementById('gateAvatarPreview');
+      if (box) box.innerHTML = renderPixelAvatarSvg(pendingAvatarKey, null, { alt: '随机像素头像' });
+      return;
+    }
+
     const tabBtn = target.closest<HTMLElement>('[data-gate-tab]');
     if (tabBtn) {
       const next = tabBtn.dataset.gateTab === 'register' ? 'register' : 'login';
       if (gateMode !== next) {
         gateMode = next;
+        if (gateMode === 'register') pendingAvatarKey = generateRandomAvatarSeed();
         sfx('tick');
         renderAuthGate();
       }
@@ -546,7 +586,7 @@ export function bindAccountEvents(): void {
 
     const res =
       mode === 'register'
-        ? await registerWithUsername(username, password, displayName)
+        ? await registerWithUsername(username, password, displayName, pendingAvatarKey)
         : await signInWithUsername(username, password);
 
     if (!res.ok) {
@@ -586,11 +626,20 @@ export function bindAccountEvents(): void {
       return;
     }
 
+    if (target.closest('[data-reroll-avatar="dialog"]')) {
+      pendingAvatarKey = generateRandomAvatarSeed();
+      sfx('tick');
+      const box = document.getElementById('dialogAvatarPreview');
+      if (box) box.innerHTML = renderPixelAvatarSvg(pendingAvatarKey, null, { alt: '随机像素头像' });
+      return;
+    }
+
     const tabBtn = target.closest<HTMLElement>('[data-auth-tab]');
     if (tabBtn) {
       const next = tabBtn.dataset.authTab === 'register' ? 'register' : 'login';
       if (authTab !== next) {
         authTab = next;
+        if (authTab === 'register') pendingAvatarKey = generateRandomAvatarSeed();
         sfx('tick');
         byId('dialogTitle').textContent = tr(authTab === 'register' ? '注册玩家账号' : '登录玩家账号');
         dialogBody.innerHTML = authDialogHtml();
@@ -600,6 +649,20 @@ export function bindAccountEvents(): void {
     }
 
     const accAction = target.closest<HTMLElement>('[data-account-action]')?.dataset.accountAction;
+    if (accAction === 'reroll-avatar') {
+      sfx('tick');
+      const nextKey = generateRandomAvatarSeed();
+      const res = await updatePlayerAvatar(nextKey);
+      renderAccountButton();
+      dialogBody.innerHTML = accountDialogHtml(
+        res.ok ? '已随机更换新的像素头像 ✓' : res.error,
+        !res.ok,
+      );
+      if (getLang() !== 'zh') trNode(dialogBody);
+      if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      return;
+    }
+
     if (accAction === 'sync-now') {
       sfx('tick');
       const msgEl = document.getElementById('cloudAccountMsg');
@@ -686,7 +749,7 @@ export function bindAccountEvents(): void {
 
       const res =
         mode === 'register'
-          ? await registerWithUsername(username, password, displayName)
+          ? await registerWithUsername(username, password, displayName, pendingAvatarKey)
           : await signInWithUsername(username, password);
 
       if (!res.ok) {

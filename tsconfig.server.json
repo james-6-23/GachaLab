@@ -13,5 +13,5 @@
     "resolveJsonModule": true,
     "sourceMap": false
   },
-  "include": ["server/**/*.ts", "src/core/username.ts", "src/core/leaderboardFormula.ts"]
+  "include": ["server/**/*.ts", "src/core/username.ts", "src/core/leaderboardFormula.ts", "src/core/pixelAvatar.ts"]
 }

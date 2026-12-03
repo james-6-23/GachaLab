@@ -268,11 +268,11 @@ body.fresh .topbar #accountButton:not([hidden]) {
 
 .account-pill {
   height: 34px;
-  max-width: 158px;
-  padding: 0 12px 0 9px;
+  max-width: 176px;
+  padding: 0 12px 0 6px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   border: 2px solid var(--toy-ink, #312144);
   border-radius: 999px;
   background: #fffdf8;
@@ -282,6 +282,113 @@ body.fresh .topbar #accountButton:not([hidden]) {
   letter-spacing: 0.02em;
   box-shadow: 0 2px 0 var(--toy-ink, #312144);
   transition: transform 0.12s, background 0.15s;
+}
+
+.account-pill:not(.is-signed-in) {
+  padding-left: 9px;
+}
+
+.account-pill-avatar {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  border: 1.5px solid #312144;
+  border-radius: 50%;
+  overflow: visible;
+  background: #fff;
+}
+
+.account-pill-avatar svg {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+}
+
+.account-pill-avatar .account-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+}
+
+/* ---------- Pixel Avatar Frames & Picker ---------- */
+.px-avatar-frame {
+  flex: none;
+  border: 2px solid #312144;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fffdf8;
+  box-shadow: 0 2px 0 #312144;
+}
+
+.px-avatar-frame svg,
+.px-avatar-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.px-avatar-frame--lg {
+  width: 58px;
+  height: 58px;
+  border-radius: 15px;
+}
+
+.px-avatar-frame--podium {
+  width: 54px;
+  height: 54px;
+  border-radius: 15px;
+  margin: 4px 0 2px;
+}
+
+.px-avatar-frame--row {
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+}
+
+.px-avatar-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px solid #312144;
+  border-radius: 15px;
+  background: #fff9ea;
+  box-shadow: 0 2px 0 #312144;
+}
+
+.px-avatar-picker-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.px-avatar-picker-copy strong {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.px-avatar-picker-copy small {
+  font-size: 11.5px;
+  color: #6b5b7d;
+}
+
+.px-reroll-btn {
+  margin-top: 3px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 11.5px;
+}
+
+.cloud-account-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .account-pill:active {
@@ -842,7 +949,7 @@ body.fresh .topbar #accountButton:not([hidden]) {
 
 .lb-row {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
+  grid-template-columns: 44px 38px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   padding: 10px 14px;

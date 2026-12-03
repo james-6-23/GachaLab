@@ -4,6 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { LeaderboardBoardId } from '../src/core/leaderboardFormula.js';
+import { generateRandomAvatarSeed, normalizeAvatarKey } from '../src/core/pixelAvatar.js';
 import {
   usernameToSyntheticEmail,
   validateDisplayName,
@@ -340,7 +341,14 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, 400, { error: dCheck.error });
         return true;
       }
-      const out = store.registerUser(uCheck.username, pCheck.password, dCheck.displayName, cfg.bootstrapAdminUsernames);
+      const avatarKey = normalizeAvatarKey(parsed.data.avatarCardKey) ?? generateRandomAvatarSeed();
+      const out = store.registerUser(
+        uCheck.username,
+        pCheck.password,
+        dCheck.displayName,
+        cfg.bootstrapAdminUsernames,
+        avatarKey,
+      );
       if (!out.ok) {
         sendJson(res, out.status, { error: out.error });
         return true;
@@ -833,11 +841,13 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
           return;
         }
 
+        const avatarKey = normalizeAvatarKey(parsed.data.avatarCardKey) ?? generateRandomAvatarSeed();
         await adminClient.from('profiles').upsert(
           {
             id: created.user.id,
             username: uCheck.username,
             display_name: dCheck.displayName,
+            avatar_card_key: avatarKey,
           },
           { onConflict: 'id' },
         );
@@ -848,6 +858,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
             id: created.user.id,
             username: uCheck.username,
             displayName: dCheck.displayName,
+            avatarCardKey: avatarKey,
             role,
           },
         });

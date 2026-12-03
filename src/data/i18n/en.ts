@@ -490,6 +490,12 @@ delete enPack.wishMap;})();
     'SQLite 云端档案服务': 'SQLite Self-Hosted Server',
     'Supabase 云端档案服务': 'Supabase Cloud Server',
     '本服采用纯用户名注册登录，无需绑定邮箱；如忘记密码请联系管理员重置。': 'Username-only login — no email required. Contact an admin if you forget your password.',
+    '随机像素头像': 'Random Pixel Avatar',
+    '注册后将自动绑定该像素头像，随时可重新随机': 'Assigned automatically on signup — reroll anytime',
+    '自动为你分配专属像素头像': 'Automatically assigns a unique pixel avatar',
+    '🎲 随机换一个': '🎲 Reroll Avatar',
+    '🎲 随机换头像': '🎲 Reroll Avatar',
+    '已随机更换新的像素头像 ✓': 'New pixel avatar saved ✓',
   });
 
   // Warren Buffett wishes

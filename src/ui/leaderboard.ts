@@ -5,6 +5,7 @@ import {
   type LeaderboardBoardId,
 } from '@/core/leaderboardMetrics';
 import { loadPerson, safe, validKey } from '@/core/person';
+import { renderPixelAvatarSvg } from '@/core/pixelAvatar';
 import { number } from '@/core/rng';
 import { RARITIES } from '@/data/abilities';
 import { getAuthState } from '@/cloud/client';
@@ -139,6 +140,7 @@ function renderPodium(topThree: LeaderboardRow[], currentUserId: string | null):
             ${place === 1 ? `<span class="lb-crown" aria-hidden="true">${icon('crown')}</span>` : ''}
             <b>#${medals[idx]}</b>
           </div>
+          <div class="px-avatar-frame px-avatar-frame--podium">${renderPixelAvatarSvg(row.avatarCardKey, row.username, { alt: row.displayName })}</div>
           <strong class="lb-podium-name">${safe(row.displayName)}${isMe ? '<i class="lb-me-tag">我</i>' : ''}</strong>
           <small class="lb-podium-handle">@${safe(row.username)}</small>
           <div class="lb-podium-score">${safe(formatPrimaryValue(row, activeBoard))}</div>
@@ -162,6 +164,7 @@ function renderListRows(list: LeaderboardRow[], startRank: number, currentUserId
             : `<span class="lb-row-meta">${safe(renderSecondaryDetail(row, activeBoard))}</span>`;
         return `<div class="lb-row${isMe ? ' is-me' : ''}" role="listitem">
           <span class="lb-rank-num">#${number(rank)}</span>
+          <div class="px-avatar-frame px-avatar-frame--row">${renderPixelAvatarSvg(row.avatarCardKey, row.username, { alt: row.displayName })}</div>
           <div class="lb-row-player">
             <div class="lb-row-title">
               <strong>${safe(row.displayName)}</strong>
@@ -223,6 +226,7 @@ function renderMyBar(): string {
 
   return `<div class="lb-my-bar is-ranked">
     <div class="lb-my-rank-pill">${myRank.rank ? `第 ${number(myRank.rank)} 名` : '未上榜'}</div>
+    <div class="px-avatar-frame px-avatar-frame--row">${renderPixelAvatarSvg(myRank.entry.avatarCardKey, myRank.entry.username, { alt: myRank.entry.displayName })}</div>
     <div class="lb-my-copy">
       <strong>${safe(myRank.entry.displayName)} <small>@${safe(myRank.entry.username)}</small></strong>
       <span>${activeBoard === 'topCard' ? `${safe(myRank.entry.topCardName ?? '暂无卡牌')}` : safe(renderSecondaryDetail(myRank.entry, activeBoard))}</span>

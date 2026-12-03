@@ -7,6 +7,7 @@ import {
   computeCompositeScore,
   type LeaderboardBoardId,
 } from '../src/core/leaderboardFormula.js';
+import { generateRandomAvatarSeed, normalizeAvatarKey } from '../src/core/pixelAvatar.js';
 import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from './sqliteAuth.js';
 
 export interface SqliteUserRow {
@@ -266,6 +267,7 @@ export class SqliteStore {
     password: string,
     displayName: string,
     bootstrapAdminUsernames: string[],
+    avatarCardKey?: string | null,
   ): { ok: true; token: string; user: PublicUserDto } | { ok: false; status: number; error: string } {
     const existing = this.db.prepare(`SELECT id FROM users WHERE username = ?`).get(username);
     if (existing) {
@@ -276,13 +278,14 @@ export class SqliteStore {
     const now = new Date().toISOString();
     const role: 'player' | 'admin' = bootstrapAdminUsernames.includes(username) ? 'admin' : 'player';
     const pwHash = hashPassword(password);
+    const resolvedAvatar = normalizeAvatarKey(avatarCardKey) ?? generateRandomAvatarSeed();
 
     this.db
       .prepare(
-        `INSERT INTO users (id, username, display_name, password_hash, role, created_at, updated_at, last_sign_in_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO users (id, username, display_name, password_hash, role, avatar_card_key, created_at, updated_at, last_sign_in_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, username, displayName, pwHash, role, now, now, now);
+      .run(id, username, displayName, pwHash, role, resolvedAvatar, now, now, now);
 
     const row = this.db.prepare(`SELECT * FROM users WHERE id = ?`).get(id) as unknown as SqliteUserRow;
     const token = signSessionToken(row.id, row.token_version, this.jwtSecret);

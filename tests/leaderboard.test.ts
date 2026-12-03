@@ -8,6 +8,12 @@ import {
   validateUsername,
 } from '@/core/username';
 import {
+  generateRandomAvatarSeed,
+  normalizeAvatarKey,
+  renderPixelAvatarSvg,
+  resolveAvatarSeed,
+} from '@/core/pixelAvatar';
+import {
   LUCK_MIN_CARDS,
   computeCompositeScore,
   computeLeaderboardSnapshot,
@@ -151,5 +157,29 @@ describe('Cloud Save Comparison & Smart Merge', () => {
     const summary = summarizeSave(merged);
     expect(summary.totalCards).toBe(6);
     expect(summary.level).toBe(18);
+  });
+});
+
+describe('Deterministic 16x16 Pixel Avatar Generator', () => {
+  it('generates valid random px:<hex> seeds, validates keys, and renders crisp deterministic SVG', () => {
+    const s1 = generateRandomAvatarSeed();
+    const s2 = generateRandomAvatarSeed();
+    expect(s1).toMatch(/^px:[0-9a-f]{8}$/);
+    expect(s2).toMatch(/^px:[0-9a-f]{8}$/);
+    expect(normalizeAvatarKey('  PX:Ab12Cd34 ')).toBe('px:ab12cd34');
+    expect(normalizeAvatarKey('<script>alert(1)</script>')).toBeNull();
+
+    // Same seed produces identical SVG; fallback derives deterministically from username
+    const svgA = renderPixelAvatarSvg(s1, 'alice');
+    const svgB = renderPixelAvatarSvg(s1, 'bob');
+    expect(svgA).toBe(svgB);
+    expect(svgA).toContain('viewBox="0 0 16 16"');
+    expect(svgA).toContain('shape-rendering="crispEdges"');
+    expect(svgA).toContain('<rect ');
+
+    const fallback1 = resolveAvatarSeed(null, 'archivist');
+    const fallback2 = resolveAvatarSeed(undefined, 'Archivist');
+    expect(fallback1).toBe(fallback2);
+    expect(fallback1).toMatch(/^px:[0-9a-f]{8}$/);
   });
 });

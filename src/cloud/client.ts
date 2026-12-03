@@ -5,6 +5,7 @@ import {
   validatePassword,
   validateUsername,
 } from '@/core/username';
+import { generateRandomAvatarSeed, normalizeAvatarKey } from '@/core/pixelAvatar';
 import { getCachedRuntimeConfig, type PublicRuntimeConfig } from '@/cloud/runtimeConfig';
 
 export const LOCAL_TOKEN_STORAGE_KEY = 'gachalab-local-token';
@@ -303,6 +304,7 @@ export async function registerWithUsername(
   usernameInput: string,
   passwordInput: string,
   displayNameInput = '',
+  avatarCardKeyInput?: string | null,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const cfg = getCachedRuntimeConfig();
   if (cfg.backend === 'none') return { ok: false, error: '当前处于单机模式，未连接数据库' };
@@ -313,6 +315,7 @@ export async function registerWithUsername(
   if (!pCheck.ok) return { ok: false, error: pCheck.error };
   const dCheck = validateDisplayName(displayNameInput, uCheck.username);
   if (!dCheck.ok) return { ok: false, error: dCheck.error };
+  const avatarCardKey = normalizeAvatarKey(avatarCardKeyInput) ?? generateRandomAvatarSeed();
 
   if (cfg.backend === 'sqlite') {
     let res: Response;
@@ -324,6 +327,7 @@ export async function registerWithUsername(
           username: uCheck.username,
           password: pCheck.password,
           displayName: dCheck.displayName,
+          avatarCardKey,
         }),
       });
     } catch {
@@ -351,6 +355,7 @@ export async function registerWithUsername(
           username: uCheck.username,
           password: pCheck.password,
           displayName: dCheck.displayName,
+          avatarCardKey,
         }),
       });
     } catch {
@@ -388,6 +393,7 @@ export async function registerWithUsername(
 
   authState.user = { id: data.user.id, email: data.user.email };
   authState.isAdmin = data.user.app_metadata?.role === 'admin';
+  await sb.from('profiles').update({ avatar_card_key: avatarCardKey }).eq('id', data.user.id);
   await refreshProfile(data.user.id);
   return { ok: true };
 }
@@ -452,6 +458,48 @@ export async function updatePlayerDisplayName(
     notifyAuth();
   }
   return { ok: true, displayName: dCheck.displayName };
+}
+
+export async function updatePlayerAvatar(
+  avatarKeyInput?: string | null,
+): Promise<{ ok: true; avatarCardKey: string } | { ok: false; error: string }> {
+  const cfg = getCachedRuntimeConfig();
+  const uid = authState.user?.id;
+  if (!uid) return { ok: false, error: '请先登录' };
+
+  const nextAvatar = normalizeAvatarKey(avatarKeyInput) ?? generateRandomAvatarSeed();
+
+  if (cfg.backend === 'sqlite') {
+    const token = readLocalToken();
+    if (!token) return { ok: false, error: '请先登录' };
+    const res = await fetch('/api/auth/profile', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ avatarCardKey: nextAvatar }),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: payload.error || '更新头像失败' };
+    applySqliteUserPayload(payload.user);
+    return { ok: true, avatarCardKey: nextAvatar };
+  }
+
+  const sb = supabaseClient;
+  if (!sb) return { ok: false, error: '未连接数据库' };
+
+  const { error } = await sb
+    .from('profiles')
+    .update({ avatar_card_key: nextAvatar })
+    .eq('id', uid);
+
+  if (error) return { ok: false, error: `更新头像失败：${error.message}` };
+  if (authState.profile) {
+    authState.profile = { ...authState.profile, avatarCardKey: nextAvatar };
+    notifyAuth();
+  }
+  return { ok: true, avatarCardKey: nextAvatar };
 }
 
 export async function changePlayerPassword(
