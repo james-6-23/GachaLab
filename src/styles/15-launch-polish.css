@@ -500,6 +500,8 @@ dialog[data-closing]::backdrop {
     align-items: stretch;
   }
   .lb-toolbar-right {
+    /* In the stacked (column) toolbar the desktop `flex: 1 1 240px` turns into a 240px height. */
+    flex: none;
     width: 100%;
     justify-content: space-between;
   }
@@ -794,4 +796,86 @@ dialog::-webkit-scrollbar-thumb,
   .gift-ceremony {
     transition-duration: 0.08s !important;
   }
+}
+
+/* ---------- Mobile card detail ----------
+   On phones the result page already scrolls (share row, contemporaries), so tying the card height
+   to the visible viewport (100dvh - 224px) only shrank the card to ~220px wide once browser chrome
+   ate into dvh. Size the card from the screen width instead so it fills the column. */
+@media (max-width: 559px) {
+  body[data-screen='result'] {
+    --ch: min(620px, calc((100vw - 40px) * 2));
+  }
+
+  /* ---------- Phone layout: keep filter chrome short so content starts above the fold ---------- */
+
+  /* Single-line, swipeable chip rows instead of wrapping into 3-4 rows */
+  .trophy-filters {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .trophy-filter-row,
+  .lb-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding-bottom: 3px;
+    margin-bottom: -3px;
+  }
+
+  .trophy-filter-row::-webkit-scrollbar,
+  .lb-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .trophy-filter-row > *,
+  .lb-tabs > * {
+    flex: none;
+    white-space: nowrap;
+  }
+
+  /* Binder: tighter header + filter panel */
+  #binderView .toy-page-head {
+    gap: 8px 10px;
+    margin-block-end: 12px;
+  }
+
+  #binderView .binder-controls {
+    gap: 7px 8px;
+    padding: 8px 10px;
+    margin-bottom: 12px;
+  }
+
+  #binderView .binder-controls .binder-chip-toggle,
+  #binderView .binder-controls .binder-search-input,
+  #binderView .binder-controls .binder-sort select {
+    height: 32px;
+    min-height: 32px;
+  }
+
+  #binderView .binder-controls .binder-search-wrap {
+    max-width: none;
+  }
+
+  #binderView .binder-controls .tier-filter {
+    padding: 7px 0 0;
+  }
+
+  #binderView .binder-modes {
+    margin-bottom: 10px;
+  }
+}
+
+/* UR radar readouts: the 40cqi halo used for chips spilled over the radar polygon.
+   Keep it hugging the label so the chart stays readable. */
+.radar-label.UR:before {
+  width: 22cqi;
+  height: 22cqi;
+  margin: -11cqi;
+  filter: blur(3cqi);
+  opacity: 0.4;
 }

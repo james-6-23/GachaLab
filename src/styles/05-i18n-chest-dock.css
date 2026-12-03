@@ -87,7 +87,11 @@ html:lang(ar) .life dd,html:lang(ar) .origin,html:lang(ar) .wish,html:lang(ar) p
 @keyframes chest-halo{from{opacity:.35}to{opacity:.9}}
 @keyframes chest-wobble{0%,60%,100%{transform:rotate(0) translateY(0)}66%{transform:rotate(-8deg) translateY(-1px)}72%{transform:rotate(7deg) translateY(-1px)}78%{transform:rotate(-4deg)}84%{transform:rotate(2deg)}}
 /* Game-only touch handling: retain real scrolling and all custom pointer gestures. */
-html,body{overscroll-behavior:none;touch-action:pan-x pan-y;overflow-x:hidden}
+/* body must stay non-scrolling: overflow-x:hidden would force overflow-y:auto and turn <body> into its own
+   (never-overflowing) scroller; with overscroll-behavior:none that swallowed wheel/touch scroll on the result page. */
+html,body{overscroll-behavior:none;touch-action:pan-x pan-y}
+html{overflow-x:hidden}
+body{overflow-x:clip}
 #frame{touch-action:pan-x pan-y}
 #tray{touch-action:pan-x;overscroll-behavior-x:contain}
 #dialog{touch-action:pan-y;overscroll-behavior:contain}
