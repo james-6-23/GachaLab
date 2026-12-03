@@ -226,6 +226,8 @@ export interface SaveData {
   wishResonated: number;
   marketChoice: MarketChoiceState | null;
   daily: DailyQuestSave | null;
+  /** Duplicate rubbings per historical figure id (拓片升星). */
+  rubbings: Record<string, number>;
 }
 
 export interface DailyQuestSave {

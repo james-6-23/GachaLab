@@ -31,6 +31,7 @@ import {
   validPackKey,
 } from '@/core/progression';
 import { readDailyState } from '@/core/dailyQuestState';
+import { readRubbings } from '@/core/rubbings';
 
 export const STORE = 'human-archive-pixel-2';
 
@@ -79,6 +80,7 @@ export function createFreshSave(): SaveData {
     wishResonated: 0,
     marketChoice: null,
     daily: null,
+    rubbings: {},
     currentPack: 'base:1',
     market: null,
     gifted: [],
@@ -299,6 +301,7 @@ export function normalizeSave(raw: any): { save: SaveData; trophyFirstRun: boole
         wishResonated,
         marketChoice,
         daily: readDailyState(raw.daily),
+        rubbings: readRubbings(raw.rubbings),
       },
     };
   } catch {

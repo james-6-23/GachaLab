@@ -20,6 +20,7 @@ import {
 } from '@/core/gacha';
 import { chroniclesForCard, matchesWishTheme } from '@/core/gameplay';
 import { BIRTHDAY_CHRONICLE_BONUS, isBirthdayToday } from '@/core/todayInHistory';
+import { addRubbing } from '@/core/rubbings';
 import { addChronicles, gainExp, save, savedPending, storeSave } from '@/core/store';
 import { audio, sfx, tearDrive, tearStart, tearStop, type SoundCue } from '@/render/audio';
 import { pack3d, wakePack } from '@/render/pack3d';
@@ -118,13 +119,16 @@ function syncDiscoveryCache(): void {
   }
 }
 
-function computePackHighlights(people: Person[]): Map<string, CardHighlight> {
+function computePackHighlights(people: Person[], starUps: Map<string, number>): Map<string, CardHighlight> {
   const map = new Map<string, CardHighlight>();
   for (const p of people) {
     const key = personKey(p);
     const area = p.nation || p.place;
     let badge: CardHighlight | null = null;
-    if (isBirthdayToday(p)) {
+    const starUp = starUps.get(key);
+    if (starUp) {
+      badge = { kind: 'rubbing', label: `拓片升至 ★${starUp}` };
+    } else if (isBirthdayToday(p)) {
       badge = { kind: 'birthday', label: '今日寿星' };
     } else if (p.historical && !discoveryCache.histIds.has(p.id)) {
       badge = { kind: 'famous', label: '历史名人' };
@@ -717,9 +721,19 @@ function collectPendingPack(batch = false): CollectedPack {
   }
   save.pending = null;
   const people = [person, ...queuePeople];
+  const histInPack = new Set<number>();
+  const starUps = new Map<string, number>();
+  save.rubbings ??= {};
   for (const drawn of people) {
-    const dupHist = !!drawn.historical && discoveryCache.histIds.has(drawn.id);
+    // A repeat within the same pack also counts as a duplicate.
+    const dupHist = !!drawn.historical && (discoveryCache.histIds.has(drawn.id) || histInPack.has(drawn.id));
+    if (drawn.historical) histInPack.add(drawn.id);
     let earned = chroniclesForCard(drawn.tier, dupHist);
+    if (dupHist) {
+      const rubbing = addRubbing(save.rubbings, drawn.id);
+      earned += rubbing.reward;
+      if (rubbing.after > rubbing.before) starUps.set(personKey(drawn), rubbing.after);
+    }
     if (isBirthdayToday(drawn)) earned += BIRTHDAY_CHRONICLE_BONUS;
     if (matchesWishTheme(drawn, save.wishFocus)) {
       earned += 2;
@@ -728,7 +742,7 @@ function collectPendingPack(batch = false): CollectedPack {
     addChronicles(earned);
   }
   recordDailyEvent({ type: 'pack', people, wishFocus: save.wishFocus });
-  const highlights = computePackHighlights(people);
+  const highlights = computePackHighlights(people, starUps);
   if (batch) {
     app.batchHistory.push(...people);
     highlights.forEach((v, k) => {

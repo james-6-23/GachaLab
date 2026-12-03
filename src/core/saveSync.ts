@@ -2,6 +2,7 @@ import type { SaveData } from '@/types/game';
 import { createFreshSave, normalizeSave } from '@/core/store';
 import { computeLeaderboardSnapshot } from '@/core/leaderboardMetrics';
 import { mergeDailyState } from '@/core/dailyQuestState';
+import { mergeRubbings } from '@/core/rubbings';
 
 export interface SaveSummary {
   level: number;
@@ -123,6 +124,7 @@ export function mergeSaveData(local: SaveData, cloud: SaveData): SaveData {
       day: trophyDay,
     },
     daily: mergeDailyState(local.daily, cloud.daily),
+    rubbings: mergeRubbings(local.rubbings, cloud.rubbings),
     pending: primary.pending,
     parked: { ...secondary.parked, ...primary.parked },
   };

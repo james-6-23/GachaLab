@@ -31,6 +31,7 @@ import { trNode } from '@/ui/i18nDom';
 import { flyPacksToOpen, packVisualTier } from '@/ui/packTransfer';
 import { renderPerson } from '@/ui/cardView';
 import { mainViewport, tabScroll } from '@/ui/views';
+import { rubbingChip } from '@/ui/rubbingView';
 
 export type BinderMode = 'cards' | 'famous' | 'themes' | 'timeline' | 'map';
 
@@ -199,7 +200,7 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
                   const p = loadCollectedPerson(entry.collectedKey);
                   const grade = RARITIES[p.tier].key;
                   return `<button type="button" class="famous-tile is-owned rarity-frame ${grade}" data-open-card="${entry.collectedKey}" role="listitem">
-                    <span class="famous-thumb"><canvas width="224" height="118" data-atlas-key="${entry.collectedKey}" aria-hidden="true"></canvas><span class="rarity ${grade}">${grade}</span></span>
+                    <span class="famous-thumb"><canvas width="224" height="118" data-atlas-key="${entry.collectedKey}" aria-hidden="true"></canvas><span class="rarity ${grade}">${grade}</span>${rubbingChip(p, 'famous-rubbing')}</span>
                     <span class="famous-meta">
                       ${bday}<strong>${safe(displayName)}</strong>
                       <small>${safe(entry.place)} · ${safe(entry.title)}</small>

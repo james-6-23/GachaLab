@@ -140,6 +140,12 @@ delete enPack.wishMap;})();
   enPack.pats.dqPacks = 'Get packs from the Market or Workshop $1 times';
   enPack.pats.dqLead = 'Complete quests for Chronicles — claim all three for a bonus $1';
   enPack.pats.dqAria = 'Daily Quests ($1 ready to claim)';
+  enPack.pats.rubStarUp = 'Rubbing ★$1';
+  enPack.pats.rubNext = '$1 more to reach ★$2';
+  enPack.pats.rubAria = 'Rubbing ★$1, view star progress';
+  enPack.pats.rubChipAria = 'Rubbing ★$1';
+  enPack.pats.rubStep = '$1 rubbings in total';
+  enPack.pats.rubOwned = '$1 rubbings · $2';
   enPack.pats.bdayBonus = 'Collect a birthday figure today for +$1 Chronicles';
   enPack.pats.wishResCount = '$1 resonated';
   enPack.pats.monthN = (m: string) => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m) - 1] ?? m;
@@ -192,6 +198,9 @@ delete enPack.wishMap;})();
     '全部库存连开': 'Open all stock',
     '今日寿星': 'Born today',
     '每日委托': 'Daily Quests',
+    '拓片升星': 'Rubbing Stars',
+    '拓片已满星': 'Max stars reached',
+    '再次抽到已收录的历史名人即得 1 张拓片；★3 起卡面镶金，★5 呈现流光边框。': 'Each repeat of a collected historical figure gives 1 rubbing. ★3 gilds the card frame; ★5 adds a shimmering border.',
     '完成全部委托额外奖励': 'Bonus for completing every quest',
     '每日 0 点刷新': 'Resets daily at midnight',
     '史料工坊可定向兑换时代包': 'The Workshop crafts era packs',

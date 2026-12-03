@@ -30,6 +30,7 @@ import { getLang } from '@/core/i18n';
 import { counters, mainViewport, show, toggleFavorite, updateFavoriteButton } from '@/ui/views';
 import { prepareCardBackArt, renderPerson } from '@/ui/cardView';
 import { batchStockLeft } from '@/ui/batchStock';
+import { rubbingChip, rubbingFrameClass } from '@/ui/rubbingView';
 
 const resultView = byId('resultView');
 const spreadStage = byId('spreadStage');
@@ -438,7 +439,7 @@ function paintSpreadCards(instantFaceUp: boolean): void {
       const flippedClass = isFaceUp ? ' is-flipped is-instant' : '';
       const backA11y = isFaceUp ? ' inert aria-hidden="true" tabindex="-1"' : '';
       const frontA11y = isFaceUp ? '' : ' inert aria-hidden="true"';
-      return `<article class="spread-card rarity-frame ${grade} pre-${grade}${famousClass}${flippedClass}" data-spread-idx="${idx}" data-tier="${p.tier}" style="--i:${Math.min(pos, 15)}" role="listitem">
+      return `<article class="spread-card rarity-frame ${grade} pre-${grade}${famousClass}${rubbingFrameClass(p)}${flippedClass}" data-spread-idx="${idx}" data-tier="${p.tier}" style="--i:${Math.min(pos, 15)}" role="listitem">
         <div class="spread-card-inner">
           <button type="button" class="spread-face spread-back" data-spread-flip="${idx}" aria-label="翻开卡片"${backA11y}>
             <span class="spread-back-glow" aria-hidden="true"></span>
@@ -450,6 +451,7 @@ function paintSpreadCards(instantFaceUp: boolean): void {
             <button type="button" class="spread-open" data-spread-inspect="${idx}">
               <span class="spread-thumb">
                 <canvas width="336" height="176" aria-hidden="true"></canvas>
+                ${rubbingChip(p, 'spread-rubbing')}
                 <span class="spread-thumb-meta">${serial(p)}${badgeMarkup}</span>
               </span>
               <span class="spread-body">
