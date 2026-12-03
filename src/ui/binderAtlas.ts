@@ -12,6 +12,7 @@ import {
   type EraId,
 } from '@/core/collections';
 import { computeWorldMap } from '@/core/gameplay';
+import { todaysBirthdayIds } from '@/core/todayInHistory';
 import { RARITIES } from '@/data/abilities';
 import { addChronicles, loadCollectedPerson, save, storeSave } from '@/core/store';
 import { icon } from '@/render/icons';
@@ -73,6 +74,7 @@ async function paintAtlasPortraits(container: HTMLElement, epoch: number): Promi
 }
 
 function renderFamousAtlas(container: HTMLElement, epoch: number): void {
+  const birthdayIds = todaysBirthdayIds();
   const { chapters, collectedUnique, totalUnique } = computeCelebrityAtlas(save.keys);
   const lang = getLang();
   const claimedSet = new Set(save.claimedRewards ?? []);
@@ -192,13 +194,14 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
             ${slice
               .map((entry) => {
                 const displayName = !lang.startsWith('zh') ? entry.originalName : entry.name;
+                const bday = birthdayIds.has(entry.id) ? '<span class="famous-bday">今日寿星</span>' : '';
                 if (entry.collectedKey) {
                   const p = loadCollectedPerson(entry.collectedKey);
                   const grade = RARITIES[p.tier].key;
                   return `<button type="button" class="famous-tile is-owned rarity-frame ${grade}" data-open-card="${entry.collectedKey}" role="listitem">
                     <span class="famous-thumb"><canvas width="224" height="118" data-atlas-key="${entry.collectedKey}" aria-hidden="true"></canvas><span class="rarity ${grade}">${grade}</span></span>
                     <span class="famous-meta">
-                      <strong>${safe(displayName)}</strong>
+                      ${bday}<strong>${safe(displayName)}</strong>
                       <small>${safe(entry.place)} · ${safe(entry.title)}</small>
                       <em>${formatLifeSpan(entry.birthYear, entry.deathYear)}</em>
                     </span>
@@ -207,7 +210,7 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
                 return `<div class="famous-tile is-locked" role="listitem">
                   <span class="famous-thumb famous-thumb--locked" aria-hidden="true"><span>?</span></span>
                   <span class="famous-meta">
-                    <strong>${safe(displayName)}</strong>
+                    ${bday}<strong>${safe(displayName)}</strong>
                     <small>${safe(entry.place)} · ${safe(entry.title)}</small>
                     <em>${formatLifeSpan(entry.birthYear, entry.deathYear)}</em>
                   </span>

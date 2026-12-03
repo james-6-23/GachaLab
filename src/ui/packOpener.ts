@@ -19,6 +19,7 @@ import {
   pityAfterPack,
 } from '@/core/gacha';
 import { chroniclesForCard, matchesWishTheme } from '@/core/gameplay';
+import { BIRTHDAY_CHRONICLE_BONUS, isBirthdayToday } from '@/core/todayInHistory';
 import { addChronicles, gainExp, save, savedPending, storeSave } from '@/core/store';
 import { audio, sfx, tearDrive, tearStart, tearStop, type SoundCue } from '@/render/audio';
 import { pack3d, wakePack } from '@/render/pack3d';
@@ -122,7 +123,9 @@ function computePackHighlights(people: Person[]): Map<string, CardHighlight> {
     const key = personKey(p);
     const area = p.nation || p.place;
     let badge: CardHighlight | null = null;
-    if (p.historical && !discoveryCache.histIds.has(p.id)) {
+    if (isBirthdayToday(p)) {
+      badge = { kind: 'birthday', label: '今日寿星' };
+    } else if (p.historical && !discoveryCache.histIds.has(p.id)) {
       badge = { kind: 'famous', label: '历史名人' };
     } else if (!discoveryCache.tiers.has(p.tier)) {
       badge = { kind: 'tier', label: `首张 ${RARITIES[p.tier].key}` };
@@ -716,6 +719,7 @@ function collectPendingPack(batch = false): CollectedPack {
   for (const drawn of people) {
     const dupHist = !!drawn.historical && discoveryCache.histIds.has(drawn.id);
     let earned = chroniclesForCard(drawn.tier, dupHist);
+    if (isBirthdayToday(drawn)) earned += BIRTHDAY_CHRONICLE_BONUS;
     if (matchesWishTheme(drawn, save.wishFocus)) {
       earned += 2;
       save.wishResonated = (save.wishResonated ?? 0) + 1;

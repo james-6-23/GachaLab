@@ -773,3 +773,9 @@ html.fast-mode .chest-halo {
     animation: none;
   }
 }
+
+.spread-badge--birthday {
+  background: linear-gradient(180deg, #ffd6ec 0%, #ff6fae 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 #7a1d4c88;
+}

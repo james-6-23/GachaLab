@@ -21,6 +21,7 @@ import {
 } from '@/core/person';
 import { advanceDrama, dramaScore, requiredDrama, reserveLevel } from '@/core/drama';
 import { matchesWishTheme } from '@/core/gameplay';
+import { BIRTHDAY_RATE_UP, todaysBirthdayIds } from '@/core/todayInHistory';
 import { save } from '@/core/store';
 import { RARITIES } from '@/data/abilities';
 import { DRAW_WEIGHT, HISTORICAL_ROWS, retiredHistoricalIds } from '@/data/historical/rows';
@@ -85,7 +86,15 @@ export function famousPackPool(tiers: number[], groups: number[] | null): Famous
 
 const FAMOUS_PACK_POOLS = new Map<PackKind, { ur: FamousPoolEntry[]; regular: FamousPoolEntry[] }>();
 
-export function drawFamousPack(kind: PackKind, rng = Math.random): Person {
+/**
+ * Draws a famous-pack card. Figures whose birthday is today get a rate-up inside
+ * the rolled pool (never moving cards between the UR and regular pools).
+ */
+export function drawFamousPack(
+  kind: PackKind,
+  rng = Math.random,
+  birthdayIds: ReadonlySet<number> = todaysBirthdayIds(),
+): Person {
   if (!FAMOUS_PACK_POOLS.has(kind)) {
     FAMOUS_PACK_POOLS.set(kind, {
       ur: famousPackPool([4], kind.groups),
@@ -93,7 +102,11 @@ export function drawFamousPack(kind: PackKind, rng = Math.random): Person {
     });
   }
   const { ur, regular } = FAMOUS_PACK_POOLS.get(kind)!;
-  const pool = rng() < kind.famous!.urChance ? ur : regular;
+  let pool = rng() < kind.famous!.urChance ? ur : regular;
+  if (birthdayIds.size) {
+    const birthday = pool.filter((entry) => birthdayIds.has(entry.identity.id));
+    if (birthday.length && rng() < BIRTHDAY_RATE_UP) pool = birthday;
+  }
   const { identity, ages, months } = pool[Math.floor(rng() * pool.length)];
   let offset = Math.floor(rng() * months);
   const stage = ages.find(({ span }) => {

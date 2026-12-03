@@ -68,7 +68,7 @@ export interface GiftFromMeta {
 }
 
 export interface CardHighlight {
-  kind: 'famous' | 'tier' | 'nation';
+  kind: 'birthday' | 'famous' | 'tier' | 'nation';
   label: string;
 }
 

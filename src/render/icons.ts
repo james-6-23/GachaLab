@@ -30,6 +30,7 @@ export const shapes: Record<string, string>={
   refresh:'<path d="M20 11a8 8 0 1 0 2 5.3M20 4v7h-7"/>',
   logout:'<path d="M10 4.5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h4"/><path d="M14.5 16.5 19.5 12l-5-4.5M19.5 12H9.5"/>',
   gift:'<rect x="3.5" y="10.5" width="17" height="10" rx="2"/><path d="M2.5 7.5h19v3h-19zM12 7.5v13"/><path d="M12 7.5H8.5a2 2 0 1 1 0-4c2.4 0 3.5 4 3.5 4Zm0 0h3.5a2 2 0 1 0 0-4c-2.4 0-3.5 4-3.5 4Z"/>',
+  calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M12 13.2v3.6M10.2 15h3.6"/>',
   search:'<circle cx="11" cy="11" r="6.8"/><path d="m16.2 16.2 4.3 4.3"/>',
   send:'<path d="M21 3 10 14"/><path d="m21 3-6.5 18-4.5-7-7-4.5Z"/>',
   lock:'<rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8.2 11V7.8a3.8 3.8 0 0 1 7.6 0V11"/>',

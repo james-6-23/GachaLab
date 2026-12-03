@@ -50,6 +50,7 @@ import {
 import { trNode } from '@/ui/i18nDom';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { packCountLabel, renderPile, renderTray, syncCurrentPack, updateTrayTotal } from '@/ui/tray';
+import { renderTodayStrip } from '@/ui/todayInHistory';
 
 const levelRow = byId('levelRow');
 const levelBar = byId('levelBar');
@@ -194,6 +195,7 @@ export function renderPityStrip(): void {
     </span>
   `;
   if (getLang() !== 'zh') trNode(strip);
+  renderTodayStrip();
 }
 
 export function renderLevel(): void {

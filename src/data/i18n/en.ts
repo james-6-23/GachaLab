@@ -129,6 +129,9 @@ delete enPack.wishMap;})();
   enPack.pats.chroniclePlus = 'Chronicles +$1';
   enPack.pats.chronicleCount = 'Chronicles $1';
   enPack.pats.chronicleCost = 'Craft ($1)';
+  enPack.pats.bdayLead = (m: string, d: string, n: string) =>
+    `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m) - 1] ?? m} ${d} · ${n} historic ${n === '1' ? 'birthday' : 'birthdays'}`;
+  enPack.pats.bdayBonus = 'Collect a birthday figure today for +$1 Chronicles';
   enPack.pats.wishResCount = '$1 resonated';
   enPack.pats.monthN = (m: string) => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m) - 1] ?? m;
   Object.assign(enPack.words, {
@@ -178,6 +181,10 @@ delete enPack.wishMap;})();
     '开启音乐': 'Play music',
     '连开全部': 'Open all',
     '全部库存连开': 'Open all stock',
+    '今日寿星': 'Born today',
+    '历史上的今天': 'On This Day',
+    '名人类卡包中，今日寿星出现率提升': 'Famous packs are more likely to draw today\'s birthday figures',
+    '去工坊兑换名人包': 'Craft a Famous pack',
     '全部库存': 'All stock',
     '全部翻开': 'Flip all',
     '停止连开': 'Stop auto-open',
