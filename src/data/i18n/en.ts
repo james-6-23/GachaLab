@@ -494,8 +494,21 @@ delete enPack.wishMap;})();
     '注册后将自动绑定该像素头像，随时可重新随机': 'Assigned automatically on signup — reroll anytime',
     '自动为你分配专属像素头像': 'Automatically assigns a unique pixel avatar',
     '🎲 随机换一个': '🎲 Reroll Avatar',
+    '🎲 换一个': '🎲 Reroll',
     '🎲 随机换头像': '🎲 Reroll Avatar',
     '已随机更换新的像素头像 ✓': 'New pixel avatar saved ✓',
+    '初始像素头像': 'Starter Pixel Avatar',
+    '已随机生成，注册后随时可更换': 'Randomly rolled — change anytime later',
+    '随机像素史官': 'Pixel Archivists',
+    '选一个喜欢的像素头像，设置用户名与密码即可开启抽卡之旅。': 'Roll a pixel avatar and set your username & password to start collecting.',
+    '纯用户名免邮箱': 'Username-Only',
+    '无需邮箱验证，3 秒创建专属档案即刻开包': 'No email needed — create your archive in seconds',
+    '综合分、总收录、历史名人、单卡欧皇与欧气榜': 'Overall, Collection, Historical, Top Card & Luck boards',
+    'SQLite 云端档案': 'SQLite Self-Hosted',
+    'Supabase 云端档案': 'Supabase Cloud',
+    '设置密码': 'Password',
+    '（可选）': '(Optional)',
+    '纯用户名免邮箱体系 · 忘记密码请联系管理员重置': 'No email required · Contact admin if you forget your password',
   });
 
   // Warren Buffett wishes
