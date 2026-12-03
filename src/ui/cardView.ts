@@ -31,6 +31,7 @@ import { app, byId, mobileRender, motion, type ResultSource } from '@/ui/appCont
 import { trNode } from '@/ui/i18nDom';
 import { counters, favoriteState, show, views } from '@/ui/views';
 import { abilityDetails, attributeDetails, cardScoreDetails, getDialog, lifeDetails, openDialog } from '@/ui/dialog';
+import { batchStockLeft } from '@/ui/batchStock';
 
 const card = byId('personCard');
 const cardStage = byId('cardStage');
@@ -206,7 +207,7 @@ export function updateAgain(source: ResultSource): void {
   const stopBtn = byId('batchStopButton');
   if (stopBtn) stopBtn.hidden = !(source === 'batch' && app.batchOpening);
   if (source === 'batch') {
-    const left = save.packs[app.batchPackKey ?? 'base:1'] ?? 0;
+    const left = batchStockLeft(app.batchPackKey);
     progressEl.hidden = !app.batchOpening;
     if (app.batchOpening) progressEl.textContent = `×${left}`;
     label.textContent = '返回开包';

@@ -68,6 +68,7 @@ const I18N_PATS=[
   ['firstTier',/^首张 (N|R|SR|SSR|UR)$/],
   ['batchLead',/^即将连续开启「(.+)」，当前库存 ×([\d,]+)。$/],
   ['batchAllBtn',/^全部连开 ×([\d,]+)$/],
+  ['batchAllStockLead',/^即将按稀有度从低到高连开全部库存：([\d,]+) 种卡包，共 ×([\d,]+)。$/],
   ['batchConfirmBtn',/^确认连开 ×([\d,]+)$/],
   ['batchTitle',/^(.+) · 连抽汇总$/],
   ['plusChests',/^\+([\d,]+) 宝箱$/],

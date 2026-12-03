@@ -112,6 +112,7 @@ delete enPack.wishMap;})();
   enPack.pats.firstTier = '1st $1';
   enPack.pats.batchLead = 'Open "$1" in a batch (×$2 in stock).';
   enPack.pats.batchAllBtn = 'Open all ×$1';
+  enPack.pats.batchAllStockLead = 'Open every pack in stock, plainest first: $1 kinds, ×$2 in total.';
   enPack.pats.batchConfirmBtn = 'Open ×$1';
   enPack.pats.batchTitle = '$1 · Summary';
   enPack.pats.plusChests = '+$1 chests';
@@ -176,6 +177,8 @@ delete enPack.wishMap;})();
     '关闭音乐': 'Mute music',
     '开启音乐': 'Play music',
     '连开全部': 'Open all',
+    '全部库存连开': 'Open all stock',
+    '全部库存': 'All stock',
     '全部翻开': 'Flip all',
     '停止连开': 'Stop auto-open',
     '再开一包': 'Open another',

@@ -1677,3 +1677,24 @@ html.fast-mode .card.reveal-4 .card-body {
     transition: none !important;
   }
 }
+
+/* Home batch entries: single-kind batch + all-stock batch side by side */
+.batch-entry-row {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.base-batch--all {
+  border-color: #6a4fc0;
+  background: linear-gradient(180deg, #ece4ff, #c9b6ff);
+  color: #2f1f66;
+}
+
+.base-batch--all:focus-visible {
+  outline-color: #5a3fc0;
+}

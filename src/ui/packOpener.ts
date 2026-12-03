@@ -30,6 +30,7 @@ import { counters, show } from '@/ui/views';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { renderCardStack, renderPerson } from '@/ui/cardView';
 import { hasPack, ownedPacks, shownCount, syncCurrentPack } from '@/ui/tray';
+import { allStockQueue, allStockTotal, batchStockLeft, canAllStockBatch, nextBatchPack } from '@/ui/batchStock';
 
 const stage = byId('stage');
 const pouch = byId('pouch');
@@ -37,6 +38,12 @@ const packWrap = byId('packWrap');
 const card = byId('personCard');
 const baseBatchButton = byId<HTMLButtonElement>('baseBatchButton');
 const batchStopButton = byId<HTMLButtonElement>('batchStopButton');
+const allStockBatchButton = byId<HTMLButtonElement>('allStockBatchButton');
+
+function setBatchEntryDisabled(disabled: boolean): void {
+  baseBatchButton.disabled = disabled;
+  allStockBatchButton.disabled = disabled;
+}
 
 const dragThreshold = 6;
 const PACK_GLOW: ReadonlyArray<readonly [number, number, number]> = [
@@ -58,7 +65,16 @@ export const canBatchOpen = (): boolean => {
   return save.level.lv >= BATCH_UNLOCK_LEVEL && shownCount(save.currentPack) >= 2;
 };
 
+function updateAllStockBatchButton(): void {
+  const eligible = canAllStockBatch();
+  allStockBatchButton.hidden = !eligible;
+  if (!eligible) return;
+  allStockBatchButton.innerHTML = `<span>全部库存连开</span><b class="batch-btn-count">×${allStockTotal()}</b>`;
+  if (getLang() !== 'zh') trNode(allStockBatchButton);
+}
+
 export function updateBaseBatchButton(): void {
+  updateAllStockBatchButton();
   const eligible = canBatchOpen();
   baseBatchButton.hidden = !eligible;
   if (!eligible) return;
@@ -446,7 +462,7 @@ export function stopBaseBatch(): void {
   app.batchOpening = false;
   app.batchPackKey = null;
   app.batchRemainingLimit = null;
-  baseBatchButton.disabled = false;
+  setBatchEntryDisabled(false);
   card.inert = false;
   (byId('favoriteButton') as HTMLButtonElement).disabled = false;
   batchStopButton.hidden = true;
@@ -460,10 +476,11 @@ export function stopBaseBatch(): void {
 }
 
 function canContinueBatch(packKey: string): boolean {
-  return (save.packs[packKey] ?? 0) > 0 && (app.batchRemainingLimit === null || app.batchRemainingLimit > 0);
+  return batchStockLeft(packKey) > 0;
 }
 
-function resetBatchTracker(limit: number | null): void {
+function resetBatchTracker(limit: number | null, allStock = false): void {
+  app.batchAllStock = allStock;
   app.batchRemainingLimit = limit;
   app.batchHistory = [];
   app.batchHighlights = new Map();
@@ -518,7 +535,7 @@ function showBatchCard(person: Person, packKey: string): void {
   if (!app.batchOpening) {
     app.batchPackKey = null;
     app.batchRemainingLimit = null;
-    baseBatchButton.disabled = false;
+    setBatchEntryDisabled(false);
     if (app.batchHistory.length > 1) {
       const levelRange =
         app.batchStartLevel !== null && save.level.lv > app.batchStartLevel
@@ -537,7 +554,15 @@ function showBatchCard(person: Person, packKey: string): void {
 function advanceBaseBatch(): void {
   app.batchTimer = 0;
   if (!app.batchOpening || app.screen !== 'result' || document.hidden) return;
-  const targetPack = app.batchPackKey ?? BASIC_PACK;
+  let targetPack = app.batchPackKey ?? BASIC_PACK;
+  if (app.batchAllStock && canContinueBatch(targetPack)) {
+    // The current kind ran out: move on to the next kind in stock.
+    const next = nextBatchPack(targetPack);
+    if (next) {
+      targetPack = app.batchPackKey = next;
+      save.currentPack = next;
+    }
+  }
   if (save.currentPack !== targetPack || !canContinueBatch(targetPack)) {
     stopBaseBatch();
     return;
@@ -780,7 +805,7 @@ function finishPack(): void {
           app.batchOpening = false;
           app.batchPackKey = null;
           app.batchRemainingLimit = null;
-          baseBatchButton.disabled = false;
+          setBatchEntryDisabled(false);
         }
         app.hooks.renderSpread(people, packKey, highlights, isBatch);
       } else if (isBatch) {
@@ -801,7 +826,7 @@ function finishPack(): void {
   }
 }
 
-function launchBatchFromHome(limit: number | null): void {
+function launchBatchFromHome(limit: number | null, allStock = false): void {
   if (
     app.batchOpening ||
     app.opening ||
@@ -809,14 +834,22 @@ function launchBatchFromHome(limit: number | null): void {
     app.grip ||
     app.chestBusy ||
     app.screen !== 'home' ||
-    !canBatchOpen()
+    !(allStock ? canAllStockBatch() : canBatchOpen())
   ) {
     return;
   }
-  resetBatchTracker(limit);
+  resetBatchTracker(limit, allStock);
+  if (allStock) {
+    const first = allStockQueue()[0];
+    if (first && first !== save.currentPack) {
+      save.currentPack = first;
+      storeSave();
+      syncCurrentPack();
+    }
+  }
   app.batchOpening = true;
   app.batchPackKey = save.currentPack;
-  baseBatchButton.disabled = true;
+  setBatchEntryDisabled(true);
   try {
     dismissGuide();
     cancelTearFrame();
@@ -830,7 +863,12 @@ function launchBatchFromHome(limit: number | null): void {
 
 let pendingBatchAction: ((limit: number | null) => void) | null = null;
 
-function promptBatchConfirm(packKey: string, count: number, onConfirm: (limit: number | null) => void): void {
+function promptBatchConfirm(
+  packKey: string,
+  count: number,
+  onConfirm: (limit: number | null) => void,
+  allStockKinds = 0,
+): void {
   if (prefs.skipBatchConfirm || count < 3) {
     onConfirm(null);
     return;
@@ -839,10 +877,14 @@ function promptBatchConfirm(packKey: string, count: number, onConfirm: (limit: n
   const name = safe(packKind(packKey).name);
   const fiveBtn = count > 5 ? `<button type="button" class="claim batch-opt-five" data-batch-go="5">先开 5 包</button>` : '';
   const allLabel = count > 5 ? `全部连开 ×${count}` : `确认连开 ×${count}`;
+  const lead =
+    allStockKinds > 0
+      ? `即将按稀有度从低到高连开全部库存：${allStockKinds} 种卡包，共 ×${count}。`
+      : `即将连续开启「${name}」，当前库存 ×${count}。`;
   openDialog(
     '连抽确认',
     `<div class="batch-confirm">
-      <p class="batch-confirm-lead">即将连续开启「${name}」，当前库存 ×${count}。</p>
+      <p class="batch-confirm-lead">${lead}</p>
       <p class="batch-confirm-sub">连抽结束后会展示本次全部卡片汇总。</p>
       <label class="batch-confirm-check"><input type="checkbox" id="batchSkipConfirm"><span>下次不再提示</span></label>
       <div class="batch-confirm-actions">
@@ -856,7 +898,10 @@ function promptBatchConfirm(packKey: string, count: number, onConfirm: (limit: n
 }
 
 export function openNextFromSpread(batch = false, startFreshBatch = false): void {
-  const targetPack = app.spread?.packKey ?? save.currentPack;
+  let targetPack = app.spread?.packKey ?? save.currentPack;
+  if (batch && !startFreshBatch && app.batchAllStock) {
+    targetPack = (canContinueBatch(targetPack) && nextBatchPack(targetPack)) || targetPack;
+  }
   if (!targetPack || (save.packs[targetPack] ?? 0) < 1) {
     stopBaseBatch();
     app.hooks.prepareNext();
@@ -879,6 +924,7 @@ export function openNextFromSpread(batch = false, startFreshBatch = false): void
     storeSave();
   }
   if (!batch) {
+    app.batchAllStock = false;
     app.batchHistory = [];
     app.batchHighlights = new Map();
     app.batchStartLevel = null;
@@ -903,7 +949,7 @@ export function openNextFromSpread(batch = false, startFreshBatch = false): void
         app.batchOpening = false;
         app.batchPackKey = null;
         app.batchRemainingLimit = null;
-        baseBatchButton.disabled = false;
+        setBatchEntryDisabled(false);
       }
       app.hooks.renderSpread(collected.people, collected.packKey, collected.highlights, batch);
     } else if (batch) {
@@ -926,6 +972,7 @@ export function prepareNext(playChargeFn: () => void): void {
   if (fromBatch) clearBatchPlayback();
   app.hooks.clearSpread();
   app.batchPackKey = null;
+  app.batchAllStock = false;
   app.batchRemainingLimit = null;
   app.batchHistory = [];
   app.batchHighlights = new Map();
@@ -1031,6 +1078,24 @@ export function bindPackOpenerEvents(playChargeFn: () => void): void {
     }
     const count = shownCount(save.currentPack);
     promptBatchConfirm(save.currentPack, count, (limit) => launchBatchFromHome(limit));
+  });
+
+  allStockBatchButton.addEventListener('click', () => {
+    if (
+      app.batchOpening ||
+      app.opening ||
+      app.swapping ||
+      app.grip ||
+      app.chestBusy ||
+      getDialog().open ||
+      !byId('levelDialog').hidden ||
+      app.screen !== 'home' ||
+      !canAllStockBatch()
+    ) {
+      return;
+    }
+    const queue = allStockQueue();
+    promptBatchConfirm(queue[0], allStockTotal(), (limit) => launchBatchFromHome(limit, true), queue.length);
   });
 
   batchStopButton.addEventListener('click', () => {

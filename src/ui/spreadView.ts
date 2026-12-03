@@ -29,6 +29,7 @@ import { trNode } from '@/ui/i18nDom';
 import { getLang } from '@/core/i18n';
 import { counters, mainViewport, show, toggleFavorite, updateFavoriteButton } from '@/ui/views';
 import { prepareCardBackArt, renderPerson } from '@/ui/cardView';
+import { batchStockLeft } from '@/ui/batchStock';
 
 const resultView = byId('resultView');
 const spreadStage = byId('spreadStage');
@@ -489,6 +490,13 @@ function paintSpreadCards(instantFaceUp: boolean): void {
   setupSpreadTwinkles();
 }
 
+function spreadTitleMarkup(session: NonNullable<typeof app.spread>): string {
+  const packName = session.allStock ? '全部库存' : safe(packKind(session.packKey).name);
+  const titleLabel = session.isSummary ? `${packName} · 连抽汇总` : packName;
+  const left = batchStockLeft(session.packKey);
+  return `<span class="spread-pack-name">${titleLabel}</span><span class="spread-pack-count">${session.people.length}张</span><span class="spread-pack-left"${!app.batchOpening || left < 1 ? ' hidden' : ''}><span>剩余</span><b>×${left}</b></span>`;
+}
+
 function updateSpreadHeader(): void {
   const session = app.spread;
   if (!session) return;
@@ -496,9 +504,7 @@ function updateSpreadHeader(): void {
   const total = session.people.length;
   const allDone = revealedCount >= total;
 
-  const sameLeft = save.packs[session.packKey] ?? 0;
-  const limitLeft = app.batchRemainingLimit;
-  const shownLeft = limitLeft !== null ? Math.min(sameLeft, limitLeft) : sameLeft;
+  const shownLeft = batchStockLeft(session.packKey);
   spreadProgress.textContent = `${revealedCount} / ${total}`;
   spreadProgress.hidden = allDone;
   spreadRevealAllBtn.hidden = allDone;
@@ -617,8 +623,7 @@ function onSpreadAllRevealed(): void {
     }
     return;
   }
-  const sameLeft = save.packs[session.packKey] ?? 0;
-  const canMore = sameLeft > 0 && (app.batchRemainingLimit === null || app.batchRemainingLimit > 0);
+  const canMore = batchStockLeft(session.packKey) > 0;
   if (canMore) {
     const dwell =
       best >= 3 && prefs.keepHighCeremony
@@ -806,6 +811,7 @@ export function renderSpread(
     isSummary,
     summarySort: (isSummary ? 'rarity' : 'order') as 'rarity' | 'order',
     levelRange: opts?.levelRange ?? null,
+    allStock: isSummary && app.batchAllStock,
   };
   app.spread = session;
   app.viewed = people[0] ?? null;
@@ -813,11 +819,7 @@ export function renderSpread(
   app.revealQueue = [];
   app.revealTotal = people.length;
 
-  const kind = packKind(packKey);
-  const totalCards = people.length;
-  const sameLeft = save.packs[packKey] ?? 0;
-  const titleLabel = isSummary ? `${safe(kind.name)} · 连抽汇总` : safe(kind.name);
-  spreadTitle.innerHTML = `<span class="spread-pack-name">${titleLabel}</span><span class="spread-pack-count">${totalCards}张</span><span class="spread-pack-left"${!app.batchOpening || sameLeft < 1 ? ' hidden' : ''}><span>剩余</span><b>×${sameLeft}</b></span>`;
+  spreadTitle.innerHTML = spreadTitleMarkup(session);
   if (getLang() !== 'zh') trNode(spreadTitle);
 
   paintSpreadCards(isSummary);
@@ -889,11 +891,7 @@ export function bindSpreadEvents(): void {
   app.hooks.rerenderSpreadForLang = () => {
     const session = app.spread;
     if (!session || !isSpreadActive()) return;
-    const kind = packKind(session.packKey);
-    const totalCards = session.people.length;
-    const sameLeft = save.packs[session.packKey] ?? 0;
-    const titleLabel = session.isSummary ? `${safe(kind.name)} · 连抽汇总` : safe(kind.name);
-    spreadTitle.innerHTML = `<span class="spread-pack-name">${titleLabel}</span><span class="spread-pack-count">${totalCards}张</span><span class="spread-pack-left"${!app.batchOpening || sameLeft < 1 ? ' hidden' : ''}><span>剩余</span><b>×${sameLeft}</b></span>`;
+    spreadTitle.innerHTML = spreadTitleMarkup(session);
     if (getLang() !== 'zh') trNode(spreadTitle);
     paintSpreadCards(true);
     updateSpreadHeader();

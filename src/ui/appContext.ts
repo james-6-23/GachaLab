@@ -81,6 +81,8 @@ export interface SpreadSession {
   isSummary?: boolean;
   summarySort?: 'rarity' | 'order';
   levelRange?: { from: number; to: number } | null;
+  /** Summary of a run that chained every pack kind in stock. */
+  allStock?: boolean;
 }
 
 /** Shared mutable runtime state across presentation and UI modules (replaces closure globals). */
@@ -95,6 +97,8 @@ export const app = {
   opening: false,
   batchOpening: false,
   batchPackKey: null as string | null,
+  /** True while a batch chains through every pack kind in stock instead of a single kind. */
+  batchAllStock: false,
   batchRemainingLimit: null as number | null,
   batchHistory: [] as Person[],
   batchHighlights: new Map<string, CardHighlight>(),
