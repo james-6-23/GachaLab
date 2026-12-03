@@ -1,6 +1,6 @@
 import type { LocaleCode, SaveData } from '@/types/game';
 import { LANGS, getLang, tr } from '@/core/i18n';
-import { prefs, savePrefs } from '@/core/prefs';
+import { isSoundTheme, prefs, savePrefs } from '@/core/prefs';
 import { clearCardMetaCache } from '@/core/collections';
 import {
   encodeSaveCode,
@@ -13,7 +13,7 @@ import {
 } from '@/core/store';
 import { LANG_ICON, brandLogoSvg, icon } from '@/render/icons';
 import { sfx, suspendAudio } from '@/render/audio';
-import { syncBgmState } from '@/render/bgm';
+import { switchBgmTheme, syncBgmState } from '@/render/bgm';
 import {
   kickMini,
   miniCache,
@@ -145,9 +145,20 @@ function settingsBodyHtml(): string {
         <div class="setting-row setting-row--compact">
           <div class="setting-head">
             <strong>背景音乐</strong>
-            <p>星河漫步 D 大调配乐</p>
+            <p id="settingBgmDesc">${prefs.soundTheme === 'hearthstone' ? '炉火酒馆 6/8 凯尔特配乐' : '星河漫步 D 大调配乐'}</p>
           </div>
           <button type="button" class="toy-switch" role="switch" aria-checked="${prefs.music}" data-pref-toggle="music" aria-label="背景音乐"><i></i></button>
+        </div>
+      </div>
+
+      <div class="setting-card">
+        <div class="setting-head">
+          <strong>音效风格</strong>
+          <p>切换酒馆木桌拍牌与传说号角，或经典星河清脆铃音</p>
+        </div>
+        <div class="setting-seg" role="group" aria-label="音效风格">
+          <button type="button" data-pref-sound-theme="hearthstone" aria-pressed="${prefs.soundTheme === 'hearthstone'}">${icon('flame')}<span>炉石酒馆</span></button>
+          <button type="button" data-pref-sound-theme="chronicle" aria-pressed="${prefs.soundTheme === 'chronicle'}">${icon('sparkle')}<span>星河原声</span></button>
         </div>
       </div>
 
@@ -478,6 +489,15 @@ export function bindSettingsEvents(): void {
     body.querySelectorAll<HTMLElement>('[data-pref-spread]').forEach((el) => {
       el.setAttribute('aria-pressed', String((el.dataset.prefSpread === 'true') === prefs.multiCardSpread));
     });
+    body.querySelectorAll<HTMLElement>('[data-pref-sound-theme]').forEach((el) => {
+      el.setAttribute('aria-pressed', String(el.dataset.prefSoundTheme === prefs.soundTheme));
+    });
+    const bgmDesc = document.getElementById('settingBgmDesc');
+    if (bgmDesc) {
+      bgmDesc.textContent = tr(
+        prefs.soundTheme === 'hearthstone' ? '炉火酒馆 6/8 凯尔特配乐' : '星河漫步 D 大调配乐',
+      );
+    }
     const highRow = document.getElementById('settingHighCeremonyRow');
     if (highRow) highRow.classList.toggle('is-subtle', !prefs.fastMode);
     const setSwitch = (name: string, val: boolean) => {
@@ -635,6 +655,17 @@ export function bindSettingsEvents(): void {
       if (prefs.multiCardSpread !== spread) {
         savePrefs({ multiCardSpread: spread });
         sfx('tick');
+        patchSettingsControlsInPlace();
+      }
+      return;
+    }
+    const soundThemeBtn = target.closest<HTMLElement>('[data-pref-sound-theme]');
+    if (soundThemeBtn) {
+      const nextTheme = soundThemeBtn.dataset.prefSoundTheme;
+      if (isSoundTheme(nextTheme) && prefs.soundTheme !== nextTheme) {
+        savePrefs({ soundTheme: nextTheme });
+        switchBgmTheme();
+        sfx('spreadFlip', 2);
         patchSettingsControlsInPlace();
       }
       return;

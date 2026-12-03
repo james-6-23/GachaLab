@@ -1,3 +1,11 @@
+export type SoundTheme = 'hearthstone' | 'chronicle';
+
+export const SOUND_THEMES: readonly SoundTheme[] = ['hearthstone', 'chronicle'] as const;
+
+export function isSoundTheme(value: unknown): value is SoundTheme {
+  return value === 'hearthstone' || value === 'chronicle';
+}
+
 export interface UserPrefs {
   /** Faster tear, pack fly-out, card flip, and batch cadence. */
   fastMode: boolean;
@@ -15,6 +23,8 @@ export interface UserPrefs {
   music: boolean;
   /** Whether sound effects are enabled (device-local preference). */
   sound: boolean;
+  /** Audio pack theme: Hearthstone tavern-style brass/wood SFX+BGM or classic Starlight Chronicle. */
+  soundTheme: SoundTheme;
 }
 
 const PREFS_KEY = 'gachalab-prefs-1';
@@ -28,6 +38,7 @@ const DEFAULT_PREFS: UserPrefs = {
   fastTipSeen: false,
   music: true,
   sound: true,
+  soundTheme: 'hearthstone',
 };
 
 function loadPrefs(): UserPrefs {
@@ -49,6 +60,7 @@ function loadPrefs(): UserPrefs {
       fastTipSeen: typeof parsed.fastTipSeen === 'boolean' ? parsed.fastTipSeen : DEFAULT_PREFS.fastTipSeen,
       music: typeof parsed.music === 'boolean' ? parsed.music : DEFAULT_PREFS.music,
       sound: typeof parsed.sound === 'boolean' ? parsed.sound : DEFAULT_PREFS.sound,
+      soundTheme: isSoundTheme(parsed.soundTheme) ? parsed.soundTheme : DEFAULT_PREFS.soundTheme,
     };
   } catch {
     return { ...DEFAULT_PREFS };

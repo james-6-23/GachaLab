@@ -9,6 +9,8 @@ import {
 } from '@/core/audioMath';
 import { prefs } from '@/core/prefs';
 import { save } from '@/core/store';
+import { primeHearthstoneSamples } from '@/render/hearthstoneSamples';
+import { playHearthstoneSfx } from '@/render/hearthstoneSfx';
 
 /* ---------- sound ---------- */
 let AC: any=null,master: any,verbIn: any,noiseBuf: any,tearNodes: any=null;
@@ -38,7 +40,7 @@ function anyAudioEnabled(): boolean {
 
 function resetAudioContext(){
   const previous=AC;
-  if(tearNodes){try{tearNodes.src.stop();}catch{}tearNodes=null;}
+  if(tearNodes){try{tearNodes.src.stop();}catch{}try{tearNodes.humOsc?.stop();}catch{}tearNodes=null;}
   AC=null;master=null;verbIn=null;noiseBuf=null;
   voiceEnds.length=0;
   if(previous&&previous.state!=='closed'){try{previous.close().catch(()=>{});}catch{}}
@@ -77,6 +79,7 @@ function ensureAudioContext(){
       else setTimeout(buildIr,24);
     }
     resumeAudioContext();
+    if(AC&&prefs.soundTheme==='hearthstone')primeHearthstoneSamples(AC);
     return AC;
   }catch{return null;}
 }
@@ -231,14 +234,16 @@ export function sfx(kind: string, tier = 0, cue: SoundCue | null = null, options
   try {
     if (
       (kind === 'reveal' && tier >= 2) ||
-      ((kind === 'spreadFlip' || kind === 'spreadFinale') && tier % 10 >= 3) ||
+      ((kind === 'spreadFlip' || kind === 'spreadFinale') && tier % 10 >= (prefs.soundTheme === 'hearthstone' ? 2 : 3)) ||
+      (kind === 'spreadCharge' && prefs.soundTheme === 'hearthstone' && tier >= 3) ||
       kind === 'giftOpen' ||
       kind === 'levelUp' ||
+      kind === 'levelParty' ||
       (kind === 'trophyUnlock' && tier >= 2) ||
       kind === 'chestFinale'
     ) {
       const effectiveTier = kind === 'spreadFlip' ? tier % 10 : tier;
-      bgmHooks?.onDuck(effectiveTier >= 4 ? 0.24 : 0.36, effectiveTier >= 4 ? 2.8 : 1.5);
+      bgmHooks?.onDuck(effectiveTier >= 4 ? 0.22 : effectiveTier >= 3 ? 0.3 : 0.4, effectiveTier >= 4 ? 2.9 : 1.6);
     }
     playSoundEffect(kind, tier);
   } catch (e) {
@@ -252,6 +257,32 @@ export function sfx(kind: string, tier = 0, cue: SoundCue | null = null, options
 function playSoundEffect(kind,tier=0){
   if(!audio())return;
   try{
+    if (
+      prefs.soundTheme === 'hearthstone' &&
+      playHearthstoneSfx(
+        {
+          ctx: AC,
+          master,
+          verbIn,
+          noiseBuf,
+          currentIntensity,
+          connectOut,
+          route,
+          shape,
+          bell,
+          pad,
+          hiss,
+          thump,
+          tone,
+          pluck,
+          trackSoundEnd,
+        },
+        kind,
+        tier,
+      )
+    ) {
+      return;
+    }
     const t=AC.currentTime+.015,arp=(notes,step,volume,decay)=>notes.forEach((n,i)=>bell(NOTE[n],t+i*step,decay,volume*(1-i*.04)));
     if(kind==='tick'){bell(humanize(1568,.03),t,.07,.05,.2);hiss(t,.03,.03,{type:'highpass',f0:humanize(5000,.06)});}
     else if(kind==='fav'){bell(NOTE.D6,t,.3,.07);bell(NOTE.A6,t+.09,.45,.07);}
@@ -697,24 +728,55 @@ export function tearStart(){
     const src=AC.createBufferSource(),filter=AC.createBiquadFilter(),gain=AC.createGain();
     src.buffer=noiseBuf;src.loop=true;filter.type='bandpass';filter.frequency.value=1800;filter.Q.value=1.2;gain.gain.value=0;
     src.connect(filter);filter.connect(gain);gain.connect(master);src.start();
-    tearNodes={src,filter,gain};
+    let humOsc: OscillatorNode | null = null;
+    let humGain: GainNode | null = null;
+    if(prefs.soundTheme==='hearthstone'){
+      const osc=AC.createOscillator() as OscillatorNode;
+      const humFilter=AC.createBiquadFilter() as BiquadFilterNode;
+      const hg=AC.createGain() as GainNode;
+      osc.type='sawtooth';
+      osc.frequency.value=146.83;
+      humFilter.type='lowpass';
+      humFilter.frequency.value=480;
+      hg.gain.value=0;
+      osc.connect(humFilter);humFilter.connect(hg);hg.connect(master);
+      osc.start();
+      humOsc=osc;
+      humGain=hg;
+    }
+    tearNodes={src,filter,gain,humOsc,humGain};
   }catch{}
 }
 export function tearDrive(speed,p){
   if(!tearNodes)return;
   try{
-    const t=AC.currentTime,{gain,filter}=tearNodes;
+    const t=AC.currentTime,{gain,filter,humOsc,humGain}=tearNodes;
     gain.gain.cancelScheduledValues(t);
     gain.gain.setTargetAtTime(Math.min(.32,speed*7),t,.015);
     gain.gain.setTargetAtTime(0,t+.07,.05);
     filter.frequency.setTargetAtTime(1500+p*2600,t,.03);
+    if(humOsc&&humGain){
+      humOsc.frequency.setTargetAtTime(146.83*(1+p*0.75),t,.03);
+      humGain.gain.cancelScheduledValues(t);
+      humGain.gain.setTargetAtTime(Math.min(.065,0.015+p*0.055),t,.025);
+      humGain.gain.setTargetAtTime(0,t+.1,.06);
+    }
     if(speed>.004&&Math.random()<.55)hiss(t,.03,.07+Math.random()*.08,{f0:2800+Math.random()*3600,q:3});
   }catch{}
 }
 export function tearStop(){
   if(!tearNodes)return;
-  const {src,gain}=tearNodes;tearNodes=null;
-  try{gain.gain.cancelScheduledValues(AC.currentTime);gain.gain.setTargetAtTime(0,AC.currentTime,.04);src.stop(AC.currentTime+.3);}catch{}
+  const {src,gain,humOsc,humGain}=tearNodes;tearNodes=null;
+  try{
+    gain.gain.cancelScheduledValues(AC.currentTime);
+    gain.gain.setTargetAtTime(0,AC.currentTime,.04);
+    src.stop(AC.currentTime+.3);
+    if(humGain&&humOsc){
+      humGain.gain.cancelScheduledValues(AC.currentTime);
+      humGain.gain.setTargetAtTime(0,AC.currentTime,.04);
+      humOsc.stop(AC.currentTime+.3);
+    }
+  }catch{}
 }
 
 /* Recover Web Audio after a tab/app switch, phone lock, or audio interruption. */

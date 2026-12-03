@@ -11,7 +11,7 @@ export const BGM_TOTAL_STEPS = BGM_BARS * BGM_STEPS_PER_BAR;
 /** Base 16th-note step duration in seconds. */
 export const BGM_STEP_SEC = 60 / BGM_BPM / 4;
 
-/** Frequencies (Hz) in D Major spanning bass (D2) through sparkling celesta (E6). */
+/** Frequencies (Hz) in D Major / D Mixolydian spanning bass (D2) through sparkling celesta / tin whistle (E6). */
 export const BGM_FREQ = {
   D2: 73.42,
   E2: 82.41,
@@ -19,6 +19,7 @@ export const BGM_FREQ = {
   G2: 98.0,
   A2: 110.0,
   B2: 123.47,
+  C3: 130.81,
   Cs3: 138.59,
   D3: 146.83,
   E3: 164.81,
@@ -26,6 +27,7 @@ export const BGM_FREQ = {
   G3: 196.0,
   A3: 220.0,
   B3: 246.94,
+  C4: 261.63,
   Cs4: 277.18,
   D4: 293.66,
   E4: 329.63,
@@ -33,6 +35,7 @@ export const BGM_FREQ = {
   G4: 392.0,
   A4: 440.0,
   B4: 493.88,
+  C5: 523.25,
   Cs5: 554.37,
   D5: 587.33,
   E5: 659.25,
@@ -309,4 +312,276 @@ export function bgmBarAtStep(globalStep: number): { bar: BgmBarScore; barIdx: nu
   const norm = ((Math.floor(globalStep) % BGM_TOTAL_STEPS) + BGM_TOTAL_STEPS) % BGM_TOTAL_STEPS;
   const barIdx = Math.floor(norm / BGM_STEPS_PER_BAR);
   return { bar: BGM_SCORE[barIdx], barIdx, stepInBar: norm % BGM_STEPS_PER_BAR };
+}
+
+/* ==========================================================================
+   Hearthstone Tavern-Style Soundtrack: "Hearthside Jig (炉火酒馆)"
+   Key: D Mixolydian / D Major · Meter: 6/8 Celtic Tavern Jig
+   16 bars × 12 eighth-note steps (192 steps, ~32.6s seamless loop)
+   ========================================================================== */
+
+export const TAVERN_BARS = 16;
+export const TAVERN_STEPS_PER_BAR = 12;
+export const TAVERN_TOTAL_STEPS = TAVERN_BARS * TAVERN_STEPS_PER_BAR;
+/** Eighth-note pulse (~117.6 dotted-quarter BPM, cozy foot-tapping tavern jig). */
+export const TAVERN_STEP_SEC = 0.17;
+
+export interface TavernHarmony {
+  bass: BgmNoteName;
+  fifth: BgmNoteName;
+  chord: readonly BgmNoteName[];
+  lute: readonly BgmNoteName[];
+}
+
+export interface TavernLeadEvent {
+  /** Eighth-note step index within the 6/8 double-bar [0..11]. */
+  step: number;
+  note: BgmNoteName;
+  dur: number;
+  vel?: number;
+}
+
+export interface TavernBarScore {
+  firstHalf: TavernHarmony;
+  secondHalf: TavernHarmony;
+  lead: readonly TavernLeadEvent[];
+  /** Extra bodhrán drum fill on final pickup beat. */
+  drumFill?: boolean;
+}
+
+const TH = {
+  D: { bass: 'D2', fifth: 'A2', chord: ['D3', 'A3', 'D4', 'Fs4'], lute: ['D4', 'A4', 'Fs4', 'D5'] },
+  C: { bass: 'C3', fifth: 'G2', chord: ['C3', 'G3', 'C4', 'E4'], lute: ['C4', 'G4', 'E4', 'C5'] },
+  G: { bass: 'G2', fifth: 'D3', chord: ['G3', 'B3', 'D4', 'G4'], lute: ['G4', 'D4', 'B4', 'G4'] },
+  A: { bass: 'A2', fifth: 'E2', chord: ['A3', 'Cs4', 'E4', 'A4'], lute: ['A4', 'E4', 'Cs5', 'A4'] },
+  Bm: { bass: 'B2', fifth: 'Fs2', chord: ['B2', 'D3', 'Fs3', 'B3'], lute: ['D4', 'Fs4', 'B4', 'Fs4'] },
+  Em: { bass: 'E2', fifth: 'B2', chord: ['E3', 'G3', 'B3', 'E4'], lute: ['E4', 'G4', 'B4', 'G4'] },
+} as const satisfies Record<string, TavernHarmony>;
+
+/** 16-bar cheerful Celtic fireside tavern jig (A - A' - B - C). */
+export const TAVERN_BGM_SCORE: readonly TavernBarScore[] = [
+  // Section A (Bars 1–4): Warm tavern welcome
+  {
+    firstHalf: TH.D,
+    secondHalf: TH.D,
+    lead: [
+      { step: 0, note: 'A4', dur: 2, vel: 0.9 },
+      { step: 2, note: 'D5', dur: 1, vel: 0.85 },
+      { step: 3, note: 'Fs5', dur: 2, vel: 0.94 },
+      { step: 5, note: 'E5', dur: 1, vel: 0.84 },
+      { step: 6, note: 'D5', dur: 2, vel: 0.9 },
+      { step: 8, note: 'A4', dur: 1, vel: 0.8 },
+      { step: 9, note: 'B4', dur: 2, vel: 0.84 },
+      { step: 11, note: 'D5', dur: 1, vel: 0.86 },
+    ],
+  },
+  {
+    firstHalf: TH.C,
+    secondHalf: TH.C,
+    lead: [
+      { step: 0, note: 'E5', dur: 2, vel: 0.92 },
+      { step: 2, note: 'D5', dur: 1, vel: 0.84 },
+      { step: 3, note: 'C5', dur: 2, vel: 0.9 },
+      { step: 5, note: 'A4', dur: 1, vel: 0.8 },
+      { step: 6, note: 'G4', dur: 3, vel: 0.88 },
+      { step: 9, note: 'A4', dur: 2, vel: 0.84 },
+      { step: 11, note: 'C5', dur: 1, vel: 0.86 },
+    ],
+  },
+  {
+    firstHalf: TH.G,
+    secondHalf: TH.G,
+    lead: [
+      { step: 0, note: 'B4', dur: 2, vel: 0.9 },
+      { step: 2, note: 'D5', dur: 1, vel: 0.86 },
+      { step: 3, note: 'G5', dur: 2, vel: 0.96 },
+      { step: 5, note: 'Fs5', dur: 1, vel: 0.88 },
+      { step: 6, note: 'E5', dur: 2, vel: 0.9 },
+      { step: 8, note: 'D5', dur: 1, vel: 0.84 },
+      { step: 9, note: 'B4', dur: 3, vel: 0.85 },
+    ],
+  },
+  {
+    firstHalf: TH.D,
+    secondHalf: TH.A,
+    drumFill: true,
+    lead: [
+      { step: 0, note: 'A4', dur: 2, vel: 0.88 },
+      { step: 2, note: 'D5', dur: 1, vel: 0.86 },
+      { step: 3, note: 'Fs5', dur: 2, vel: 0.92 },
+      { step: 5, note: 'D5', dur: 1, vel: 0.84 },
+      { step: 6, note: 'E5', dur: 4, vel: 0.9 },
+      { step: 11, note: 'A4', dur: 1, vel: 0.8 },
+    ],
+  },
+
+  // Section A' (Bars 5–8): Lively skipping dance & home cadence
+  {
+    firstHalf: TH.D,
+    secondHalf: TH.D,
+    lead: [
+      { step: 0, note: 'D5', dur: 2, vel: 0.92 },
+      { step: 2, note: 'Fs5', dur: 1, vel: 0.88 },
+      { step: 3, note: 'A5', dur: 2, vel: 0.98 },
+      { step: 5, note: 'G5', dur: 1, vel: 0.88 },
+      { step: 6, note: 'Fs5', dur: 2, vel: 0.92 },
+      { step: 8, note: 'E5', dur: 1, vel: 0.84 },
+      { step: 9, note: 'D5', dur: 2, vel: 0.88 },
+      { step: 11, note: 'B4', dur: 1, vel: 0.82 },
+    ],
+  },
+  {
+    firstHalf: TH.C,
+    secondHalf: TH.G,
+    lead: [
+      { step: 0, note: 'C5', dur: 2, vel: 0.9 },
+      { step: 2, note: 'E5', dur: 1, vel: 0.88 },
+      { step: 3, note: 'G5', dur: 2, vel: 0.94 },
+      { step: 5, note: 'E5', dur: 1, vel: 0.86 },
+      { step: 6, note: 'D5', dur: 2, vel: 0.92 },
+      { step: 8, note: 'B4', dur: 1, vel: 0.82 },
+      { step: 9, note: 'G4', dur: 3, vel: 0.84 },
+    ],
+  },
+  {
+    firstHalf: TH.Em,
+    secondHalf: TH.A,
+    lead: [
+      { step: 0, note: 'E5', dur: 2, vel: 0.9 },
+      { step: 2, note: 'G5', dur: 1, vel: 0.9 },
+      { step: 3, note: 'Fs5', dur: 2, vel: 0.92 },
+      { step: 5, note: 'E5', dur: 1, vel: 0.86 },
+      { step: 6, note: 'E5', dur: 2, vel: 0.88 },
+      { step: 8, note: 'Cs5', dur: 1, vel: 0.82 },
+      { step: 9, note: 'A4', dur: 2, vel: 0.84 },
+      { step: 11, note: 'Cs5', dur: 1, vel: 0.84 },
+    ],
+  },
+  {
+    firstHalf: TH.D,
+    secondHalf: TH.D,
+    drumFill: true,
+    lead: [
+      { step: 0, note: 'D5', dur: 5, vel: 0.95 },
+      { step: 6, note: 'Fs5', dur: 2, vel: 0.86 },
+      { step: 8, note: 'A5', dur: 2, vel: 0.92 },
+      { step: 10, note: 'B5', dur: 2, vel: 0.94 },
+    ],
+  },
+
+  // Section B (Bars 9–12): Rousing hearthside chorus
+  {
+    firstHalf: TH.Bm,
+    secondHalf: TH.Bm,
+    lead: [
+      { step: 0, note: 'B5', dur: 2, vel: 0.96 },
+      { step: 2, note: 'A5', dur: 1, vel: 0.88 },
+      { step: 3, note: 'Fs5', dur: 2, vel: 0.92 },
+      { step: 5, note: 'D5', dur: 1, vel: 0.84 },
+      { step: 6, note: 'Fs5', dur: 2, vel: 0.9 },
+      { step: 8, note: 'A5', dur: 1, vel: 0.88 },
+      { step: 9, note: 'B5', dur: 3, vel: 0.94 },
+    ],
+  },
+  {
+    firstHalf: TH.G,
+    secondHalf: TH.G,
+    lead: [
+      { step: 0, note: 'G5', dur: 2, vel: 0.94 },
+      { step: 2, note: 'A5', dur: 1, vel: 0.9 },
+      { step: 3, note: 'B5', dur: 2, vel: 0.96 },
+      { step: 5, note: 'G5', dur: 1, vel: 0.88 },
+      { step: 6, note: 'D5', dur: 2, vel: 0.9 },
+      { step: 8, note: 'E5', dur: 1, vel: 0.84 },
+      { step: 9, note: 'G5', dur: 3, vel: 0.9 },
+    ],
+  },
+  {
+    firstHalf: TH.D,
+    secondHalf: TH.D,
+    lead: [
+      { step: 0, note: 'A5', dur: 2, vel: 0.96 },
+      { step: 2, note: 'Fs5', dur: 1, vel: 0.88 },
+      { step: 3, note: 'D5', dur: 2, vel: 0.92 },
+      { step: 5, note: 'Fs5', dur: 1, vel: 0.86 },
+      { step: 6, note: 'A5', dur: 2, vel: 0.94 },
+      { step: 8, note: 'G5', dur: 1, vel: 0.86 },
+      { step: 9, note: 'Fs5', dur: 2, vel: 0.9 },
+      { step: 11, note: 'D5', dur: 1, vel: 0.84 },
+    ],
+  },
+  {
+    firstHalf: TH.A,
+    secondHalf: TH.A,
+    drumFill: true,
+    lead: [
+      { step: 0, note: 'E5', dur: 2, vel: 0.92 },
+      { step: 2, note: 'Fs5', dur: 1, vel: 0.88 },
+      { step: 3, note: 'G5', dur: 2, vel: 0.92 },
+      { step: 5, note: 'E5', dur: 1, vel: 0.86 },
+      { step: 6, note: 'A5', dur: 4, vel: 0.96 },
+      { step: 11, note: 'G5', dur: 1, vel: 0.86 },
+    ],
+  },
+
+  // Section C (Bars 13–16): Raised mugs finale & joyful pickup to Bar 1
+  {
+    firstHalf: TH.G,
+    secondHalf: TH.D,
+    lead: [
+      { step: 0, note: 'G5', dur: 2, vel: 0.94 },
+      { step: 2, note: 'B5', dur: 1, vel: 0.92 },
+      { step: 3, note: 'A5', dur: 2, vel: 0.96 },
+      { step: 5, note: 'G5', dur: 1, vel: 0.88 },
+      { step: 6, note: 'Fs5', dur: 2, vel: 0.92 },
+      { step: 8, note: 'E5', dur: 1, vel: 0.86 },
+      { step: 9, note: 'D5', dur: 2, vel: 0.9 },
+      { step: 11, note: 'Fs5', dur: 1, vel: 0.86 },
+    ],
+  },
+  {
+    firstHalf: TH.C,
+    secondHalf: TH.G,
+    lead: [
+      { step: 0, note: 'E5', dur: 2, vel: 0.92 },
+      { step: 2, note: 'C5', dur: 1, vel: 0.84 },
+      { step: 3, note: 'E5', dur: 2, vel: 0.9 },
+      { step: 5, note: 'G5', dur: 1, vel: 0.92 },
+      { step: 6, note: 'G5', dur: 2, vel: 0.92 },
+      { step: 8, note: 'Fs5', dur: 1, vel: 0.88 },
+      { step: 9, note: 'D5', dur: 3, vel: 0.88 },
+    ],
+  },
+  {
+    firstHalf: TH.Em,
+    secondHalf: TH.A,
+    lead: [
+      { step: 0, note: 'E5', dur: 2, vel: 0.9 },
+      { step: 2, note: 'Fs5', dur: 1, vel: 0.86 },
+      { step: 3, note: 'G5', dur: 2, vel: 0.92 },
+      { step: 5, note: 'Fs5', dur: 1, vel: 0.86 },
+      { step: 6, note: 'E5', dur: 2, vel: 0.9 },
+      { step: 8, note: 'D5', dur: 1, vel: 0.84 },
+      { step: 9, note: 'Cs5', dur: 2, vel: 0.86 },
+      { step: 11, note: 'E5', dur: 1, vel: 0.88 },
+    ],
+  },
+  {
+    firstHalf: TH.D,
+    secondHalf: TH.A,
+    drumFill: true,
+    lead: [
+      { step: 0, note: 'D5', dur: 5, vel: 0.94 },
+      { step: 6, note: 'A4', dur: 2, vel: 0.82 },
+      { step: 8, note: 'B4', dur: 1, vel: 0.82 },
+      { step: 9, note: 'A4', dur: 2, vel: 0.86 },
+      { step: 11, note: 'G4', dur: 1, vel: 0.82 },
+    ],
+  },
+];
+
+export function tavernBgmBarAtStep(globalStep: number): { bar: TavernBarScore; barIdx: number; stepInBar: number } {
+  const norm = ((Math.floor(globalStep) % TAVERN_TOTAL_STEPS) + TAVERN_TOTAL_STEPS) % TAVERN_TOTAL_STEPS;
+  const barIdx = Math.floor(norm / TAVERN_STEPS_PER_BAR);
+  return { bar: TAVERN_BGM_SCORE[barIdx], barIdx, stepInBar: norm % TAVERN_STEPS_PER_BAR };
 }

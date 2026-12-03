@@ -139,3 +139,137 @@ export function cultureSoundKey(input: { year: number; region?: string }): Cultu
 export function cultureSoundIndex(input: { year: number; region?: string }): number {
   return CULTURE_SOUND_KEYS.indexOf(cultureSoundKey(input));
 }
+
+export interface HearthstoneSampleManifest {
+  /** Mapping from slot key (e.g. "legendary", "burst", "legendary_vo", "bgm") to relative filename under public/sfx/hearthstone/. */
+  files: Record<string, string>;
+  /** Optional per-slot playback gain multiplier (0.05..2.0, defaults to 1.0). */
+  gains?: Record<string, number>;
+}
+
+const RARITY_SLOT_NAMES = ['common', 'rare', 'epic', 'legendary', 'golden_legendary'] as const;
+
+/**
+ * Normalizes a custom sample manifest JSON object, filtering out unsafe paths or invalid values.
+ */
+export function normalizeHearthstoneManifest(raw: unknown): HearthstoneSampleManifest {
+  if (!raw || typeof raw !== 'object') return { files: {} };
+  const obj = raw as Record<string, unknown>;
+  const rawFiles = obj.files && typeof obj.files === 'object' ? (obj.files as Record<string, unknown>) : {};
+  const files: Record<string, string> = {};
+  for (const [k, v] of Object.entries(rawFiles)) {
+    if (typeof v !== 'string') continue;
+    const trimmed = v.trim();
+    // Reject empty paths, directory traversal, or absolute external URLs
+    if (!trimmed || trimmed.includes('..') || trimmed.startsWith('/') || /^[a-z]+:/i.test(trimmed)) continue;
+    files[k] = trimmed;
+  }
+  const gains: Record<string, number> = {};
+  if (obj.gains && typeof obj.gains === 'object') {
+    for (const [k, v] of Object.entries(obj.gains as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        gains[k] = clamp(v, 0.05, 2.0);
+      }
+    }
+  }
+  return Object.keys(gains).length ? { files, gains } : { files };
+}
+
+/**
+ * Returns ordered candidate override slot keys for a given (kind, tier) SFX event.
+ * Most specific key comes first, followed by intuitive Hearthstone semantic aliases.
+ */
+export function resolveHearthstoneSampleCandidates(kind: string, tier = 0): string[] {
+  const effectiveTier = kind === 'spreadFlip' ? Math.max(0, tier % 10) : Math.max(0, Math.floor(tier));
+  const raritySlot = RARITY_SLOT_NAMES[clamp(effectiveTier, 0, RARITY_SLOT_NAMES.length - 1)];
+  const out: string[] = [];
+  const push = (k: string) => {
+    if (k && !out.includes(k)) out.push(k);
+  };
+
+  if (kind === 'reveal' || kind === 'spreadFlip' || kind === 'giftOpen') {
+    push(`${kind}_${effectiveTier}`);
+    push(raritySlot);
+    if (effectiveTier === 4) push('legendary');
+    push(kind);
+    return out;
+  }
+
+  if (kind === 'urDrop') {
+    push('urDrop');
+    push('golden_legendary');
+    push('legendary');
+    return out;
+  }
+
+  if (kind === 'spreadTease' || kind === 'spreadCharge') {
+    push(`${kind}_${effectiveTier}`);
+    push(`hover_${raritySlot}`);
+    push(kind);
+    return out;
+  }
+
+  if (kind === 'burst') {
+    push(`burst_${effectiveTier}`);
+    push('pack_open');
+    push('pack_burst');
+    push('burst');
+    return out;
+  }
+
+  if (kind === 'tear') {
+    push('tear');
+    push('pack_tear');
+    return out;
+  }
+
+  if (kind === 'tick') {
+    push('tick');
+    push('ui_click');
+    return out;
+  }
+
+  if (kind === 'nav') {
+    push('nav');
+    push('ui_nav');
+    return out;
+  }
+
+  if (kind === 'spreadDeal') {
+    push('spreadDeal');
+    push('card_deal');
+    return out;
+  }
+
+  if (kind === 'levelUp' || kind === 'levelParty' || kind === 'trophyUnlock') {
+    push(`${kind}_${effectiveTier}`);
+    push(kind);
+    push('quest_complete');
+    return out;
+  }
+
+  push(`${kind}_${effectiveTier}`);
+  push(kind);
+  return out;
+}
+
+/**
+ * Returns ordered candidate Innkeeper announcer voiceover slot keys layered on top of
+ * rarity reveal SFX (e.g. "rare_vo", "epic_vo", "legendary_vo", "golden_legendary_vo").
+ */
+export function resolveHearthstoneAnnouncerCandidates(kind: string, tier = 0): string[] {
+  if (kind !== 'reveal' && kind !== 'spreadFlip' && kind !== 'giftOpen' && kind !== 'urDrop') {
+    return [];
+  }
+  const effectiveTier =
+    kind === 'urDrop'
+      ? 4
+      : kind === 'spreadFlip'
+        ? Math.max(0, tier % 10)
+        : Math.max(0, Math.floor(tier));
+  if (effectiveTier <= 0) return [];
+  const raritySlot = RARITY_SLOT_NAMES[clamp(effectiveTier, 0, RARITY_SLOT_NAMES.length - 1)];
+  const out = [`${raritySlot}_vo`, `announcer_${effectiveTier}`];
+  if (effectiveTier === 4) out.push('legendary_vo', 'announcer_3');
+  return out;
+}

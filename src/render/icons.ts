@@ -35,6 +35,7 @@ export const shapes: Record<string, string>={
   send:'<path d="M21 3 10 14"/><path d="m21 3-6.5 18-4.5-7-7-4.5Z"/>',
   lock:'<rect x="5" y="11" width="14" height="9.5" rx="2.5"/><path d="M8.2 11V7.8a3.8 3.8 0 0 1 7.6 0V11"/>',
   check:'<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  flame:'<path d="M12.2 2.8c.4 3.1-1.9 4.7-1.9 7.1 0 1.4 1 2.4 2.2 2.4 1.6 0 2.5-1.5 2.4-3.2 2.4 1.6 4.1 4.1 4.1 6.7a7 7 0 1 1-14 0c0-3.4 2.1-6.5 4.8-9.2.6-.6 1.5-2.1 2.4-3.8Z"/>',
 };
 export const icon=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${shapes[name]}</svg>`;
 
