@@ -41,6 +41,7 @@ import { bindBinderEvents, showBinder } from '@/ui/binder';
 import { bindMarketEvents, updateMarketDot } from '@/ui/market';
 import { bindWorkshopEvents } from '@/ui/workshop';
 import { bindTodayInHistoryEvents } from '@/ui/todayInHistory';
+import { bindDailyQuestEvents } from '@/ui/dailyQuests';
 import { bindLeaderboardEvents } from '@/ui/leaderboard';
 import { bindAccountEvents, initCloudFeature } from '@/ui/account';
 import { bindPlayerProfileEvents } from '@/ui/playerProfile';
@@ -75,6 +76,7 @@ async function bootstrap(): Promise<void> {
   bindMarketEvents();
   bindWorkshopEvents();
   bindTodayInHistoryEvents();
+  bindDailyQuestEvents();
   bindLeaderboardEvents();
   bindAccountEvents();
   bindPlayerProfileEvents();

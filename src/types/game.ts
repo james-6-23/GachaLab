@@ -225,6 +225,15 @@ export interface SaveData {
   wishFocus: string | null;
   wishResonated: number;
   marketChoice: MarketChoiceState | null;
+  daily: DailyQuestSave | null;
+}
+
+export interface DailyQuestSave {
+  /** Local calendar day, `YYYY-MM-DD`. */
+  day: string;
+  progress: number[];
+  claimed: boolean[];
+  bonus: boolean;
 }
 
 export interface TrophyStats {

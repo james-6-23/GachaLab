@@ -30,6 +30,7 @@ import {
   validPack,
   validPackKey,
 } from '@/core/progression';
+import { readDailyState } from '@/core/dailyQuestState';
 
 export const STORE = 'human-archive-pixel-2';
 
@@ -77,6 +78,7 @@ export function createFreshSave(): SaveData {
     wishFocus: null,
     wishResonated: 0,
     marketChoice: null,
+    daily: null,
     currentPack: 'base:1',
     market: null,
     gifted: [],
@@ -296,6 +298,7 @@ export function normalizeSave(raw: any): { save: SaveData; trophyFirstRun: boole
         wishFocus,
         wishResonated,
         marketChoice,
+        daily: readDailyState(raw.daily),
       },
     };
   } catch {

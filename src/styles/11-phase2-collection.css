@@ -1290,3 +1290,295 @@
 .bday-go {
   align-self: center;
 }
+
+/* ---------- Daily Quests ---------- */
+.daily-strip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 12px 5px 9px;
+  border: 2px solid #6b4ce655;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f7f3ff, #e9e0ff);
+  color: #3a2a7a;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.12s;
+}
+
+.daily-strip[hidden] {
+  display: none;
+}
+
+.daily-strip:hover {
+  border-color: #6b4ce6;
+}
+
+.daily-strip:active {
+  transform: scale(0.97);
+}
+
+.daily-strip:focus-visible {
+  outline: 2.5px solid #6b4ce6;
+  outline-offset: 2px;
+}
+
+.daily-strip-icon {
+  display: inline-flex;
+  width: 15px;
+  height: 15px;
+}
+
+.daily-strip-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.daily-strip b {
+  font-variant-numeric: tabular-nums;
+}
+
+.daily-strip.is-ready {
+  border-color: #f5a623;
+  background: linear-gradient(180deg, #fff8e0, #ffe7a6);
+  color: #5a3a06;
+}
+
+.daily-strip.is-complete {
+  border-color: #44c49399;
+  background: linear-gradient(180deg, #f2fff9, #dcf7ea);
+  color: #0e5a3d;
+}
+
+.daily-strip-dot {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 2px solid #fffdf8;
+  border-radius: 999px;
+  background: #e4483f;
+  color: #ffffff;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 900;
+  line-height: 13px;
+  text-align: center;
+}
+
+.daily-strip.is-pulsing {
+  animation: daily-pulse 0.9s var(--ease, ease-out) 2;
+}
+
+@keyframes daily-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  40% {
+    transform: scale(1.08);
+    box-shadow: 0 0 0 6px #f5a62333;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .daily-strip.is-pulsing {
+    animation: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .daily-strip {
+    padding: 4px 10px 4px 8px;
+    font-size: 11px;
+  }
+}
+
+.daily-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.daily-lead,
+.daily-foot {
+  margin: 0;
+  font-size: 12px;
+  color: var(--toy-ink-soft, #4b395c);
+}
+
+.daily-foot {
+  text-align: center;
+  color: var(--toy-ink-dim, #6e5e7d);
+}
+
+.daily-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.daily-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px solid #31214424;
+  border-radius: 14px;
+  background: #fffdf8;
+}
+
+.daily-item.is-done:not(.is-claimed) {
+  border-color: #f5a623;
+  background: #fffaeb;
+}
+
+.daily-item.is-claimed {
+  opacity: 0.7;
+}
+
+.daily-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.daily-main strong {
+  font-size: 14px;
+  font-weight: 850;
+}
+
+.daily-main small {
+  font-size: 11.5px;
+  color: var(--toy-ink-dim, #6e5e7d);
+}
+
+.daily-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--toy-ink-soft, #4b395c);
+}
+
+.daily-progress progress {
+  flex: 1;
+  max-width: 180px;
+  height: 7px;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: #ece4d6;
+  appearance: none;
+}
+
+.daily-progress progress::-webkit-progress-bar {
+  background: #ece4d6;
+}
+
+.daily-progress progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #8f74ff, #6b4ce6);
+  border-radius: 999px;
+}
+
+.daily-progress progress::-moz-progress-bar {
+  background: linear-gradient(90deg, #8f74ff, #6b4ce6);
+}
+
+.daily-item.is-done .daily-progress progress::-webkit-progress-value {
+  background: linear-gradient(90deg, #ffd36b, #f5a623);
+}
+
+.daily-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.daily-reward {
+  font-size: 11.5px;
+  font-weight: 850;
+  color: #8a5a1c;
+}
+
+.daily-claim {
+  min-width: 72px;
+}
+
+.daily-bonus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px dashed #31214433;
+  border-radius: 14px;
+  background: #faf6ff;
+}
+
+.daily-bonus.is-ready {
+  border-style: solid;
+  border-color: #f5a623;
+  background: linear-gradient(180deg, #fff8e0, #ffeec2);
+}
+
+.daily-bonus.is-claimed {
+  opacity: 0.7;
+}
+
+.daily-bonus-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.daily-bonus-text small {
+  font-size: 11.5px;
+  color: var(--toy-ink-dim, #6e5e7d);
+}
+
+.daily-bonus-text b {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.daily-dialog .daily-claim {
+  width: auto;
+  min-width: 76px;
+  height: 30px;
+  padding: 0 14px;
+  flex: none;
+}
+
+.daily-dialog .daily-item.is-done:not(.is-claimed) .daily-claim,
+.daily-dialog .daily-bonus.is-ready .daily-claim {
+  background: linear-gradient(180deg, #ffd36b, #f5a623);
+  color: #3a2206;
+  box-shadow: inset 0 0 0 1px #b07a26, 0 4px 10px -6px #8a5a1c;
+}
+
+.daily-dialog .daily-claim:disabled {
+  background: #e8e1d3;
+  color: #6e6378;
+  box-shadow: none;
+  cursor: default;
+}
+
+.daily-bonus-text {
+  min-width: 0;
+  flex: 1;
+}

@@ -131,6 +131,15 @@ delete enPack.wishMap;})();
   enPack.pats.chronicleCost = 'Craft ($1)';
   enPack.pats.bdayLead = (m: string, d: string, n: string) =>
     `${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m) - 1] ?? m} ${d} · ${n} historic ${n === '1' ? 'birthday' : 'birthdays'}`;
+  enPack.pats.dqCards = 'Collect $1 cards';
+  enPack.pats.dqSr = 'Pull $1 SR or better';
+  enPack.pats.dqFamous = 'Collect $1 historical figure';
+  enPack.pats.dqBirthday = 'Collect $1 birthday figure';
+  enPack.pats.dqEra = 'Collect $1 $2 people';
+  enPack.pats.dqWish = 'Get $1 Wish Resonance hits';
+  enPack.pats.dqPacks = 'Get packs from the Market or Workshop $1 times';
+  enPack.pats.dqLead = 'Complete quests for Chronicles — claim all three for a bonus $1';
+  enPack.pats.dqAria = 'Daily Quests ($1 ready to claim)';
   enPack.pats.bdayBonus = 'Collect a birthday figure today for +$1 Chronicles';
   enPack.pats.wishResCount = '$1 resonated';
   enPack.pats.monthN = (m: string) => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][Number(m) - 1] ?? m;
@@ -182,6 +191,13 @@ delete enPack.wishMap;})();
     '连开全部': 'Open all',
     '全部库存连开': 'Open all stock',
     '今日寿星': 'Born today',
+    '每日委托': 'Daily Quests',
+    '完成全部委托额外奖励': 'Bonus for completing every quest',
+    '每日 0 点刷新': 'Resets daily at midnight',
+    '史料工坊可定向兑换时代包': 'The Workshop crafts era packs',
+    '名人包必出历史名人': 'Famous packs always contain a historical figure',
+    '名人类卡包中今日寿星出现率提升': 'Famous packs favor today\'s birthday figures',
+    '需先在工坊开启心愿共鸣': 'Turn on Wish Resonance in the Workshop first',
     '历史上的今天': 'On This Day',
     '名人类卡包中，今日寿星出现率提升': 'Famous packs are more likely to draw today\'s birthday figures',
     '去工坊兑换名人包': 'Craft a Famous pack',

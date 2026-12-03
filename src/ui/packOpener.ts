@@ -32,6 +32,7 @@ import { getDialog, openDialog } from '@/ui/dialog';
 import { renderCardStack, renderPerson } from '@/ui/cardView';
 import { hasPack, ownedPacks, shownCount, syncCurrentPack } from '@/ui/tray';
 import { allStockQueue, allStockTotal, batchStockLeft, canAllStockBatch, nextBatchPack } from '@/ui/batchStock';
+import { recordDailyEvent } from '@/ui/dailyQuests';
 
 const stage = byId('stage');
 const pouch = byId('pouch');
@@ -726,6 +727,7 @@ function collectPendingPack(batch = false): CollectedPack {
     }
     addChronicles(earned);
   }
+  recordDailyEvent({ type: 'pack', people, wishFocus: save.wishFocus });
   const highlights = computePackHighlights(people);
   if (batch) {
     app.batchHistory.push(...people);

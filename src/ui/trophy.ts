@@ -12,6 +12,7 @@ import { renderEmptyState, renderProgressMeter, setRegionHtml } from '@/ui/compo
 import { trNode } from '@/ui/i18nDom';
 import { show } from '@/ui/views';
 import { chargeItem, flushTrophyExp, levelShown, setTrophyUpgradePending } from '@/ui/levelChest';
+import { recordDailyEvent } from '@/ui/dailyQuests';
 
 const TROPHY_CATEGORY_MAP: Record<string, 'progress' | 'breadth' | 'stats' | 'habits'> = {
   open: 'progress',
@@ -126,6 +127,8 @@ export function trophyBump(field: string, amount = 1): void {
   if (!app.trophyReady) return;
   const step = Math.max(1, Math.floor(amount) || 1);
   save.trophy.n[field] = tn(field) + step;
+  // Market claims and workshop crafts both bump 'market'; they also feed the daily pack quest.
+  if (field === 'market') recordDailyEvent({ type: 'packs', count: 1 });
   storeSave();
   checkTrophies();
 }
