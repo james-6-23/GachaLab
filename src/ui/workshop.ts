@@ -22,6 +22,42 @@ import { show } from '@/ui/views';
 let workshopFilter: 'all' | 'era' | 'culture' = 'all';
 let armedWorkshopPack: string | null = null;
 let armedWorkshopTimer: ReturnType<typeof setTimeout> | 0 = 0;
+/** Selected batch quantity per pack key (defaults to 1). */
+const workshopQty = new Map<string, number>();
+const WORKSHOP_MAX_BATCH = 99;
+/** Batches whose total cost reaches this threshold require an inline confirm tap. */
+const WORKSHOP_CONFIRM_TOTAL = 40;
+
+function maxAffordable(cost: number): number {
+  if (!(cost > 0)) return 0;
+  return Math.min(WORKSHOP_MAX_BATCH, Math.floor((save.chronicles ?? 0) / cost));
+}
+
+/** Current quantity for a pack, clamped to [1, affordable]. */
+function qtyOf(key: string, cost: number): number {
+  const max = Math.max(1, maxAffordable(cost));
+  const raw = workshopQty.get(key) ?? 1;
+  return Math.min(max, Math.max(1, Math.floor(raw)));
+}
+
+function buyLabel(key: string, cost: number): string {
+  const qty = qtyOf(key, cost);
+  const total = cost * qty;
+  if (armedWorkshopPack === key) return `确认消耗 ${total} 史料`;
+  return qty > 1 ? `兑换 ×${qty} · ${total} 史料` : `${cost} 史料兑换`;
+}
+
+function renderQtyStepper(key: string, cost: number): string {
+  const max = maxAffordable(cost);
+  const qty = qtyOf(key, cost);
+  const off = (cond: boolean): string => (cond ? ' disabled' : '');
+  return `<div class="ws-qty" role="group" aria-label="兑换数量">
+    <button type="button" class="ws-qty-btn" data-ws-step="-1" data-ws-key="${key}" data-ws-cost="${cost}" aria-label="减少数量"${off(qty <= 1)}>−</button>
+    <output class="ws-qty-val" data-ws-qty="${key}" aria-live="polite">${qty}</output>
+    <button type="button" class="ws-qty-btn" data-ws-step="1" data-ws-key="${key}" data-ws-cost="${cost}" aria-label="增加数量"${off(qty >= max)}>+</button>
+    <button type="button" class="ws-qty-max" data-ws-max="${key}" data-ws-cost="${cost}"${off(max <= 1 || qty >= max)}>最大</button>
+  </div>`;
+}
 
 function buildWorkshopSummaryHtml(): string {
   const chronicles = save.chronicles ?? 0;
@@ -74,12 +110,22 @@ function patchWorkshopInPlace(): void {
     btn.disabled = !afford;
     btn.setAttribute('aria-disabled', String(!afford));
     btn.classList.toggle('is-armed', armedWorkshopPack === key);
-    btn.closest('.ws-card')?.classList.toggle('is-short', !afford);
+    const card = btn.closest('.ws-card');
+    card?.classList.toggle('is-short', !afford);
     const span = btn.querySelector('span');
     if (span) {
-      span.textContent = armedWorkshopPack === key ? `确认消耗 ${cost} 史料` : `${cost} 史料兑换`;
+      span.textContent = buyLabel(key, cost);
       if (getLang() !== 'zh') trNode(span);
     }
+    const max = maxAffordable(cost);
+    const qty = qtyOf(key, cost);
+    const val = card?.querySelector<HTMLOutputElement>('[data-ws-qty]');
+    if (val) val.textContent = String(qty);
+    card?.querySelectorAll<HTMLButtonElement>('[data-ws-step]').forEach((step) => {
+      step.disabled = Number(step.dataset.wsStep) < 0 ? qty <= 1 : qty >= max;
+    });
+    const maxBtn = card?.querySelector<HTMLButtonElement>('[data-ws-max]');
+    if (maxBtn) maxBtn.disabled = max <= 1 || qty >= max;
   });
 }
 
@@ -157,8 +203,9 @@ export function renderWorkshop(): void {
               <div class="ws-body">
                 <span class="ws-tag">${item.tag}</span>
                 <strong class="ws-name">${safe(packDisplayName(item.packKey))}</strong>
+                ${renderQtyStepper(item.packKey, item.cost)}
                 <button type="button" class="ws-buy-btn" data-ws-buy="${item.packKey}" data-ws-cost="${item.cost}" aria-disabled="${!afford}"${afford ? '' : ' disabled'}>
-                  <span>${item.cost} 史料兑换</span>
+                  <span>${buyLabel(item.packKey, item.cost)}</span>
                 </button>
               </div>
             </div>`;
@@ -215,16 +262,43 @@ export function bindWorkshopEvents(): void {
       return;
     }
 
+    const wsStep = target.closest<HTMLButtonElement>('[data-ws-step], [data-ws-max]');
+    if (wsStep) {
+      const key = (wsStep.dataset.wsKey ?? wsStep.dataset.wsMax) || '';
+      const cost = Number(wsStep.dataset.wsCost);
+      const max = maxAffordable(cost);
+      const current = qtyOf(key, cost);
+      const next =
+        wsStep.dataset.wsMax !== undefined
+          ? Math.max(1, max)
+          : Math.min(Math.max(1, max), Math.max(1, current + Number(wsStep.dataset.wsStep)));
+      if (wsStep.disabled || next === current) {
+        sfx('softDeny', 0, null, { pan: panFromElement(wsStep) });
+        return;
+      }
+      workshopQty.set(key, next);
+      if (armedWorkshopPack === key) {
+        if (armedWorkshopTimer) clearTimeout(armedWorkshopTimer);
+        armedWorkshopTimer = 0;
+        armedWorkshopPack = null;
+      }
+      sfx('tick', 0, null, { pan: panFromElement(wsStep) });
+      patchWorkshopInPlace();
+      return;
+    }
+
     const wsBuy = target.closest<HTMLButtonElement>('[data-ws-buy]');
     if (wsBuy) {
       const key = wsBuy.dataset.wsBuy!;
       const cost = Number(wsBuy.dataset.wsCost);
-      if (wsBuy.disabled || (save.chronicles ?? 0) < cost) {
+      const qty = qtyOf(key, cost);
+      const total = cost * qty;
+      if (wsBuy.disabled || !(cost > 0) || (save.chronicles ?? 0) < total) {
         sfx('softDeny', 0, null, { pan: panFromElement(wsBuy) });
         return;
       }
-      // Require quick inline confirmation for high-cost packs (>= 40 Chronicles)
-      if (cost >= 40 && armedWorkshopPack !== key) {
+      // Require quick inline confirmation for high-cost exchanges (total >= 40 Chronicles)
+      if (total >= WORKSHOP_CONFIRM_TOTAL && armedWorkshopPack !== key) {
         armedWorkshopPack = key;
         if (armedWorkshopTimer) clearTimeout(armedWorkshopTimer);
         armedWorkshopTimer = setTimeout(disarmWorkshopConfirm, 4000);
@@ -237,12 +311,13 @@ export function bindWorkshopEvents(): void {
         armedWorkshopTimer = 0;
       }
       armedWorkshopPack = null;
-      save.chronicles = Math.max(0, (save.chronicles ?? 0) - cost);
-      save.packs[key] = (save.packs[key] ?? 0) + 1;
+      save.chronicles = Math.max(0, (save.chronicles ?? 0) - total);
+      save.packs[key] = (save.packs[key] ?? 0) + qty;
+      workshopQty.delete(key);
       storeSave();
       const tier = packTierOfKey(key);
       sfx('claim', tier, null, { pan: panFromElement(wsBuy) });
-      flyPacksToOpen([{ packKey: key, sourceEl: wsBuy, count: 1, tier }]);
+      flyPacksToOpen([{ packKey: key, sourceEl: wsBuy, count: qty, tier }]);
       const rect = wsBuy.closest('.ws-card')?.getBoundingClientRect();
       if (rect && rect.width) {
         floatDots(rect.x + rect.width / 2, rect.y + rect.height / 2, tier, 24, 52);
@@ -256,7 +331,7 @@ export function bindWorkshopEvents(): void {
           0.08,
         );
       }
-      app.hooks.trophyBump('market');
+      app.hooks.trophyBump('market', qty);
       app.hooks.renderTray();
       patchWorkshopInPlace();
       return;

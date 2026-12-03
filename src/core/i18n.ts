@@ -107,6 +107,7 @@ const I18N_PATS=[
   ['luckMinEmpty',/^尚无满 ([\d,]+) 张卡的玩家入榜，快来抢占榜首！$/],
   ['workshopAvail',/^可兑换 ([\d,]+) 种$/],
   ['workshopConfirm',/^确认消耗 ([\d,]+) 史料$/],
+  ['workshopBatch',/^兑换 ×([\d,]+) · ([\d,]+) 史料$/],
   ['wishFocusPill',/^共鸣：(.+)$/],
   ['wishResHeading',/^心愿共鸣 · (.+)$/],
   ['regionMapAria',/^(.+)：已收录 ([\d,]+) 人$/],

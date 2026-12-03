@@ -122,9 +122,10 @@ export function checkTrophies(quiet = false): TrophyState[] | null {
   return states;
 }
 
-export function trophyBump(field: string): void {
+export function trophyBump(field: string, amount = 1): void {
   if (!app.trophyReady) return;
-  save.trophy.n[field] = tn(field) + 1;
+  const step = Math.max(1, Math.floor(amount) || 1);
+  save.trophy.n[field] = tn(field) + step;
   storeSave();
   checkTrophies();
 }
