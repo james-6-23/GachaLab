@@ -13,12 +13,17 @@ import { getAccessToken, getAuthState, getSupabaseClient } from '@/cloud/client'
 import { getCachedRuntimeConfig } from '@/cloud/runtimeConfig';
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'banned';
+export type RealtimeConnectionStatus = 'disconnected' | 'connecting' | 'connected';
+export type RealtimeTransport = 'none' | 'sse' | 'supabase';
 
 export interface SyncState {
   status: SyncStatus;
   lastSyncedAt: string | null;
   error: string | null;
   pendingChanges: boolean;
+  revision: number | null;
+  realtimeStatus: RealtimeConnectionStatus;
+  realtimeTransport: RealtimeTransport;
 }
 
 export interface SyncConflictInfo {
@@ -28,20 +33,31 @@ export interface SyncConflictInfo {
   resolve: (choice: 'cloud' | 'local' | 'merge') => Promise<void>;
 }
 
+const CLIENT_INSTANCE_ID =
+  typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `cli-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
 const syncState: SyncState = {
   status: 'idle',
   lastSyncedAt: null,
   error: null,
   pendingChanges: false,
+  revision: null,
+  realtimeStatus: 'disconnected',
+  realtimeTransport: 'none',
 };
 
 const syncListeners = new Set<(state: SyncState) => void>();
 let conflictHandler: ((conflict: SyncConflictInfo) => void) | null = null;
 let reloadUiHandler: (() => void) | null = null;
+let busyCheckHandler: (() => boolean) | null = null;
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let syncingInFlight = false;
+let pullingRemote = false;
 let needsFollowUpSync = false;
+let pendingRemotePull = false;
 let saveUnsub: (() => void) | null = null;
 
 function emitSyncState(): void {
@@ -51,6 +67,10 @@ function emitSyncState(): void {
       fn(snap);
     } catch {}
   }
+}
+
+export function getClientInstanceId(): string {
+  return CLIENT_INSTANCE_ID;
 }
 
 export function getSyncState(): SyncState {
@@ -70,6 +90,36 @@ export function setSyncReloadUiHandler(handler: () => void): void {
   reloadUiHandler = handler;
 }
 
+export function setSyncBusyCheckHandler(handler: () => boolean): void {
+  busyCheckHandler = handler;
+}
+
+export function setRealtimeConnectionState(
+  status: RealtimeConnectionStatus,
+  transport: RealtimeTransport = syncState.realtimeTransport,
+): void {
+  if (syncState.realtimeStatus === status && syncState.realtimeTransport === transport) return;
+  syncState.realtimeStatus = status;
+  syncState.realtimeTransport = transport;
+  emitSyncState();
+}
+
+export function resetSyncSessionState(): void {
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+  syncState.status = 'idle';
+  syncState.lastSyncedAt = null;
+  syncState.error = null;
+  syncState.pendingChanges = false;
+  syncState.revision = null;
+  syncState.realtimeStatus = 'disconnected';
+  syncState.realtimeTransport = 'none';
+  pendingRemotePull = false;
+  emitSyncState();
+}
+
 export function attachCloudSaveListener(): void {
   if (saveUnsub) return;
   saveUnsub = subscribeSave(() => {
@@ -77,19 +127,28 @@ export function attachCloudSaveListener(): void {
     if (!auth.user || auth.profile?.isBanned) return;
     syncState.pendingChanges = true;
     emitSyncState();
-    scheduleDebouncedSync();
+    scheduleDebouncedSync(500);
   });
 
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && syncState.pendingChanges) {
         void pushCloudStateNow();
+      } else if (!document.hidden && getAuthState().user) {
+        void pullRemoteSaveIfNewer();
       }
+    });
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', () => {
+      if (!getAuthState().user) return;
+      if (syncState.pendingChanges) void pushCloudStateNow();
+      else void pullRemoteSaveIfNewer();
     });
   }
 }
 
-export function scheduleDebouncedSync(delayMs = 3000): void {
+export function scheduleDebouncedSync(delayMs = 500): void {
   if (debounceTimer) clearTimeout(debounceTimer);
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
@@ -118,6 +177,11 @@ export async function pushCloudStateNow(): Promise<boolean> {
     return false;
   }
 
+  if (debounceTimer) {
+    clearTimeout(debounceTimer);
+    debounceTimer = null;
+  }
+
   syncingInFlight = true;
   syncState.status = 'syncing';
   syncState.error = null;
@@ -144,6 +208,7 @@ export async function pushCloudStateNow(): Promise<boolean> {
         body: JSON.stringify({
           saveData: save,
           clientUpdatedAt: nowIso,
+          clientId: CLIENT_INSTANCE_ID,
           snapshot,
         }),
       });
@@ -156,6 +221,7 @@ export async function pushCloudStateNow(): Promise<boolean> {
       }
       syncState.status = 'synced';
       syncState.lastSyncedAt = payload.updatedAt ?? nowIso;
+      if (typeof payload.revision === 'number') syncState.revision = payload.revision;
       syncState.pendingChanges = false;
       syncState.error = null;
       emitSyncState();
@@ -169,15 +235,19 @@ export async function pushCloudStateNow(): Promise<boolean> {
     const lbRow = snapshotToDbRow(uid, snapshot);
 
     const [saveRes, lbRes] = await Promise.all([
-      sb.from('player_saves').upsert(
-        {
-          user_id: uid,
-          save_data: save,
-          save_version: 2,
-          client_updated_at: nowIso,
-        },
-        { onConflict: 'user_id' },
-      ),
+      sb
+        .from('player_saves')
+        .upsert(
+          {
+            user_id: uid,
+            save_data: save,
+            save_version: 2,
+            client_updated_at: nowIso,
+          },
+          { onConflict: 'user_id' },
+        )
+        .select('revision, updated_at')
+        .maybeSingle(),
       sb.from('leaderboard_entries').upsert(lbRow, { onConflict: 'user_id' }),
     ]);
 
@@ -194,7 +264,10 @@ export async function pushCloudStateNow(): Promise<boolean> {
     }
 
     syncState.status = 'synced';
-    syncState.lastSyncedAt = nowIso;
+    syncState.lastSyncedAt = (saveRes.data?.updated_at as string | undefined) ?? nowIso;
+    if (typeof saveRes.data?.revision === 'number') {
+      syncState.revision = saveRes.data.revision;
+    }
     syncState.pendingChanges = false;
     syncState.error = null;
     emitSyncState();
@@ -208,7 +281,10 @@ export async function pushCloudStateNow(): Promise<boolean> {
     syncingInFlight = false;
     if (needsFollowUpSync) {
       needsFollowUpSync = false;
-      scheduleDebouncedSync(1200);
+      scheduleDebouncedSync(450);
+    } else if (pendingRemotePull) {
+      pendingRemotePull = false;
+      void pullRemoteSaveIfNewer();
     }
   }
 }
@@ -219,10 +295,12 @@ function applyLoadedSave(next: SaveData): void {
   reloadUiHandler?.();
 }
 
-async function fetchRemoteSave(): Promise<{ saveData: unknown; updatedAt: string | null } | { error: string }> {
+async function fetchRemoteSave(): Promise<
+  { saveData: unknown; revision: number | null; updatedAt: string | null } | { error: string }
+> {
   const cfg = getCachedRuntimeConfig();
   const auth = getAuthState();
-  if (!auth.user) return { saveData: null, updatedAt: null };
+  if (!auth.user) return { saveData: null, revision: null, updatedAt: null };
 
   if (cfg.backend === 'sqlite') {
     const token = await getAccessToken();
@@ -235,6 +313,7 @@ async function fetchRemoteSave(): Promise<{ saveData: unknown; updatedAt: string
     if (!res.ok) return { error: payload.error || '读取云端存档失败' };
     return {
       saveData: payload.save?.saveData ?? null,
+      revision: typeof payload.save?.revision === 'number' ? payload.save.revision : null,
       updatedAt: (payload.save?.updatedAt as string | null) ?? null,
     };
   }
@@ -243,15 +322,89 @@ async function fetchRemoteSave(): Promise<{ saveData: unknown; updatedAt: string
   if (!sb) return { error: '未连接云端数据库' };
   const { data: row, error } = await sb
     .from('player_saves')
-    .select('save_data, updated_at')
+    .select('save_data, revision, updated_at')
     .eq('user_id', auth.user.id)
     .maybeSingle();
 
   if (error) return { error: `读取云端存档失败：${error.message}` };
   return {
     saveData: row?.save_data ?? null,
+    revision: typeof row?.revision === 'number' ? row.revision : null,
     updatedAt: (row?.updated_at as string | null) ?? null,
   };
+}
+
+/**
+ * Pulls remote cloud save when another device/tab broadcasts a newer revision,
+ * safely merging progress without disrupting active pack-opening animations.
+ */
+export async function pullRemoteSaveIfNewer(
+  incomingRevision?: number | null,
+  originClientId?: string | null,
+): Promise<boolean> {
+  const cfg = getCachedRuntimeConfig();
+  const auth = getAuthState();
+  if (cfg.backend === 'none' || !auth.user || auth.profile?.isBanned) return false;
+
+  // Ignore echoes generated by this exact browser tab
+  if (originClientId && originClientId === CLIENT_INSTANCE_ID) return false;
+  if (
+    typeof incomingRevision === 'number' &&
+    typeof syncState.revision === 'number' &&
+    incomingRevision <= syncState.revision
+  ) {
+    return false;
+  }
+
+  if (syncingInFlight || pullingRemote) {
+    pendingRemotePull = true;
+    return false;
+  }
+
+  // Defer live pull while a pack reveal animation is mid-flight
+  if (busyCheckHandler?.()) {
+    setTimeout(() => {
+      void pullRemoteSaveIfNewer(incomingRevision, originClientId);
+    }, 900);
+    return false;
+  }
+
+  pullingRemote = true;
+  try {
+    const remote = await fetchRemoteSave();
+    if ('error' in remote || !remote.saveData) return false;
+    if (
+      typeof remote.revision === 'number' &&
+      typeof syncState.revision === 'number' &&
+      remote.revision <= syncState.revision
+    ) {
+      return false;
+    }
+
+    const parsedCloud = normalizeSave(remote.saveData)?.save ?? null;
+    if (!parsedCloud) return false;
+
+    const differs = savesDifferMeaningfully(save, parsedCloud);
+    if (typeof remote.revision === 'number') syncState.revision = remote.revision;
+    if (remote.updatedAt) syncState.lastSyncedAt = remote.updatedAt;
+
+    if (!differs) {
+      syncState.status = 'synced';
+      emitSyncState();
+      return false;
+    }
+
+    const merged = mergeSaveData(save, parsedCloud);
+    applyLoadedSave(merged);
+    syncState.status = 'synced';
+    syncState.pendingChanges = false;
+    emitSyncState();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    pullingRemote = false;
+  }
 }
 
 /**
@@ -274,6 +427,8 @@ export async function reconcileOnSignIn(opts?: { autoMergeIfSilent?: boolean }):
       emitSyncState();
       return;
     }
+
+    if (typeof remote.revision === 'number') syncState.revision = remote.revision;
 
     const parsedCloud = remote.saveData ? normalizeSave(remote.saveData)?.save ?? null : null;
     const localEmpty = isSaveEmpty(save);

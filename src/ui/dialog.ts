@@ -4,7 +4,7 @@ import { exceededPercent, lifespanTier } from '@/core/scoring';
 import { badge, lifespanPlacement, scorePlacement } from '@/core/person';
 import { ABILITIES, RARITIES } from '@/data/abilities';
 import { sfx } from '@/render/audio';
-import { app, byId } from '@/ui/appContext';
+import { app, byId, type DialogOpenOptions } from '@/ui/appContext';
 
 const dialog = byId<HTMLDialogElement>('dialog');
 let returnFocus: HTMLElement | null = null;
@@ -14,10 +14,27 @@ export function getDialog(): HTMLDialogElement {
   return dialog;
 }
 
-export function openDialog(title: string, html: string, back: (() => void) | null = null): void {
+export function setDialogHeaderExtra(html = ''): void {
+  const extraEl = document.getElementById('dialogHeadExtra');
+  if (!extraEl) return;
+  extraEl.innerHTML = html;
+  extraEl.hidden = !html;
+}
+
+export function openDialog(
+  title: string,
+  html: string,
+  back: (() => void) | null = null,
+  options?: DialogOpenOptions,
+): void {
   if (!dialog.open) returnFocus = document.activeElement as HTMLElement | null;
   dialogBack = back;
+  const isWide = options?.size === 'wide';
+  dialog.classList.toggle('is-wide', isWide);
+  if (options?.kind) dialog.dataset.kind = options.kind;
+  else delete dialog.dataset.kind;
   byId('dialogTitle').textContent = title;
+  setDialogHeaderExtra(options?.headerExtra ?? '');
   byId('dialogBody').innerHTML = html;
   if (!dialog.open) dialog.showModal();
   byId('dialogTitle').focus({ preventScroll: true });
@@ -153,6 +170,10 @@ export function bindDialogEvents(allTagsFn: () => void): void {
   });
 
   dialog.addEventListener('close', () => {
+    dialog.returnValue = '';
+    dialog.classList.remove('is-wide');
+    delete dialog.dataset.kind;
+    setDialogHeaderExtra('');
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
   });
 }

@@ -17,9 +17,13 @@ import {
 import { getLang } from '@/core/i18n';
 import { findContemporaries } from '@/core/collections';
 import { getWishTheme, matchesWishTheme } from '@/core/gameplay';
-import { isNamesakeCard, loadCollectedPerson, save } from '@/core/store';
+import { renderPixelAvatarSvg } from '@/core/pixelAvatar';
+import { isGifted, isNamesakeCard, loadCollectedPerson, save } from '@/core/store';
+import { getAuthState } from '@/cloud/client';
+import { getCachedRuntimeConfig } from '@/cloud/runtimeConfig';
 import { ABILITIES, RARITIES } from '@/data/abilities';
 import { cultureSoundIndex, panFromElement, sfx, type SoundCue } from '@/render/audio';
+import { icon } from '@/render/icons';
 import { portrait } from '@/render/pixelPortrait';
 import { drawCardBack } from '@/render/packArt';
 import { batchRarityParticles, ceremony, ctaRow, endCeremony, setupTwinkles } from '@/render/effects';
@@ -354,19 +358,56 @@ export function renderPerson(
       ? '返回图鉴'
       : source === 'spread'
         ? '返回平铺'
-        : source === 'gift'
-          ? '返回'
-          : '返回开包';
+        : source === 'social'
+          ? '返回对方档案'
+          : source === 'gift'
+            ? '返回'
+            : '返回开包';
   updateAgain(source);
-  ctaRow.hidden = source === 'binder' || source === 'gift' || source === 'spread' || app.batchOpening;
+  const giftBanner = document.getElementById('giftFromBanner');
+  if (giftBanner) {
+    if (source === 'gift' && app.giftFromMeta) {
+      const gm = app.giftFromMeta;
+      giftBanner.innerHTML = `<span class="px-avatar-frame px-avatar-frame--xs">${renderPixelAvatarSvg(gm.senderAvatarKey, gm.senderName, { alt: gm.senderName })}</span><span class="gfb-text"><strong>来自 ${safe(gm.senderName)} 的赠礼</strong>${gm.message ? `<em>「${safe(gm.message)}」</em>` : ''}</span>`;
+      giftBanner.hidden = false;
+      if (getLang() !== 'zh') trNode(giftBanner);
+    } else {
+      giftBanner.hidden = true;
+      giftBanner.innerHTML = '';
+      if (source !== 'gift') app.giftFromMeta = null;
+    }
+  }
+  ctaRow.hidden = source === 'binder' || source === 'gift' || source === 'spread' || source === 'social' || app.batchOpening;
   card.inert = app.batchOpening;
-  (byId('favoriteButton') as HTMLButtonElement).disabled = app.batchOpening;
-  byId('shareRow').hidden = (source !== 'binder' && source !== 'spread') || isNamesakeCard(personKey(p));
+  const favBtn = byId('favoriteButton') as HTMLButtonElement;
+  favBtn.disabled = app.batchOpening || source === 'social';
+  favBtn.hidden = source === 'social';
+  const pKey = personKey(p);
+  const showShareRow = (source === 'binder' || source === 'spread') && !isNamesakeCard(pKey);
+  byId('shareRow').hidden = !showShareRow;
+  const sendFriendBtn = document.getElementById('sendFriendButton') as HTMLButtonElement | null;
+  if (sendFriendBtn) {
+    const canSendOnline =
+      showShareRow &&
+      getCachedRuntimeConfig().features.social &&
+      Boolean(getAuthState().user) &&
+      !isGifted(pKey);
+    sendFriendBtn.hidden = !canSendOnline;
+    if (canSendOnline) {
+      sendFriendBtn.innerHTML = `${icon('gift')}<span>赠送给好友</span>`;
+      if (getLang() !== 'zh') trNode(sendFriendBtn);
+    }
+  }
   clearTimeout(contempSfxTimer);
   contempSfxTimer = 0;
   clearTimeout(eraSfxTimer);
   eraSfxTimer = 0;
-  const contempCount = renderContemporaries(p);
+  const contempCount = source === 'social' ? 0 : renderContemporaries(p);
+  if (source === 'social') {
+    contemporariesBox.hidden = true;
+    contemporariesBox.innerHTML = '';
+    views.result.classList.remove('has-contemporaries');
+  }
   favoriteState();
   counters();
   show('result');
@@ -475,6 +516,7 @@ function canAdvanceResult(): boolean {
     !app.hooks.isSpreadActive() &&
     app.resultSource !== 'binder' &&
     app.resultSource !== 'spread' &&
+    app.resultSource !== 'social' &&
     !app.batchOpening &&
     !getDialog().open &&
     !ctaRow.classList.contains('waiting') &&
@@ -611,6 +653,11 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
     const keepSource = app.resultSource === 'binder' || app.resultSource === 'spread' ? app.resultSource : 'home';
     renderPerson(loadCollectedPerson(key), keepSource, false, null, true);
   });
+  byId('sendFriendButton')?.addEventListener('click', () => {
+    if (!app.viewed) return;
+    app.hooks.openSendCardToFriend(personKey(app.viewed));
+  });
+
   byId('resultBack').addEventListener('click', () => {
     if (app.cardHistory.length) {
       sfx('timeJump', -1);
@@ -619,9 +666,23 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
       return;
     }
     sfx('nav');
+    if (app.resultSource === 'social') {
+      const ret = app.socialPreviewReturn;
+      app.socialPreviewReturn = null;
+      if (getCachedRuntimeConfig().features.leaderboard) {
+        app.hooks.showLeaderboard();
+      } else {
+        app.hooks.prepareNext();
+      }
+      ret?.();
+      return;
+    }
     if (app.resultSource === 'binder') showBinderFn();
     else if (app.resultSource === 'spread') app.hooks.restoreSpread();
-    else app.hooks.prepareNext();
+    else {
+      app.giftFromMeta = null;
+      app.hooks.prepareNext();
+    }
   });
 
   // Horizontal card swipe

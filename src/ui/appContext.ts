@@ -49,7 +49,19 @@ export function cacheGet<K, V>(map: Map<K, V>, key: K): V | undefined {
   return v;
 }
 
-export type ResultSource = 'home' | 'binder' | 'gift' | 'batch' | 'spread';
+export type ResultSource = 'home' | 'binder' | 'gift' | 'batch' | 'spread' | 'social';
+
+export interface DialogOpenOptions {
+  size?: 'default' | 'wide';
+  headerExtra?: string;
+  kind?: string;
+}
+
+export interface GiftFromMeta {
+  senderName: string;
+  senderAvatarKey: string | null;
+  message: string;
+}
 
 export interface CardHighlight {
   kind: 'famous' | 'tier' | 'nation';
@@ -74,6 +86,8 @@ export const app = {
   cardHistory: [] as Person[],
   resultSource: 'home' as ResultSource,
   binderReturn: null as string | null,
+  socialPreviewReturn: null as (() => void) | null,
+  giftFromMeta: null as GiftFromMeta | null,
   opening: false,
   batchOpening: false,
   batchPackKey: null as string | null,
@@ -127,6 +141,12 @@ export const app = {
     renderLeaderboard: (): void => {},
     showLeaderboard: (): void => {},
     openAccountDialog: (_tab?: 'login' | 'register'): void => {},
+    showArchiveProfile: (): void => {},
+    openPlayerProfile: (_userId: string, _tab?: 'overview' | 'binder' | 'gift'): void => {},
+    openInbox: (_tab?: 'pending' | 'claimed' | 'sent'): void => {},
+    openSendCardToFriend: (_cardKey: string): void => {},
+    refreshInboxState: (): void => {},
+    getPendingGiftCount: (): number => 0,
     marketFreeCount: (): number => 0,
     chestShown: (): number => 0,
     openChest: (): void => {},
@@ -155,7 +175,12 @@ export const app = {
     addCharge: (_tiers: number[]): void => {},
     dockToQueue: (): void => {},
     counters: (): void => {},
-    openDialog: (_title: string, _html: string, _back?: (() => void) | null): void => {},
+    openDialog: (
+      _title: string,
+      _html: string,
+      _back?: (() => void) | null,
+      _options?: DialogOpenOptions,
+    ): void => {},
     updateMarketDot: (): void => {},
     createPending: (): void => {},
     prepareNext: (): void => {},

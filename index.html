@@ -18,6 +18,7 @@
 <div class="ur-rays" id="rays" aria-hidden="true"><i></i></div>
 <div class="beat-pulse" id="beat" aria-hidden="true"></div>
 <button type="button" class="trophy-banner" id="trophyBanner" hidden></button>
+<button type="button" class="gift-toast" id="giftToast" hidden aria-label="收到新赠卡"></button>
 <div class="level-splash" id="levelSplash" aria-hidden="true"></div>
 <div class="level-block" id="levelBlock" hidden></div>
 <div class="level-dialog" id="levelDialog" role="dialog" aria-modal="true" aria-label="升级" hidden><div class="lu-panel" id="levelDialogBody"></div></div>
@@ -34,6 +35,7 @@
         <button type="button" class="fast-tip-close" id="fastTipDismiss" aria-label="关闭">×</button>
       </div>
     </div>
+    <button type="button" class="icon-button inbox-trigger" id="inboxButton" hidden aria-label="收件箱" title="收件箱 · 领取好友赠卡"><span class="inbox-icon" data-icon="mail" aria-hidden="true"></span><i class="inbox-badge" id="inboxBadge" hidden>0</i></button>
     <button type="button" class="account-pill" id="accountButton" hidden aria-label="登录或注册账号"></button>
     <button type="button" class="icon-button settings-trigger" id="settingsButton" data-open-settings data-icon="settings" aria-label="设置" title="设置"></button>
     <button type="button" class="icon-button" id="musicButton" aria-label="关闭音乐" title="关闭音乐"></button>
@@ -97,8 +99,9 @@
   <section class="result" id="resultView" hidden aria-label="抽到的人生档案">
     <div class="result-bar"><button class="back" id="resultBack"><span data-icon="back"></span><span id="resultBackLabel">返回开包</span></button><span class="result-progress" id="resultProgress" hidden></span><button type="button" class="batch-stop" id="batchStopButton" hidden>停止连抽</button><button class="icon-button favorite" id="favoriteButton" data-icon="heart" aria-label="收藏档案" aria-pressed="false"></button></div>
     <p class="past-line" id="pastLine" hidden></p>
+    <div class="gift-from-banner" id="giftFromBanner" hidden></div>
     <div class="card-stage" id="cardStage"><div class="pool" aria-hidden="true"><i></i><i></i><i></i></div><div class="aura" aria-hidden="true"></div><div class="card-stack" id="cardStack" aria-hidden="true"></div><article class="card" id="personCard"></article></div>
-    <div class="share-row" id="shareRow" hidden><button type="button" class="share-button" id="shareButton"></button></div>
+    <div class="share-row" id="shareRow" hidden><button type="button" class="share-button" id="shareButton"></button><button type="button" class="share-button share-button--friend" id="sendFriendButton" hidden></button></div>
     <div class="cta-row"><button class="primary" id="againButton"><span class="lead" data-icon="star"></span><span id="againLabel">下一包</span><span class="again-dots" id="againDots" aria-hidden="true"></span><span class="arrow" data-icon="arrow"></span></button></div>
     <p class="desk-result-hint" aria-hidden="true">Space 继续 · F 收藏 · Esc 返回</p>
     <aside class="contemporaries" id="contemporariesBox" hidden aria-label="同时代相遇"></aside>
@@ -243,9 +246,10 @@
 </div>
 <div class="flash" id="flash" aria-hidden="true"></div>
 <div class="ur-splash" id="urSplash" aria-hidden="true"><i></i><u></u><b>UR</b></div>
+<div class="gift-ceremony" id="giftCeremony" hidden aria-live="polite"></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 <dialog id="dialog" aria-labelledby="dialogTitle" closedby="any">
-  <div class="dialog-head"><h2 id="dialogTitle" tabindex="-1"></h2><button type="button" class="dialog-close" id="dialogClose" data-icon="close" aria-label="关闭"></button></div>
+  <div class="dialog-head"><h2 id="dialogTitle" tabindex="-1"></h2><div class="dialog-head-extra" id="dialogHeadExtra" hidden></div><button type="button" class="dialog-close" id="dialogClose" data-icon="close" aria-label="关闭"></button></div>
   <div class="dialog-body" id="dialogBody"></div>
 </dialog>
 <script type="module" src="/src/main.ts"></script>

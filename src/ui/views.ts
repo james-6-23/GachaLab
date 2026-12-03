@@ -132,9 +132,25 @@ export function counters(): void {
   if (deskFav) deskFav.textContent = number(save.favorites.length);
   const fresh = !save.draws && !save.keys.length;
   const body = document.body.classList;
-  if (fresh) body.add('fresh');
-  else if (body.contains('fresh') && !freshTimer) {
-    freshTimer = setTimeout(() => body.remove('fresh'), 2000);
+  if (fresh) {
+    if (freshTimer) {
+      clearTimeout(freshTimer);
+      freshTimer = 0;
+    }
+    body.add('fresh');
+  } else if (body.contains('fresh')) {
+    if (save.draws > 1 || save.keys.length > 1) {
+      if (freshTimer) {
+        clearTimeout(freshTimer);
+        freshTimer = 0;
+      }
+      body.remove('fresh');
+    } else if (!freshTimer) {
+      freshTimer = setTimeout(() => {
+        freshTimer = 0;
+        body.remove('fresh');
+      }, 2000);
+    }
   }
 }
 

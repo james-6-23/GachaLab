@@ -23,8 +23,13 @@ export interface PublicRuntimeConfig {
     auth: boolean;
     leaderboard: boolean;
     cloudSave: boolean;
+    social: boolean;
     admin: boolean;
     serverRegister: boolean;
+  };
+  social: {
+    dailySendLimit: number;
+    dailyReceiveLimit: number;
   };
 }
 
@@ -43,6 +48,8 @@ export interface ServerConfig {
   supabaseSecretKey: string | null;
   authEmailDomain: string;
   bootstrapAdminUsernames: string[];
+  dailySendLimit: number;
+  dailyReceiveLimit: number;
   mode: RuntimeMode;
 }
 
@@ -69,6 +76,10 @@ interface RawFileConfig {
   admin?: {
     bootstrapUsernames?: string[];
   };
+  social?: {
+    dailySendLimit?: number;
+    dailyReceiveLimit?: number;
+  };
 }
 
 function cleanString(value: unknown): string | null {
@@ -94,6 +105,12 @@ function parseDriver(raw: string | null): DatabaseDriverOption {
   if (v === 'supabase') return 'supabase';
   if (v === 'none' || v === 'standalone' || v === 'off' || v === 'disabled') return 'none';
   return 'auto';
+}
+
+function parseLimit(raw: string | number | undefined | null, fallback: number): number {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(1, Math.min(50, Math.trunc(n)));
 }
 
 function parseAdminUsernames(envRaw: string | undefined, fileList: unknown): string[] {
@@ -245,6 +262,8 @@ export function loadServerConfig(options: LoadConfigOptions = {}): ServerConfig 
     cleanString(env.AUTH_EMAIL_DOMAIN) ?? cleanString(fileCfg.auth?.emailDomain) ?? DEFAULT_AUTH_EMAIL_DOMAIN,
   );
   const bootstrapAdminUsernames = parseAdminUsernames(env.ADMIN_USERNAMES, fileCfg.admin?.bootstrapUsernames);
+  const dailySendLimit = parseLimit(env.GIFT_DAILY_SEND_LIMIT ?? fileCfg.social?.dailySendLimit, 5);
+  const dailyReceiveLimit = parseLimit(env.GIFT_DAILY_RECEIVE_LIMIT ?? fileCfg.social?.dailyReceiveLimit, 5);
 
   const hasSupabasePublic = Boolean(supabaseUrl && supabasePublishableKey);
 
@@ -294,6 +313,8 @@ export function loadServerConfig(options: LoadConfigOptions = {}): ServerConfig 
     supabaseSecretKey,
     authEmailDomain,
     bootstrapAdminUsernames,
+    dailySendLimit,
+    dailyReceiveLimit,
     mode,
   };
 }
@@ -303,6 +324,11 @@ export function loadServerConfig(options: LoadConfigOptions = {}): ServerConfig 
  * Never leaks secrets, SQLite paths, or admin allowlists.
  */
 export function toPublicConfig(cfg: ServerConfig): PublicRuntimeConfig {
+  const social = {
+    dailySendLimit: cfg.dailySendLimit,
+    dailyReceiveLimit: cfg.dailyReceiveLimit,
+  };
+
   if (cfg.backend === 'sqlite') {
     return {
       mode: 'full',
@@ -313,9 +339,11 @@ export function toPublicConfig(cfg: ServerConfig): PublicRuntimeConfig {
         auth: true,
         leaderboard: true,
         cloudSave: true,
+        social: true,
         admin: true,
         serverRegister: true,
       },
+      social,
     };
   }
 
@@ -333,9 +361,11 @@ export function toPublicConfig(cfg: ServerConfig): PublicRuntimeConfig {
         auth: true,
         leaderboard: true,
         cloudSave: true,
+        social: true,
         admin: hasAdmin,
         serverRegister: hasAdmin,
       },
+      social,
     };
   }
 
@@ -348,8 +378,10 @@ export function toPublicConfig(cfg: ServerConfig): PublicRuntimeConfig {
       auth: false,
       leaderboard: false,
       cloudSave: false,
+      social: false,
       admin: false,
       serverRegister: false,
     },
+    social,
   };
 }

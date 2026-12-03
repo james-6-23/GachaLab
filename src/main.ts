@@ -38,6 +38,8 @@ import { bindMarketEvents, updateMarketDot } from '@/ui/market';
 import { bindWorkshopEvents } from '@/ui/workshop';
 import { bindLeaderboardEvents } from '@/ui/leaderboard';
 import { bindAccountEvents, initCloudFeature } from '@/ui/account';
+import { bindPlayerProfileEvents } from '@/ui/playerProfile';
+import { bindInboxEvents } from '@/ui/inbox';
 import { bindShareGiftEvents } from '@/ui/shareGift';
 import {
   bindLevelChestEvents,
@@ -69,6 +71,8 @@ async function bootstrap(): Promise<void> {
   bindWorkshopEvents();
   bindLeaderboardEvents();
   bindAccountEvents();
+  bindPlayerProfileEvents();
+  bindInboxEvents();
   bindShareGiftEvents();
   bindLevelChestEvents();
   bindTrophyEvents();

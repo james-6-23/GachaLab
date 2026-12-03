@@ -55,85 +55,124 @@ export function updateFastModePill(): void {
 }
 
 function settingsBodyHtml(): string {
-  return `<div class="settings-panel">
-    <div class="setting-card">
-      <div class="setting-head">
-        <strong>开卡速度</strong>
-        <p>快速模式大幅缩短撕封口、翻卡、开宝箱与连开耗时</p>
-      </div>
-      <div class="setting-seg" role="group" aria-label="开卡速度">
-        <button type="button" data-pref-speed="normal" aria-pressed="${!prefs.fastMode}"><span>标准模式</span></button>
-        <button type="button" data-pref-speed="fast" aria-pressed="${prefs.fastMode}">${icon('bolt')}<span>快速模式</span></button>
-      </div>
-    </div>
-    <div class="setting-card">
-      <div class="setting-head">
-        <strong>多张卡包展示</strong>
-        <p>多张卡包与连抽开出后全部平铺逐张翻开</p>
-      </div>
-      <div class="setting-seg" role="group" aria-label="多张卡包展示">
-        <button type="button" data-pref-spread="true" aria-pressed="${prefs.multiCardSpread}">${icon('grid')}<span>平铺连开</span></button>
-        <button type="button" data-pref-spread="false" aria-pressed="${!prefs.multiCardSpread}">${icon('stack')}<span>单张堆叠</span></button>
-      </div>
-    </div>
-    <div class="setting-row${prefs.fastMode ? '' : ' is-subtle'}">
-      <div class="setting-head">
-        <strong>快速模式保留高稀有度演出</strong>
-        <p>抽到 SSR / UR 时仍呈现闪耀庆典</p>
-      </div>
-      <button type="button" class="toy-switch" role="switch" aria-checked="${prefs.keepHighCeremony}" data-pref-toggle="keepHighCeremony" aria-label="快速模式保留高稀有度演出"><i></i></button>
-    </div>
-    <div class="setting-row">
-      <div class="setting-head">
-        <strong>连抽前二次确认</strong>
-        <p>连续开启 3 包以上前弹出确认并可选择 5 连抽</p>
-      </div>
-      <button type="button" class="toy-switch" role="switch" aria-checked="${!prefs.skipBatchConfirm}" data-pref-toggle="confirmBatch" aria-label="连抽前二次确认"><i></i></button>
-    </div>
-    <div class="setting-row">
-      <div class="setting-head">
-        <strong>游戏音效</strong>
-        <p>开包撕纸、翻卡铃音与升级音效</p>
-      </div>
-      <button type="button" class="toy-switch" role="switch" aria-checked="${save.sound}" data-pref-toggle="sound" aria-label="游戏音效"><i></i></button>
-    </div>
-    <div class="setting-row">
-      <div class="setting-head">
-        <strong>背景音乐</strong>
-        <p>星河漫步 · 轻快柔和的 D 大调循环配乐</p>
-      </div>
-      <button type="button" class="toy-switch" role="switch" aria-checked="${prefs.music}" data-pref-toggle="music" aria-label="背景音乐"><i></i></button>
-    </div>
-    ${getSettingsCloudBannerHtml()}
-    <div class="setting-card setting-backup-card">
-      <div class="setting-head">
-        <strong>存档备份与恢复</strong>
-        <p>当前进度：${save.level.lv} 级 · ${save.keys.length} 张卡 · 史料 ${save.chronicles ?? 0}</p>
-      </div>
-      <div class="backup-actions">
-        <button type="button" class="backup-btn" data-save-action="download">导出 JSON 文件</button>
-        <button type="button" class="backup-btn" data-save-action="copy">复制存档码</button>
-        <button type="button" class="backup-btn" data-save-action="toggle-import">导入存档</button>
-        <button type="button" class="backup-btn backup-btn--danger" data-save-action="reset">清空重来</button>
-      </div>
-      <div class="backup-import-box" id="backupImportBox" hidden>
-        <textarea id="backupImportInput" class="backup-textarea" rows="3" placeholder="粘贴 100B2:... 存档码或 JSON 内容，或点击下方选择备份文件"></textarea>
-        <div class="backup-import-row">
-          <label class="backup-file-label">
-            <input type="file" id="backupFileInput" accept=".json,.txt,application/json,text/plain" hidden>
-            <span>选择备份文件</span>
-          </label>
-          <button type="button" class="backup-btn backup-btn--primary" data-save-action="parse-import">校验并导入</button>
+  const curLang = getLang();
+  const cloudBanner = getSettingsCloudBannerHtml();
+
+  return `<div class="settings-panel settings-panel--wide">
+    <div class="settings-col settings-col--left">
+      <div class="settings-group-label">抽卡与演出偏好</div>
+
+      <div class="setting-card">
+        <div class="setting-head">
+          <strong>开卡速度</strong>
+          <p>快速模式大幅缩短撕封口、翻卡、开宝箱与连开耗时</p>
         </div>
-        <div class="backup-preview" id="backupPreview" hidden></div>
+        <div class="setting-seg" role="group" aria-label="开卡速度">
+          <button type="button" data-pref-speed="normal" aria-pressed="${!prefs.fastMode}"><span>标准模式</span></button>
+          <button type="button" data-pref-speed="fast" aria-pressed="${prefs.fastMode}">${icon('bolt')}<span>快速模式</span></button>
+        </div>
       </div>
-      <p class="backup-status" id="backupStatus" role="status"></p>
+
+      <div class="setting-card">
+        <div class="setting-head">
+          <strong>多张卡包展示</strong>
+          <p>多张卡包与连抽开出后全部平铺逐张翻开</p>
+        </div>
+        <div class="setting-seg" role="group" aria-label="多张卡包展示">
+          <button type="button" data-pref-spread="true" aria-pressed="${prefs.multiCardSpread}">${icon('grid')}<span>平铺连开</span></button>
+          <button type="button" data-pref-spread="false" aria-pressed="${!prefs.multiCardSpread}">${icon('stack')}<span>单张堆叠</span></button>
+        </div>
+      </div>
+
+      <div class="setting-row${prefs.fastMode ? '' : ' is-subtle'}">
+        <div class="setting-head">
+          <strong>快速模式保留高稀有度演出</strong>
+          <p>抽到 SSR / UR 时仍呈现闪耀庆典</p>
+        </div>
+        <button type="button" class="toy-switch" role="switch" aria-checked="${prefs.keepHighCeremony}" data-pref-toggle="keepHighCeremony" aria-label="快速模式保留高稀有度演出"><i></i></button>
+      </div>
+
+      <div class="setting-row">
+        <div class="setting-head">
+          <strong>连抽前二次确认</strong>
+          <p>连续开启 3 包以上前弹出确认并可选择 5 连抽</p>
+        </div>
+        <button type="button" class="toy-switch" role="switch" aria-checked="${!prefs.skipBatchConfirm}" data-pref-toggle="confirmBatch" aria-label="连抽前二次确认"><i></i></button>
+      </div>
+    </div>
+
+    <div class="settings-col settings-col--right">
+      <div class="settings-group-label">视听与界面语言</div>
+
+      <div class="settings-audio-grid">
+        <div class="setting-row setting-row--compact">
+          <div class="setting-head">
+            <strong>游戏音效</strong>
+            <p>撕纸、翻卡与升级音效</p>
+          </div>
+          <button type="button" class="toy-switch" role="switch" aria-checked="${save.sound}" data-pref-toggle="sound" aria-label="游戏音效"><i></i></button>
+        </div>
+        <div class="setting-row setting-row--compact">
+          <div class="setting-head">
+            <strong>背景音乐</strong>
+            <p>星河漫步 D 大调配乐</p>
+          </div>
+          <button type="button" class="toy-switch" role="switch" aria-checked="${prefs.music}" data-pref-toggle="music" aria-label="背景音乐"><i></i></button>
+        </div>
+      </div>
+
+      <div class="setting-card setting-lang-card">
+        <div class="setting-head">
+          <strong>界面语言</strong>
+          <p>即时切换简体中文、繁體中文与 English</p>
+        </div>
+        <div class="setting-seg setting-seg--3" role="group" aria-label="界面语言">
+          ${LANGS.map(
+            ([code, name]) =>
+              `<button type="button" data-settings-lang="${code}" lang="${code}" aria-pressed="${code === curLang}"><span>${name}</span></button>`,
+          ).join('')}
+        </div>
+      </div>
+
+      <div class="settings-group-label">云端与存档备份</div>
+
+      ${cloudBanner}
+
+      <div class="setting-card setting-backup-card">
+        <div class="setting-head">
+          <strong>存档备份与恢复</strong>
+          <p>当前进度：${save.level.lv} 级 · ${save.keys.length} 张卡 · 史料 ${save.chronicles ?? 0}</p>
+        </div>
+        <div class="backup-actions">
+          <button type="button" class="backup-btn" data-save-action="download">导出 JSON 文件</button>
+          <button type="button" class="backup-btn" data-save-action="copy">复制存档码</button>
+          <button type="button" class="backup-btn" data-save-action="toggle-import">导入存档</button>
+          <button type="button" class="backup-btn backup-btn--danger" data-save-action="reset">清空重来</button>
+        </div>
+        <div class="backup-import-box" id="backupImportBox" hidden>
+          <textarea id="backupImportInput" class="backup-textarea" rows="3" placeholder="粘贴 100B2:... 存档码或 JSON 内容，或点击下方选择备份文件"></textarea>
+          <div class="backup-import-row">
+            <label class="backup-file-label">
+              <input type="file" id="backupFileInput" accept=".json,.txt,application/json,text/plain" hidden>
+              <span>选择备份文件</span>
+            </label>
+            <button type="button" class="backup-btn backup-btn--primary" data-save-action="parse-import">校验并导入</button>
+          </div>
+          <div class="backup-preview" id="backupPreview" hidden></div>
+        </div>
+        <p class="backup-status" id="backupStatus" role="status"></p>
+      </div>
     </div>
   </div>`;
 }
 
 export function showSettings(): void {
-  openDialog('设置', settingsBodyHtml());
+  openDialog('设置', settingsBodyHtml(), null, {
+    size: 'wide',
+    kind: 'settings',
+    headerExtra: `<span class="dialog-head-pill">Lv.${save.level.lv} · ${save.keys.length} 张收录</span>`,
+  });
+  if (getLang() !== 'zh') trNode(byId('dialogBody'));
 }
 
 export function showAbout(): void {
@@ -215,7 +254,7 @@ export function bindSettingsEvents(): void {
 
   // Mobile home buttons: dispatch one click at touch-end instead of relying on delayed Safari clicks.
   {
-    const selector = '#homeView button:not(#pouch),#soundButton,#musicButton,#settingsButton,#accountButton,#fastModePill,#sharedDock button';
+    const selector = '#homeView button:not(#pouch),#soundButton,#musicButton,#settingsButton,#inboxButton,#accountButton,#fastModePill,#sharedDock button';
     let tap: { b: HTMLButtonElement; id: number; x: number; y: number } | null = null;
     let lastTap: { b: HTMLButtonElement; at: number } | null = null;
     const eligible = (b: Element | null): b is HTMLButtonElement =>
@@ -547,6 +586,20 @@ export function bindSettingsEvents(): void {
         syncBgmState();
         if (next && save.sound) sfx('tick');
         rerenderSettingsDialog();
+      }
+      return;
+    }
+    const inlineLang = target.closest<HTMLElement>('[data-settings-lang]');
+    if (inlineLang) {
+      const next = inlineLang.dataset.settingsLang as LocaleCode;
+      if (next && next !== getLang()) {
+        sfx('tick');
+        void setLang(next).then(() => {
+          if (dialog.open && dialog.dataset.kind === 'settings') {
+            byId('dialogTitle').textContent = tr('设置');
+            rerenderSettingsDialog();
+          }
+        });
       }
       return;
     }

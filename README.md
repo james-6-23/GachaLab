@@ -17,11 +17,12 @@
 - **个人档案与欧气统计**：实时对比 N/R/SR/SSR/UR 实测出率与理论概率，记录藏品时间跨度与最高评分卡牌。
 - **程序化音效与多语言**：内置 Web Audio 合成音效、D 大调星河漫步循环 BGM，支持简体中文 / 繁體中文 / English 懒加载切换。
 
-### 可选联机、排行榜与管理后台
-- **默认内置 SQLite（服务器极速部署）**：基于 Node 24 原生 `node:sqlite`，零 C++ 编译、零外部数据库依赖，启动即自动建表。
-- **兼容 Supabase**：在 `.env` 填入 Supabase 配置并切换 `DB_DRIVER=supabase`（或 `auto`）即可平滑接入，仓库附带完整 RLS 迁移脚本 [`supabase/migrations/0001_gachalab_leaderboard.sql`](supabase/migrations/0001_gachalab_leaderboard.sql)。
+### 可选联机、实时同步、社交赠卡与管理后台
+- **默认内置 SQLite（服务器极速部署）**：基于 Node 24 原生 `node:sqlite`，零 C++ 编译、零外部数据库依赖，启动即自动建表与增量迁移。
+- **兼容 Supabase**：在 `.env` 填入 Supabase 配置并切换 `DB_DRIVER=supabase`（或 `auto`）即可平滑接入，仓库附带完整 RLS 迁移脚本 [`supabase/migrations/0001_gachalab_leaderboard.sql`](supabase/migrations/0001_gachalab_leaderboard.sql) 与 [`supabase/migrations/0002_social_gifts.sql`](supabase/migrations/0002_social_gifts.sql)。
 - **纯单机自动降级**：`DB_DRIVER=none` 或静态托管不填数据库环境变量时，自动隐藏登录与排行入口、零加载数据库 SDK，纯 `localStorage` 本地游玩。
-- **纯用户名 + 密码快速注册 & 云端存档合并**：无需邮箱验证，支持防抖自动云端同步与本地/云端冲突智能合并。
+- **实时双向云同步**：SQLite 模式内置原生 SSE 推送中心，Supabase 模式接入 Realtime Channel；支持跨标签页/跨设备 500ms 秒级推拉合并、随机 16×16 像素史官头像与桌面 4:3 宽屏档案/账号弹窗。
+- **玩家档案互看与社交赠卡 / 收件箱**：点击排行榜或搜索任意玩家可查看其 4:3 史官档案、个性签名与可筛选图鉴（支持「我未收录」高亮筛选与个人隐私开关）；支持好友间**拓片模式送图鉴**（送出不扣己卡、获赠卡不可二次转赠、服务端强制每日送/收次数上限），并在收件箱内提供实时到达提醒与**史官火漆信封拆封仪式动画**。
 - **五维度全服排行榜**：综合档案榜 / 图鉴收藏榜 / 历史名人榜 / 单卡欧皇榜（支持点击瞻仰卡面档案）/ 欧气指数榜（满 20 张卡入榜）。
 - **独立 `/admin` 管理后台**：独立轻量多页打包（SQLite 模式仅约 31 KB），支持玩家搜索与筛选、查看档案、**重置密码（自定义或生成随机临时密码并立即吊销旧会话）**、隐榜、封禁/解封、清榜/清存档、删除账号及操作审计日志。
 
@@ -39,7 +40,7 @@
 docker run -d \
   --name gachalab \
   --restart unless-stopped \
-  -p 3000:3000 \
+  -p 28100:3000 \
   -v $(pwd)/data:/app/data \
   -e DB_DRIVER=sqlite \
   -e ADMIN_USERNAMES=admin \
@@ -53,9 +54,9 @@ cp .env.example .env      # 可选：默认即为 SQLite，无需修改即可启
 docker compose up -d
 ```
 
-- 游戏主页：`http://localhost:3000`
-- 管理后台：`http://localhost:3000/admin`（先在首页注册 `ADMIN_USERNAMES` 中配置的用户名，默认 `admin`，即可直接登录后台）
-- 健康检查：`http://localhost:3000/healthz`
+- 游戏主页：`http://localhost:28100`
+- 管理后台：`http://localhost:28100/admin`（先在首页注册 `ADMIN_USERNAMES` 中配置的用户名，默认 `admin`，即可直接登录后台）
+- 健康检查：`http://localhost:28100/healthz`
 
 ### 2. Cloudflare Pages / Vercel 部署速查
 
@@ -74,11 +75,13 @@ docker compose up -d
 
 | 变量名 | 默认值 | 说明 |
 | --- | --- | --- |
-| `PORT` | `3000` | 服务监听端口 |
+| `PORT` | `28100` | Docker 宿主机对外映射端口（容器内部固定监听 `3000`） |
 | `DB_DRIVER` | `sqlite` | 数据库驱动：`sqlite`（默认内置）/ `auto`（填了 Supabase 用 Supabase，否则 SQLite）/ `supabase` / `none`（纯单机） |
 | `SQLITE_PATH` | `./data/gachalab.db` | SQLite 文件路径（Docker 内默认 `/app/data/gachalab.db`） |
 | `AUTH_SECRET` | 自动生成 | SQLite 会话 Token 签名密钥；留空时首次启动自动随机生成并持久化 |
 | `ADMIN_USERNAMES` | `admin` | 首个管理员用户名白名单（英文逗号分隔），注册后自动授予管理员权限 |
+| `GIFT_DAILY_SEND_LIMIT` | `5` | 每位玩家每日最多送出的图鉴次数（范围 `1–50`，服务端强制校验） |
+| `GIFT_DAILY_RECEIVE_LIMIT` | `5` | 每位玩家每日最多领取的图鉴次数（范围 `1–50`，服务端强制校验） |
 | `SUPABASE_URL` | 空 | Supabase Project URL（兼容 Supabase 时填写） |
 | `SUPABASE_PUBLISHABLE_KEY` | 空 | Supabase Publishable Key（兼容旧版 `anon` key） |
 | `SUPABASE_SECRET_KEY` | 空 | Supabase Secret Key（兼容旧版 `service_role` key，仅服务端读取，绝不下发浏览器） |

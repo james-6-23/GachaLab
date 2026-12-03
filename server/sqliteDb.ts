@@ -17,12 +17,62 @@ export interface SqliteUserRow {
   password_hash: string;
   role: 'player' | 'admin';
   avatar_card_key: string | null;
+  bio: string;
+  archive_public: number;
+  accept_gifts: number;
   is_banned: number;
   leaderboard_hidden: number;
   token_version: number;
   created_at: string;
   updated_at: string;
   last_sign_in_at: string | null;
+}
+
+export interface GiftLimits {
+  dailySendLimit: number;
+  dailyReceiveLimit: number;
+}
+
+export interface GiftQuotaDto {
+  day: string;
+  sentToday: number;
+  sendLimit: number;
+  receivedToday: number;
+  receiveLimit: number;
+  pendingCount: number;
+}
+
+export interface GiftItemDto {
+  id: string;
+  senderId: string;
+  senderUsername: string;
+  senderDisplayName: string;
+  senderAvatarCardKey: string | null;
+  recipientId: string;
+  recipientUsername: string;
+  recipientDisplayName: string;
+  recipientAvatarCardKey: string | null;
+  cardKey: string;
+  cardWish: number;
+  cardName: string;
+  cardTier: number;
+  cardScore: number;
+  message: string;
+  status: 'pending' | 'claimed' | 'declined' | 'cancelled';
+  sendDay: string;
+  claimDay: string | null;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
+export interface SendGiftInput {
+  recipientId: string;
+  cardKey: string;
+  cardWish?: number;
+  cardName: string;
+  cardTier: number;
+  cardScore: number;
+  message?: string;
 }
 
 export interface SqliteLeaderboardInput {
@@ -50,9 +100,19 @@ export interface PublicUserDto {
   username: string;
   displayName: string;
   avatarCardKey: string | null;
+  bio: string;
+  archivePublic: boolean;
+  acceptGifts: boolean;
   isBanned: boolean;
   leaderboardHidden: boolean;
   role: 'player' | 'admin';
+  createdAt: string;
+}
+
+const CARD_KEY_REGEX = /^\d+:\d+$/;
+
+function utcDayKey(date = new Date()): string {
+  return date.toISOString().slice(0, 10);
 }
 
 function clampInt(value: unknown, min: number, max: number, fallback: number): number {
@@ -67,10 +127,74 @@ function toPublicUser(row: SqliteUserRow): PublicUserDto {
     username: row.username,
     displayName: row.display_name,
     avatarCardKey: row.avatar_card_key,
+    bio: typeof row.bio === 'string' ? row.bio : '',
+    archivePublic: row.archive_public === undefined ? true : Boolean(row.archive_public),
+    acceptGifts: row.accept_gifts === undefined ? true : Boolean(row.accept_gifts),
     isBanned: Boolean(row.is_banned),
     leaderboardHidden: Boolean(row.leaderboard_hidden),
     role: row.role === 'admin' ? 'admin' : 'player',
+    createdAt: row.created_at,
   };
+}
+
+function formatGiftRow(raw: Record<string, any>): GiftItemDto {
+  return {
+    id: String(raw.id),
+    senderId: String(raw.sender_id),
+    senderUsername: String(raw.sender_username ?? ''),
+    senderDisplayName: String(raw.sender_display_name ?? raw.sender_username ?? '玩家'),
+    senderAvatarCardKey: (raw.sender_avatar_card_key as string | null) ?? null,
+    recipientId: String(raw.recipient_id),
+    recipientUsername: String(raw.recipient_username ?? ''),
+    recipientDisplayName: String(raw.recipient_display_name ?? raw.recipient_username ?? '玩家'),
+    recipientAvatarCardKey: (raw.recipient_avatar_card_key as string | null) ?? null,
+    cardKey: String(raw.card_key),
+    cardWish: Number(raw.card_wish ?? 0),
+    cardName: String(raw.card_name ?? ''),
+    cardTier: clampInt(raw.card_tier, 0, 4, 0),
+    cardScore: clampInt(raw.card_score, 0, 500, 0),
+    message: String(raw.message ?? ''),
+    status: (raw.status as GiftItemDto['status']) ?? 'pending',
+    sendDay: String(raw.send_day ?? ''),
+    claimDay: (raw.claim_day as string | null) ?? null,
+    createdAt: String(raw.created_at ?? ''),
+    resolvedAt: (raw.resolved_at as string | null) ?? null,
+  };
+}
+
+function extractSafeCollection(rawSaveData: unknown): {
+  keys: string[];
+  cardWishes: Record<string, number>;
+  nameOverrides: Record<string, string>;
+  favorites: string[];
+} {
+  const empty = { keys: [], cardWishes: {}, nameOverrides: {}, favorites: [] };
+  if (!rawSaveData || typeof rawSaveData !== 'object') return empty;
+  const obj = rawSaveData as Record<string, unknown>;
+  const keys = Array.isArray(obj.keys)
+    ? [...new Set(obj.keys.filter((k): k is string => typeof k === 'string' && CARD_KEY_REGEX.test(k)))]
+    : [];
+  const present = new Set(keys);
+  const favorites = Array.isArray(obj.favorites)
+    ? [...new Set(obj.favorites.filter((k): k is string => typeof k === 'string' && present.has(k)))]
+    : [];
+  const cardWishes: Record<string, number> = {};
+  if (obj.cardWishes && typeof obj.cardWishes === 'object') {
+    for (const [k, v] of Object.entries(obj.cardWishes as Record<string, unknown>)) {
+      if (present.has(k) && Number.isInteger(v) && (v as number) > 0 && (v as number) < 1000) {
+        cardWishes[k] = v as number;
+      }
+    }
+  }
+  const nameOverrides: Record<string, string> = {};
+  if (obj.nameOverrides && typeof obj.nameOverrides === 'object') {
+    for (const [k, v] of Object.entries(obj.nameOverrides as Record<string, unknown>)) {
+      if (present.has(k) && typeof v === 'string' && v.trim()) {
+        nameOverrides[k] = v.trim().slice(0, 24);
+      }
+    }
+  }
+  return { keys, cardWishes, nameOverrides, favorites };
 }
 
 function formatLeaderboardRow(raw: Record<string, any>) {
@@ -175,6 +299,9 @@ export class SqliteStore {
         password_hash TEXT NOT NULL,
         role TEXT NOT NULL DEFAULT 'player',
         avatar_card_key TEXT,
+        bio TEXT NOT NULL DEFAULT '',
+        archive_public INTEGER NOT NULL DEFAULT 1,
+        accept_gifts INTEGER NOT NULL DEFAULT 1,
         is_banned INTEGER NOT NULL DEFAULT 0,
         leaderboard_hidden INTEGER NOT NULL DEFAULT 0,
         token_version INTEGER NOT NULL DEFAULT 1,
@@ -185,6 +312,36 @@ export class SqliteStore {
 
       CREATE INDEX IF NOT EXISTS idx_users_created_at ON users (created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_users_moderation ON users (is_banned, leaderboard_hidden);
+
+      CREATE TABLE IF NOT EXISTS card_gifts (
+        id TEXT PRIMARY KEY,
+        sender_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        recipient_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        card_key TEXT NOT NULL,
+        card_wish INTEGER NOT NULL DEFAULT 0,
+        card_name TEXT NOT NULL,
+        card_tier INTEGER NOT NULL DEFAULT 0,
+        card_score INTEGER NOT NULL DEFAULT 0,
+        message TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'pending',
+        send_day TEXT NOT NULL,
+        claim_day TEXT,
+        created_at TEXT NOT NULL,
+        resolved_at TEXT,
+        CHECK (sender_id <> recipient_id),
+        CHECK (status IN ('pending', 'claimed', 'declined', 'cancelled'))
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_gifts_recipient_status
+        ON card_gifts (recipient_id, status, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_gifts_sender_created
+        ON card_gifts (sender_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_gifts_sender_day
+        ON card_gifts (sender_id, send_day, status);
+      CREATE INDEX IF NOT EXISTS idx_gifts_recipient_day
+        ON card_gifts (recipient_id, claim_day, status);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_gifts_pending_unique
+        ON card_gifts (recipient_id, card_key) WHERE status = 'pending';
 
       CREATE TABLE IF NOT EXISTS player_saves (
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -245,6 +402,19 @@ export class SqliteStore {
       CREATE INDEX IF NOT EXISTS idx_audit_target ON admin_audit_logs (target_user_id, created_at DESC);
       CREATE INDEX IF NOT EXISTS idx_audit_admin ON admin_audit_logs (admin_user_id);
     `);
+
+    // Backfill newly added social columns for pre-existing SQLite databases
+    const cols = this.db.prepare(`PRAGMA table_info(users)`).all() as Array<{ name: string }>;
+    const colNames = new Set(cols.map((c) => c.name));
+    if (!colNames.has('bio')) {
+      this.db.exec(`ALTER TABLE users ADD COLUMN bio TEXT NOT NULL DEFAULT ''`);
+    }
+    if (!colNames.has('archive_public')) {
+      this.db.exec(`ALTER TABLE users ADD COLUMN archive_public INTEGER NOT NULL DEFAULT 1`);
+    }
+    if (!colNames.has('accept_gifts')) {
+      this.db.exec(`ALTER TABLE users ADD COLUMN accept_gifts INTEGER NOT NULL DEFAULT 1`);
+    }
   }
 
   private resolveJwtSecret(explicitSecret?: string | null): string {
@@ -351,7 +521,16 @@ export class SqliteStore {
     return { ok: true, user: row };
   }
 
-  updateSelfProfile(userId: string, patch: { displayName?: string; avatarCardKey?: string | null }): PublicUserDto | null {
+  updateSelfProfile(
+    userId: string,
+    patch: {
+      displayName?: string;
+      avatarCardKey?: string | null;
+      bio?: string;
+      archivePublic?: boolean;
+      acceptGifts?: boolean;
+    },
+  ): PublicUserDto | null {
     const row = this.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as unknown as
       | SqliteUserRow
       | undefined;
@@ -359,9 +538,17 @@ export class SqliteStore {
     const now = new Date().toISOString();
     const displayName = patch.displayName !== undefined ? patch.displayName : row.display_name;
     const avatarCardKey = patch.avatarCardKey !== undefined ? patch.avatarCardKey : row.avatar_card_key;
+    const bio = patch.bio !== undefined ? patch.bio.trim().slice(0, 120) : (row.bio ?? '');
+    const archivePublic =
+      patch.archivePublic !== undefined ? (patch.archivePublic ? 1 : 0) : (row.archive_public ?? 1);
+    const acceptGifts = patch.acceptGifts !== undefined ? (patch.acceptGifts ? 1 : 0) : (row.accept_gifts ?? 1);
     this.db
-      .prepare(`UPDATE users SET display_name = ?, avatar_card_key = ?, updated_at = ? WHERE id = ?`)
-      .run(displayName, avatarCardKey, now, userId);
+      .prepare(
+        `UPDATE users
+         SET display_name = ?, avatar_card_key = ?, bio = ?, archive_public = ?, accept_gifts = ?, updated_at = ?
+         WHERE id = ?`,
+      )
+      .run(displayName, avatarCardKey, bio, archivePublic, acceptGifts, now, userId);
     const fresh = this.db.prepare(`SELECT * FROM users WHERE id = ?`).get(userId) as unknown as SqliteUserRow;
     return toPublicUser(fresh);
   }
@@ -622,6 +809,486 @@ export class SqliteStore {
       rank: Number(higher?.cnt ?? 0) + 1,
       eligible: true,
       entry,
+    };
+  }
+
+  /* ---------------- Public Player Profiles & Social Gifts ---------------- */
+
+  searchPublicPlayers(query: string, limit = 20) {
+    const safeLimit = Math.min(40, Math.max(1, Math.trunc(limit)));
+    const q = query.trim().replace(/^@+/, '');
+    const args: Array<string | number> = [];
+    let filterSql = '';
+    if (q) {
+      filterSql = `AND (u.username LIKE ? ESCAPE '\\' OR u.display_name LIKE ? ESCAPE '\\')`;
+      const escaped = q.replace(/[\\%_]/g, '\\$&');
+      const pat = `%${escaped}%`;
+      args.push(pat, pat);
+    }
+    const rows = this.db
+      .prepare(
+        `SELECT
+           u.id AS user_id, u.username, u.display_name, u.avatar_card_key, u.bio,
+           u.archive_public, u.accept_gifts, u.created_at,
+           COALESCE(e.level, 1) AS level,
+           COALESCE(e.total_cards, 0) AS total_cards,
+           COALESCE(e.historical_unique, 0) AS historical_unique,
+           COALESCE(e.ur_count, 0) AS ur_count,
+           COALESCE(e.ssr_count, 0) AS ssr_count,
+           COALESCE(e.sr_count, 0) AS sr_count,
+           COALESCE(e.composite_score, 0) AS composite_score,
+           COALESCE(e.luck_title, '初入史册') AS luck_title
+         FROM users u
+         LEFT JOIN leaderboard_entries e ON e.user_id = u.id
+         WHERE u.is_banned = 0 AND u.leaderboard_hidden = 0 ${filterSql}
+         ORDER BY COALESCE(e.composite_score, 0) DESC, u.created_at DESC
+         LIMIT ?`,
+      )
+      .all(...args, safeLimit) as Array<Record<string, any>>;
+
+    return rows.map((r) => ({
+      userId: String(r.user_id),
+      username: String(r.username),
+      displayName: String(r.display_name ?? r.username),
+      avatarCardKey: (r.avatar_card_key as string | null) ?? null,
+      bio: String(r.bio ?? ''),
+      archivePublic: Boolean(r.archive_public ?? 1),
+      acceptGifts: Boolean(r.accept_gifts ?? 1),
+      createdAt: String(r.created_at ?? ''),
+      level: Number(r.level ?? 1),
+      totalCards: Number(r.total_cards ?? 0),
+      historicalUnique: Number(r.historical_unique ?? 0),
+      urCount: Number(r.ur_count ?? 0),
+      ssrCount: Number(r.ssr_count ?? 0),
+      srCount: Number(r.sr_count ?? 0),
+      compositeScore: Number(r.composite_score ?? 0),
+      luckTitle: String(r.luck_title ?? '初入史册'),
+    }));
+  }
+
+  getPublicPlayerArchive(targetId: string, viewerId: string | null) {
+    const u = this.db.prepare(`SELECT * FROM users WHERE id = ?`).get(targetId) as unknown as
+      | SqliteUserRow
+      | undefined;
+    if (!u || u.is_banned) return null;
+    const isSelf = viewerId === u.id;
+    if (u.leaderboard_hidden && !isSelf) return null;
+
+    const lb = this.db.prepare(`SELECT * FROM leaderboard_entries WHERE user_id = ?`).get(u.id) as
+      | Record<string, any>
+      | undefined;
+
+    const archivePublic = u.archive_public === undefined ? true : Boolean(u.archive_public);
+    const acceptGifts = u.accept_gifts === undefined ? true : Boolean(u.accept_gifts);
+
+    let collection: {
+      keys: string[];
+      cardWishes: Record<string, number>;
+      nameOverrides: Record<string, string>;
+      favorites: string[];
+    } | null = null;
+
+    if (archivePublic || isSelf) {
+      const saveRow = this.db.prepare(`SELECT save_data FROM player_saves WHERE user_id = ?`).get(u.id) as
+        | { save_data: string }
+        | undefined;
+      if (saveRow?.save_data) {
+        try {
+          collection = extractSafeCollection(JSON.parse(saveRow.save_data));
+        } catch {
+          collection = { keys: [], cardWishes: {}, nameOverrides: {}, favorites: [] };
+        }
+      } else {
+        collection = { keys: [], cardWishes: {}, nameOverrides: {}, favorites: [] };
+      }
+    }
+
+    return {
+      profile: {
+        id: u.id,
+        username: u.username,
+        displayName: u.display_name,
+        avatarCardKey: u.avatar_card_key,
+        bio: u.bio ?? '',
+        archivePublic,
+        acceptGifts,
+        createdAt: u.created_at,
+      },
+      stats: lb
+        ? {
+            level: Number(lb.level ?? 1),
+            totalCards: Number(lb.total_cards ?? 0),
+            historicalUnique: Number(lb.historical_unique ?? 0),
+            draws: Number(lb.draws ?? 0),
+            chronicles: Number(lb.chronicles ?? 0),
+            urCount: Number(lb.ur_count ?? 0),
+            ssrCount: Number(lb.ssr_count ?? 0),
+            srCount: Number(lb.sr_count ?? 0),
+            litRegions: Number(lb.lit_regions ?? 0),
+            nationsCount: Number(lb.nations_count ?? 0),
+            timeSpanYears: Number(lb.time_span_years ?? 0),
+            topCardScore: Number(lb.top_card_score ?? 0),
+            topCardTier: Number(lb.top_card_tier ?? 0),
+            topCardKey: (lb.top_card_key as string | null) ?? null,
+            topCardName: (lb.top_card_name as string | null) ?? null,
+            luckRateBp: Number(lb.luck_rate_bp ?? 0),
+            luckTitle: String(lb.luck_title ?? '初入史册'),
+            compositeScore: Number(lb.composite_score ?? 0),
+            updatedAt: String(lb.updated_at ?? ''),
+          }
+        : null,
+      collection,
+    };
+  }
+
+  getGiftQuota(userId: string, limits: GiftLimits): GiftQuotaDto {
+    const day = utcDayKey();
+    const sentRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt FROM card_gifts
+         WHERE sender_id = ? AND send_day = ? AND status IN ('pending', 'claimed')`,
+      )
+      .get(userId, day) as { cnt: number };
+    const recvRow = this.db
+      .prepare(
+        `SELECT COUNT(*) AS cnt FROM card_gifts
+         WHERE recipient_id = ? AND claim_day = ? AND status = 'claimed'`,
+      )
+      .get(userId, day) as { cnt: number };
+    const pendRow = this.db
+      .prepare(`SELECT COUNT(*) AS cnt FROM card_gifts WHERE recipient_id = ? AND status = 'pending'`)
+      .get(userId) as { cnt: number };
+
+    return {
+      day,
+      sentToday: Number(sentRow?.cnt ?? 0),
+      sendLimit: limits.dailySendLimit,
+      receivedToday: Number(recvRow?.cnt ?? 0),
+      receiveLimit: limits.dailyReceiveLimit,
+      pendingCount: Number(pendRow?.cnt ?? 0),
+    };
+  }
+
+  private getGiftByIdJoined(giftId: string): GiftItemDto | null {
+    const row = this.db
+      .prepare(
+        `SELECT g.*,
+                su.username AS sender_username, su.display_name AS sender_display_name, su.avatar_card_key AS sender_avatar_card_key,
+                ru.username AS recipient_username, ru.display_name AS recipient_display_name, ru.avatar_card_key AS recipient_avatar_card_key
+         FROM card_gifts g
+         JOIN users su ON su.id = g.sender_id
+         JOIN users ru ON ru.id = g.recipient_id
+         WHERE g.id = ?`,
+      )
+      .get(giftId) as Record<string, any> | undefined;
+    return row ? formatGiftRow(row) : null;
+  }
+
+  getGiftInbox(userId: string, limits: GiftLimits) {
+    const pendingRows = this.db
+      .prepare(
+        `SELECT g.*,
+                su.username AS sender_username, su.display_name AS sender_display_name, su.avatar_card_key AS sender_avatar_card_key,
+                ru.username AS recipient_username, ru.display_name AS recipient_display_name, ru.avatar_card_key AS recipient_avatar_card_key
+         FROM card_gifts g
+         JOIN users su ON su.id = g.sender_id
+         JOIN users ru ON ru.id = g.recipient_id
+         WHERE g.recipient_id = ? AND g.status = 'pending'
+         ORDER BY g.created_at DESC
+         LIMIT 60`,
+      )
+      .all(userId) as Array<Record<string, any>>;
+
+    const claimedRows = this.db
+      .prepare(
+        `SELECT g.*,
+                su.username AS sender_username, su.display_name AS sender_display_name, su.avatar_card_key AS sender_avatar_card_key,
+                ru.username AS recipient_username, ru.display_name AS recipient_display_name, ru.avatar_card_key AS recipient_avatar_card_key
+         FROM card_gifts g
+         JOIN users su ON su.id = g.sender_id
+         JOIN users ru ON ru.id = g.recipient_id
+         WHERE g.recipient_id = ? AND g.status IN ('claimed', 'declined')
+         ORDER BY COALESCE(g.resolved_at, g.created_at) DESC
+         LIMIT 50`,
+      )
+      .all(userId) as Array<Record<string, any>>;
+
+    const sentRows = this.db
+      .prepare(
+        `SELECT g.*,
+                su.username AS sender_username, su.display_name AS sender_display_name, su.avatar_card_key AS sender_avatar_card_key,
+                ru.username AS recipient_username, ru.display_name AS recipient_display_name, ru.avatar_card_key AS recipient_avatar_card_key
+         FROM card_gifts g
+         JOIN users su ON su.id = g.sender_id
+         JOIN users ru ON ru.id = g.recipient_id
+         WHERE g.sender_id = ?
+         ORDER BY g.created_at DESC
+         LIMIT 50`,
+      )
+      .all(userId) as Array<Record<string, any>>;
+
+    return {
+      pending: pendingRows.map(formatGiftRow),
+      claimed: claimedRows.map(formatGiftRow),
+      sent: sentRows.map(formatGiftRow),
+      quota: this.getGiftQuota(userId, limits),
+    };
+  }
+
+  sendCardGift(
+    senderId: string,
+    input: SendGiftInput,
+    limits: GiftLimits,
+  ):
+    | { ok: true; gift: GiftItemDto; quota: GiftQuotaDto; recipientPendingCount: number }
+    | { ok: false; status: number; error: string } {
+    if (!input.recipientId || input.recipientId === senderId) {
+      return { ok: false, status: 400, error: '不能将卡片赠送给自己' };
+    }
+    const cardKey = String(input.cardKey ?? '').trim();
+    if (!CARD_KEY_REGEX.test(cardKey)) {
+      return { ok: false, status: 400, error: '无效的卡片编号' };
+    }
+    const cardName = String(input.cardName ?? '').trim().slice(0, 40);
+    if (!cardName) {
+      return { ok: false, status: 400, error: '缺少卡片名称' };
+    }
+    const cardTier = clampInt(input.cardTier, 0, 4, 0);
+    const cardScore = clampInt(input.cardScore, 0, 500, 0);
+    const cardWish = clampInt(input.cardWish, 0, 999, 0);
+    const message = String(input.message ?? '').trim().slice(0, 80);
+
+    const recipient = this.getUserById(input.recipientId);
+    if (!recipient || recipient.is_banned) {
+      return { ok: false, status: 404, error: '未找到目标玩家或对方账号已受限' };
+    }
+    if (recipient.accept_gifts !== undefined && !recipient.accept_gifts) {
+      return { ok: false, status: 403, error: '对方已关闭接收好友赠卡' };
+    }
+
+    // Verify sender owns the card in cloud save and it is giftable (not gifted / not namesake)
+    const senderSaveRow = this.db
+      .prepare(`SELECT save_data FROM player_saves WHERE user_id = ?`)
+      .get(senderId) as { save_data: string } | undefined;
+    if (!senderSaveRow) {
+      return { ok: false, status: 400, error: '请先同步一次云端存档后再赠送卡片' };
+    }
+    let senderSave: Record<string, any> = {};
+    try {
+      senderSave = JSON.parse(senderSaveRow.save_data);
+    } catch {
+      return { ok: false, status: 500, error: '存档解析失败' };
+    }
+    const senderKeys = new Set<string>(Array.isArray(senderSave.keys) ? senderSave.keys : []);
+    if (!senderKeys.has(cardKey)) {
+      return { ok: false, status: 400, error: '你的云端图鉴中尚未收录这张卡片' };
+    }
+    const senderGifted = new Set<string>(Array.isArray(senderSave.gifted) ? senderSave.gifted : []);
+    if (senderGifted.has(cardKey)) {
+      return { ok: false, status: 400, error: '获赠的卡片不可二次转赠给其他玩家' };
+    }
+    if (senderSave.nameOverrides && typeof senderSave.nameOverrides === 'object' && senderSave.nameOverrides[cardKey]) {
+      return { ok: false, status: 400, error: '同名之缘卡片不可赠送' };
+    }
+
+    // Check if recipient already owns this card
+    const recipientSaveRow = this.db
+      .prepare(`SELECT save_data FROM player_saves WHERE user_id = ?`)
+      .get(recipient.id) as { save_data: string } | undefined;
+    if (recipientSaveRow) {
+      try {
+        const recSave = JSON.parse(recipientSaveRow.save_data);
+        if (Array.isArray(recSave.keys) && recSave.keys.includes(cardKey)) {
+          return { ok: false, status: 409, error: '对方图鉴中已经收录了这张卡片' };
+        }
+      } catch {}
+    }
+
+    const day = utcDayKey();
+    const now = new Date().toISOString();
+    const id = crypto.randomUUID();
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const sentRow = this.db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM card_gifts
+           WHERE sender_id = ? AND send_day = ? AND status IN ('pending', 'claimed')`,
+        )
+        .get(senderId, day) as { cnt: number };
+      if (Number(sentRow?.cnt ?? 0) >= limits.dailySendLimit) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 429, error: `今日赠送次数已达上限（${limits.dailySendLimit}/${limits.dailySendLimit}）` };
+      }
+
+      const dup = this.db
+        .prepare(`SELECT id FROM card_gifts WHERE recipient_id = ? AND card_key = ? AND status = 'pending'`)
+        .get(recipient.id, cardKey);
+      if (dup) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 409, error: '对方收件箱中已有一份相同的待领取卡片' };
+      }
+
+      this.db
+        .prepare(
+          `INSERT INTO card_gifts (
+             id, sender_id, recipient_id, card_key, card_wish, card_name, card_tier, card_score,
+             message, status, send_day, created_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?)`,
+        )
+        .run(id, senderId, recipient.id, cardKey, cardWish, cardName, cardTier, cardScore, message, day, now);
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {}
+      const msg = (err as Error).message ?? '';
+      if (/UNIQUE constraint failed/i.test(msg)) {
+        return { ok: false, status: 409, error: '对方收件箱中已有一份相同的待领取卡片' };
+      }
+      return { ok: false, status: 500, error: `发送赠礼失败：${msg}` };
+    }
+
+    const gift = this.getGiftByIdJoined(id)!;
+    const quota = this.getGiftQuota(senderId, limits);
+    const recPending = this.db
+      .prepare(`SELECT COUNT(*) AS cnt FROM card_gifts WHERE recipient_id = ? AND status = 'pending'`)
+      .get(recipient.id) as { cnt: number };
+
+    return {
+      ok: true,
+      gift,
+      quota,
+      recipientPendingCount: Number(recPending?.cnt ?? 0),
+    };
+  }
+
+  claimCardGift(
+    recipientId: string,
+    giftId: string,
+    limits: GiftLimits,
+  ):
+    | { ok: true; gift: GiftItemDto; quota: GiftQuotaDto }
+    | { ok: false; status: number; error: string } {
+    const day = utcDayKey();
+    const now = new Date().toISOString();
+
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const row = this.db.prepare(`SELECT * FROM card_gifts WHERE id = ?`).get(giftId) as
+        | Record<string, any>
+        | undefined;
+      if (!row || row.recipient_id !== recipientId) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 404, error: '未找到该礼物' };
+      }
+      if (row.status !== 'pending') {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 409, error: '该礼物已被处理或已撤回' };
+      }
+
+      const recvRow = this.db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM card_gifts
+           WHERE recipient_id = ? AND claim_day = ? AND status = 'claimed'`,
+        )
+        .get(recipientId, day) as { cnt: number };
+      if (Number(recvRow?.cnt ?? 0) >= limits.dailyReceiveLimit) {
+        this.db.exec('ROLLBACK');
+        return { ok: false, status: 429, error: `今日领取次数已达上限（${limits.dailyReceiveLimit}/${limits.dailyReceiveLimit}）` };
+      }
+
+      const saveRow = this.db
+        .prepare(`SELECT save_data FROM player_saves WHERE user_id = ?`)
+        .get(recipientId) as { save_data: string } | undefined;
+      if (saveRow) {
+        try {
+          const parsed = JSON.parse(saveRow.save_data);
+          if (Array.isArray(parsed.keys) && parsed.keys.includes(String(row.card_key))) {
+            this.db.exec('ROLLBACK');
+            return { ok: false, status: 409, error: '你的图鉴已拥有此卡，可点击「婉拒」退还额度给对方' };
+          }
+        } catch {}
+      }
+
+      this.db
+        .prepare(
+          `UPDATE card_gifts
+           SET status = 'claimed', claim_day = ?, resolved_at = ?
+           WHERE id = ? AND status = 'pending'`,
+        )
+        .run(day, now, giftId);
+
+      this.db.exec('COMMIT');
+    } catch (err) {
+      try {
+        this.db.exec('ROLLBACK');
+      } catch {}
+      return { ok: false, status: 500, error: `领取礼物失败：${(err as Error).message}` };
+    }
+
+    const gift = this.getGiftByIdJoined(giftId)!;
+    const quota = this.getGiftQuota(recipientId, limits);
+    return { ok: true, gift, quota };
+  }
+
+  declineCardGift(
+    recipientId: string,
+    giftId: string,
+    limits: GiftLimits,
+  ):
+    | { ok: true; gift: GiftItemDto; quota: GiftQuotaDto }
+    | { ok: false; status: number; error: string } {
+    const row = this.db.prepare(`SELECT * FROM card_gifts WHERE id = ?`).get(giftId) as
+      | Record<string, any>
+      | undefined;
+    if (!row || row.recipient_id !== recipientId) {
+      return { ok: false, status: 404, error: '未找到该礼物' };
+    }
+    if (row.status !== 'pending') {
+      return { ok: false, status: 409, error: '该礼物已无法婉拒' };
+    }
+    const now = new Date().toISOString();
+    this.db
+      .prepare(`UPDATE card_gifts SET status = 'declined', resolved_at = ? WHERE id = ? AND status = 'pending'`)
+      .run(now, giftId);
+    return {
+      ok: true,
+      gift: this.getGiftByIdJoined(giftId)!,
+      quota: this.getGiftQuota(recipientId, limits),
+    };
+  }
+
+  cancelCardGift(
+    senderId: string,
+    giftId: string,
+    limits: GiftLimits,
+  ):
+    | { ok: true; gift: GiftItemDto; quota: GiftQuotaDto; recipientPendingCount: number }
+    | { ok: false; status: number; error: string } {
+    const row = this.db.prepare(`SELECT * FROM card_gifts WHERE id = ?`).get(giftId) as
+      | Record<string, any>
+      | undefined;
+    if (!row || row.sender_id !== senderId) {
+      return { ok: false, status: 404, error: '未找到你送出的该礼物' };
+    }
+    if (row.status !== 'pending') {
+      return { ok: false, status: 409, error: '对方已处理该礼物，无法撤回' };
+    }
+    const now = new Date().toISOString();
+    this.db
+      .prepare(`UPDATE card_gifts SET status = 'cancelled', resolved_at = ? WHERE id = ? AND status = 'pending'`)
+      .run(now, giftId);
+    const gift = this.getGiftByIdJoined(giftId)!;
+    const recPending = this.db
+      .prepare(`SELECT COUNT(*) AS cnt FROM card_gifts WHERE recipient_id = ? AND status = 'pending'`)
+      .get(gift.recipientId) as { cnt: number };
+    return {
+      ok: true,
+      gift,
+      quota: this.getGiftQuota(senderId, limits),
+      recipientPendingCount: Number(recPending?.cnt ?? 0),
     };
   }
 

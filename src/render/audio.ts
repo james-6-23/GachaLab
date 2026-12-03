@@ -609,6 +609,37 @@ function playSoundEffect(kind,tier=0){
         run.forEach((n,i)=>bell(NOTE[n],t+.14+i*.042,1.0,.048,.85));
         run.slice().reverse().forEach((n,i)=>bell(NOTE[n],t+.56+i*.045,.8,.032,.85));
       }
+    }else if(kind==='giftArrive'){
+      // Warm postal bell chime when a friend sends a card gift
+      bell(NOTE.A5,t,.38,.055,.55);
+      bell(NOTE.D6,t+.09,.48,.062,.68);
+      bell(NOTE.Fs6,t+.18,.65,.048,.75);
+    }else if(kind==='giftOpen'){
+      // Wax seal break + archival letter unseal + rarity-scaled ascending fanfare
+      const gTier=clamp(tier??0,0,4);
+      hiss(t,.22,.11,{type:'bandpass',f0:1400,f1:4800,q:1.1,attack:.015,wet:.35});
+      thump(t+.02,240,78,.16,.24);
+      if(gTier===0){
+        arp(['D5','Fs5','A5','D6'],.055,.07,.75);
+      }else if(gTier===1){
+        arp(['D5','Fs5','A5','D6','Fs6'],.052,.078,.95);
+        bell(NOTE.A6,t+.28,.65,.042,.65);
+      }else if(gTier===2){
+        pad([NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4],t+.02,1.5,.04);
+        arp(['D5','Fs5','A5','D6','Fs6','A6'],.048,.085,1.2);
+        bell(NOTE.D7,t+.36,.9,.036,.75);
+      }else if(gTier===3){
+        thump(t+.03,140,36,.5,.42);
+        pad([NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4,NOTE.A4],t,2.2,.048);
+        arp(['D5','Fs5','A5','Cs6','E6','A6','D7'],.045,.09,1.45);
+        for(const n of ['D6','Fs6','A6'])bell(NOTE[n],t+.32,1.5,.05,.82);
+      }else{
+        thump(t+.02,108,30,.9,.65);
+        hiss(t+.05,1.1,.085,{type:'highpass',f0:4200,f1:9400,attack:.03,wet:.75});
+        pad([NOTE.D2,NOTE.A2,NOTE.D3,NOTE.A3,NOTE.D4,NOTE.Fs4,NOTE.A4,NOTE.Cs5,NOTE.E5],t,2.8,.055);
+        arp(['D5','E5','Fs5','A5','Cs6','D6','Fs6','A6','D7'],.04,.095,1.65);
+        for(const n of ['D6','Fs6','A6','D7'])bell(NOTE[n],t+.38,1.9,.05,.88);
+      }
     }else if(kind==='famousCue'){
       // Regal golden-harp flourish when a famous historical figure appears
       arp(['E6','A6','Cs7'],.062,.048,.85);

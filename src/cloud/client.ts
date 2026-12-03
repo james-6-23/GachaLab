@@ -20,8 +20,12 @@ export interface PlayerProfile {
   username: string;
   displayName: string;
   avatarCardKey: string | null;
+  bio: string;
+  archivePublic: boolean;
+  acceptGifts: boolean;
   isBanned: boolean;
   leaderboardHidden: boolean;
+  createdAt?: string | null;
 }
 
 export interface AuthState {
@@ -95,11 +99,20 @@ function applySqliteUserPayload(raw: any): void {
     username: String(raw.username ?? ''),
     displayName: String(raw.displayName ?? raw.username ?? '玩家'),
     avatarCardKey: (raw.avatarCardKey as string | null) ?? null,
+    bio: typeof raw.bio === 'string' ? raw.bio : '',
+    archivePublic: raw.archivePublic === undefined ? true : Boolean(raw.archivePublic),
+    acceptGifts: raw.acceptGifts === undefined ? true : Boolean(raw.acceptGifts),
     isBanned: Boolean(raw.isBanned),
     leaderboardHidden: Boolean(raw.leaderboardHidden),
+    createdAt: (raw.createdAt as string | null) ?? null,
   };
   authState.isAdmin = raw.role === 'admin';
   notifyAuth();
+}
+
+export function applyRemoteProfileUpdate(raw: any): void {
+  if (!raw || typeof raw !== 'object' || !authState.user || raw.id !== authState.user.id) return;
+  applySqliteUserPayload(raw);
 }
 
 export async function refreshProfile(userId?: string): Promise<PlayerProfile | null> {
@@ -139,7 +152,7 @@ export async function refreshProfile(userId?: string): Promise<PlayerProfile | n
 
   const { data, error } = await sb
     .from('profiles')
-    .select('id, username, display_name, avatar_card_key, is_banned, leaderboard_hidden')
+    .select('id, username, display_name, avatar_card_key, bio, archive_public, accept_gifts, is_banned, leaderboard_hidden, created_at')
     .eq('id', uid)
     .maybeSingle();
 
@@ -150,8 +163,12 @@ export async function refreshProfile(userId?: string): Promise<PlayerProfile | n
       username: fallbackUsername,
       displayName: fallbackUsername,
       avatarCardKey: null,
+      bio: '',
+      archivePublic: true,
+      acceptGifts: true,
       isBanned: false,
       leaderboardHidden: false,
+      createdAt: null,
     };
   } else {
     authState.profile = {
@@ -159,8 +176,12 @@ export async function refreshProfile(userId?: string): Promise<PlayerProfile | n
       username: data.username as string,
       displayName: data.display_name as string,
       avatarCardKey: (data.avatar_card_key as string | null) ?? null,
+      bio: typeof (data as any).bio === 'string' ? ((data as any).bio as string) : '',
+      archivePublic: (data as any).archive_public === undefined ? true : Boolean((data as any).archive_public),
+      acceptGifts: (data as any).accept_gifts === undefined ? true : Boolean((data as any).accept_gifts),
       isBanned: Boolean(data.is_banned),
       leaderboardHidden: Boolean(data.leaderboard_hidden),
+      createdAt: ((data as any).created_at as string | null) ?? null,
     };
   }
   notifyAuth();
@@ -415,6 +436,74 @@ export async function signOutAccount(): Promise<void> {
     authState.isAdmin = false;
     notifyAuth();
   }
+}
+
+export async function updatePlayerProfileSettings(patch: {
+  displayName?: string;
+  bio?: string;
+  archivePublic?: boolean;
+  acceptGifts?: boolean;
+}): Promise<{ ok: true; profile: PlayerProfile } | { ok: false; error: string }> {
+  const cfg = getCachedRuntimeConfig();
+  const uid = authState.user?.id;
+  if (!uid) return { ok: false, error: '请先登录' };
+
+  const cleanBody: Record<string, unknown> = {};
+  const sbPatch: Record<string, unknown> = {};
+
+  if (patch.displayName !== undefined) {
+    const dCheck = validateDisplayName(patch.displayName);
+    if (!dCheck.ok) return { ok: false, error: dCheck.error };
+    cleanBody.displayName = dCheck.displayName;
+    sbPatch.display_name = dCheck.displayName;
+  }
+  if (patch.bio !== undefined) {
+    const cleanBio = patch.bio.trim().slice(0, 120);
+    cleanBody.bio = cleanBio;
+    sbPatch.bio = cleanBio;
+  }
+  if (typeof patch.archivePublic === 'boolean') {
+    cleanBody.archivePublic = patch.archivePublic;
+    sbPatch.archive_public = patch.archivePublic;
+  }
+  if (typeof patch.acceptGifts === 'boolean') {
+    cleanBody.acceptGifts = patch.acceptGifts;
+    sbPatch.accept_gifts = patch.acceptGifts;
+  }
+
+  if (cfg.backend === 'sqlite') {
+    const token = readLocalToken();
+    if (!token) return { ok: false, error: '请先登录' };
+    const res = await fetch('/api/auth/profile', {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(cleanBody),
+    });
+    const payload = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: payload.error || '保存资料失败' };
+    applySqliteUserPayload(payload.user);
+    return { ok: true, profile: authState.profile! };
+  }
+
+  const sb = supabaseClient;
+  if (!sb) return { ok: false, error: '未连接数据库' };
+
+  const { error } = await sb.from('profiles').update(sbPatch).eq('id', uid);
+  if (error) return { ok: false, error: `保存资料失败：${error.message}` };
+  if (authState.profile) {
+    authState.profile = {
+      ...authState.profile,
+      displayName: (cleanBody.displayName as string | undefined) ?? authState.profile.displayName,
+      bio: (cleanBody.bio as string | undefined) ?? authState.profile.bio,
+      archivePublic: (cleanBody.archivePublic as boolean | undefined) ?? authState.profile.archivePublic,
+      acceptGifts: (cleanBody.acceptGifts as boolean | undefined) ?? authState.profile.acceptGifts,
+    };
+    notifyAuth();
+  }
+  return { ok: true, profile: authState.profile! };
 }
 
 export async function updatePlayerDisplayName(

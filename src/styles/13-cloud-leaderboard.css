@@ -974,27 +974,37 @@ body.fresh .topbar #accountButton:not([hidden]) {
 .leaderboard-body-stack {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-bottom: 24px;
+  gap: 11px;
+  padding-bottom: 20px;
 }
 
-.lb-tabs-row {
+.lb-toolbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
 .lb-tabs {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
+  gap: 6px;
+}
+
+.lb-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 240px;
+  justify-content: flex-end;
+  min-width: 0;
 }
 
 .lb-refresh-btn {
   height: 34px;
   padding: 0 12px;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -1017,8 +1027,8 @@ body.fresh .topbar #accountButton:not([hidden]) {
 }
 
 .lb-board-sub {
-  margin: -4px 0 2px;
-  font-size: 12.5px;
+  margin: -3px 0 0;
+  font-size: 12px;
   color: var(--toy-ink-dim, #6e5e7d);
   font-weight: 600;
 }
@@ -1029,71 +1039,176 @@ body.fresh .topbar #accountButton:not([hidden]) {
   gap: 12px;
 }
 
-/* Podium for Top 3 */
+/* Compact, Balanced Top-3 Trophy Podium */
 .lb-podium {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
+  gap: 11px;
   align-items: end;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
   .lb-podium {
     grid-template-columns: 1fr;
+    align-items: stretch;
+  }
+  .lb-podium-card.place-1 {
+    order: -1;
+  }
+  .lb-podium-card.is-vacant {
+    display: none;
   }
 }
 
 .lb-podium-card {
-  padding: 14px 12px;
+  position: relative;
+  padding: 11px 13px 10px;
   border: 2.5px solid var(--toy-ink, #312144);
-  border-radius: 18px;
+  border-radius: 17px;
   background: #fffdf8;
   color: var(--toy-ink, #312144);
   box-shadow: 0 4px 0 var(--toy-ink, #312144);
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 4px;
+  gap: 9px;
+  min-height: 126px;
 }
 
 .lb-podium-card.place-1 {
-  background: linear-gradient(180deg, #fff9d6 0%, #ffe382 100%);
-  padding-top: 18px;
-  padding-bottom: 18px;
+  min-height: 138px;
+  padding-top: 13px;
+  background:
+    radial-gradient(110% 90% at 90% 0%, #fffef2cc 0%, transparent 55%),
+    linear-gradient(165deg, #fff9d6 0%, #ffe485 100%);
+  box-shadow: 0 5px 0 var(--toy-ink, #312144), 0 10px 22px -12px #d9820088;
 }
 
 .lb-podium-card.place-2 {
-  background: linear-gradient(180deg, #f8fbff 0%, #e1ecfa 100%);
+  background: linear-gradient(165deg, #f9fcff 0%, #e4eefb 100%);
 }
 
 .lb-podium-card.place-3 {
-  background: linear-gradient(180deg, #fff5eb 0%, #f5d8bc 100%);
+  background: linear-gradient(165deg, #fff7ef 0%, #f6dcc2 100%);
 }
 
 .lb-podium-card.is-me {
-  outline: 3px solid #6b4ce6;
-  outline-offset: 2px;
+  box-shadow: 0 4px 0 var(--toy-ink, #312144), 0 0 0 3px #6b4ce6;
 }
 
-.lb-podium-rank {
+.lb-podium-card.is-vacant {
+  background: #fffdf8a6;
+  border-style: dashed;
+  border-color: #31214438;
+  box-shadow: none;
+  justify-content: space-between;
+}
+
+.lb-vacant-tag {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #847399;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #31214410;
+}
+
+.lb-vacant-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  text-align: center;
+  gap: 2px;
+  color: #847399;
+}
+
+.lb-vacant-body strong {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.lb-vacant-body small {
+  font-size: 11px;
+}
+
+.lb-podium-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lb-medal {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  padding: 2px 9px;
+  border: 1.5px solid #2b1d42;
+  border-radius: 999px;
+  font-size: 12px;
   font-weight: 900;
-  color: #6b4200;
+  background: #ffffffd9;
+  color: #312144;
+}
+
+.lb-medal.place-1 {
+  background: linear-gradient(180deg, #ffeb99 0%, #ffbe3b 100%);
+  color: #3d2100;
+}
+
+.lb-medal.place-2 {
+  background: #eaf3ff;
+  color: #1f3c68;
+}
+
+.lb-medal.place-3 {
+  background: #fde8d3;
+  color: #6b3510;
 }
 
 .lb-crown svg {
-  width: 16px;
-  height: 16px;
-  color: #d98200;
+  width: 14px;
+  height: 14px;
+  color: #b86600;
+  display: block;
+}
+
+.lb-podium-score {
+  font-size: 19px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: #2b1d42;
+}
+
+.lb-podium-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.lb-podium-main .px-avatar-frame--podium {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  flex: none;
+}
+
+.lb-podium-ident {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
 }
 
 .lb-podium-name {
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 900;
+  display: flex;
+  align-items: center;
+  gap: 5px;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1101,61 +1216,162 @@ body.fresh .topbar #accountButton:not([hidden]) {
 }
 
 .lb-podium-handle {
-  font-size: 11.5px;
+  font-size: 11px;
   color: #6c5c7e;
 }
 
-.lb-podium-score {
-  margin-top: 4px;
-  font-size: 20px;
-  font-weight: 900;
-  letter-spacing: -0.01em;
+.lb-podium-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1.5px dashed #2b1d421e;
 }
 
 .lb-podium-sub {
-  margin-top: 4px;
-  font-size: 11.5px;
+  font-size: 11px;
   color: #5b4d6b;
   font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Ranked rows (#4+) */
+.lb-podium-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.lb-mini-gift,
+.lb-row-gift-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1.5px solid #2b1d42;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff6cf 0%, #ffd25c 100%);
+  color: #3a2206;
+  font-size: 11px;
+  font-weight: 850;
+  box-shadow: 0 1.5px 0 #2b1d42;
+  white-space: nowrap;
+}
+
+.lb-mini-gift svg,
+.lb-row-gift-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.lb-mini-gift:hover,
+.lb-row-gift-btn:hover {
+  background: linear-gradient(180deg, #fffae0 0%, #ffdf7a 100%);
+}
+
+/* Unified Full Ranked Table Card */
+.lb-table-card {
+  border: 2.5px solid var(--toy-ink, #312144);
+  border-radius: 18px;
+  background: #fffdf8;
+  box-shadow: 0 4px 0 var(--toy-ink, #312144);
+  overflow: hidden;
+}
+
+.lb-table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px 15px;
+  background: linear-gradient(180deg, #f3f9ff 0%, #e8f3ff 100%);
+  border-bottom: 2px solid #d5e4f5;
+  color: #312144;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.lb-table-head small {
+  font-size: 11.5px;
+  color: #5b4d70;
+  font-weight: 800;
+}
+
 .lb-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
 }
 
 .lb-row {
   display: grid;
-  grid-template-columns: 44px 38px minmax(0, 1fr) auto;
+  grid-template-columns: 44px 36px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 10px;
-  padding: 10px 14px;
-  border: 2px solid var(--toy-ink, #312144);
-  border-radius: 15px;
-  background: #fffdf8;
+  padding: 9px 14px;
+  border-bottom: 1.5px solid #31214412;
+  background: transparent;
   color: var(--toy-ink, #312144);
-  box-shadow: 0 2.5px 0 var(--toy-ink, #312144);
+  transition: background 0.12s ease;
+}
+
+.lb-row:last-child {
+  border-bottom: 0;
+}
+
+.lb-row.is-clickable:hover {
+  background: #fff9e6;
+  transform: none;
 }
 
 .lb-row.is-me {
-  background: #fff6d9;
-  border-color: #6b4ce6;
+  background: #f5f0ff;
+  box-shadow: inset 4px 0 0 #6b4ce6;
+}
+
+.lb-row.is-me:hover {
+  background: #efe7ff;
 }
 
 .lb-rank-num {
-  font-size: 14px;
+  width: 34px;
+  height: 26px;
+  margin: 0 auto;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 12.5px;
   font-weight: 900;
   color: #6a597c;
-  text-align: center;
+  background: #3121440d;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-rank-num.is-top-1 {
+  background: linear-gradient(180deg, #ffeb99 0%, #ffbe3b 100%);
+  color: #3d2100;
+  border: 1.5px solid #2b1d42;
+}
+
+.lb-rank-num.is-top-2 {
+  background: #e4eefb;
+  color: #1f3c68;
+  border: 1.5px solid #2b1d42;
+}
+
+.lb-rank-num.is-top-3 {
+  background: #f6dcc2;
+  color: #6b3510;
+  border: 1.5px solid #2b1d42;
 }
 
 .lb-row-player {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
 }
 
 .lb-row-title {
@@ -1166,30 +1382,30 @@ body.fresh .topbar #accountButton:not([hidden]) {
 }
 
 .lb-row-title strong {
-  font-size: 14px;
-  font-weight: 800;
+  font-size: 13.5px;
+  font-weight: 850;
 }
 
 .lb-row-title small {
-  font-size: 11.5px;
+  font-size: 11px;
   color: #77668a;
 }
 
 .lb-me-tag {
   font-style: normal;
   display: inline-block;
-  margin-left: 4px;
+  margin-left: 3px;
   padding: 0 6px;
   border-radius: 999px;
   background: #6b4ce6;
   color: #fff;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 800;
   vertical-align: middle;
 }
 
 .lb-row-meta {
-  font-size: 12px;
+  font-size: 11.5px;
   color: #6a5b7c;
   font-weight: 600;
 }
@@ -1199,17 +1415,25 @@ body.fresh .topbar #accountButton:not([hidden]) {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  padding-right: 4px;
 }
 
 .lb-row-val b {
-  font-size: 15.5px;
+  font-size: 15px;
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
 }
 
 .lb-row-val small {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #78688a;
   font-weight: 700;
+}
+
+.lb-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 /* Crowned Card Chip */
@@ -1217,12 +1441,12 @@ body.fresh .topbar #accountButton:not([hidden]) {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px 3px 5px;
+  padding: 2px 8px 2px 5px;
   border: 1.5px solid #312144;
   border-radius: 999px;
   background: #ffffff;
   color: #312144;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 800;
   max-width: 100%;
 }
@@ -1232,11 +1456,11 @@ body.fresh .topbar #accountButton:not([hidden]) {
 }
 
 .lb-card-chip .rarity {
-  font-size: 10px;
+  font-size: 9.5px;
   padding: 1px 5px;
 }
 
-/* Sticky My Rank Bar */
+/* Sticky My Rank Footer Strip */
 .lb-my-bar {
   position: sticky;
   bottom: 10px;
@@ -1244,41 +1468,41 @@ body.fresh .topbar #accountButton:not([hidden]) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 15px;
-  border: 2.5px solid #312144;
-  border-radius: 17px;
+  gap: 11px;
+  padding: 9px 14px;
+  border: 2.5px solid #2b1d42;
+  border-radius: 16px;
   background: linear-gradient(180deg, #fffdf5 0%, #f5ebd6 100%);
-  color: #312144;
-  box-shadow: 0 4px 0 #312144, 0 10px 24px #1c103028;
+  color: #2b1d42;
+  box-shadow: 0 4px 0 #2b1d42, 0 12px 24px #1c103028;
   flex-wrap: wrap;
 }
 
 .lb-my-bar.is-ranked {
-  background: linear-gradient(180deg, #fff8da 0%, #ffe699 100%);
+  background: linear-gradient(180deg, #fff9e3 0%, #ffeba6 100%);
 }
 
 .lb-my-rank-pill {
-  padding: 5px 11px;
-  border: 2px solid #312144;
+  padding: 4px 11px;
+  border: 1.5px solid #2b1d42;
   border-radius: 999px;
-  background: #312144;
+  background: #2b1d42;
   color: #ffe899;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 900;
   white-space: nowrap;
 }
 
 .lb-my-copy {
   flex: 1;
-  min-width: 150px;
+  min-width: 140px;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .lb-my-copy strong {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 900;
 }
 
@@ -1288,14 +1512,37 @@ body.fresh .topbar #accountButton:not([hidden]) {
 }
 
 .lb-my-copy span {
-  font-size: 12px;
+  font-size: 11.5px;
   color: #5e4f70;
   font-weight: 600;
 }
 
+.lb-my-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .lb-my-score {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-my-archive-btn {
+  padding: 5px 11px;
+  border: 1.5px solid #2b1d42;
+  border-radius: 999px;
+  background: #fff;
+  color: #2b1d42;
+  font-size: 11.5px;
+  font-weight: 850;
+  box-shadow: 0 2px 0 #2b1d42;
+  white-space: nowrap;
+}
+
+.lb-my-archive-btn:hover {
+  background: #fff6d9;
 }
 
 .lb-cta-btn,

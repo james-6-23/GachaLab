@@ -13,6 +13,7 @@ import {
 } from '../src/core/username.js';
 import { toPublicConfig, type ServerConfig } from './config.js';
 import { SlidingWindowRateLimiter } from './rateLimit.js';
+import { RealtimeHub } from './realtimeHub.js';
 import { SqliteStore } from './sqliteDb.js';
 import {
   createSupabaseAdminClient,
@@ -138,6 +139,10 @@ async function readJsonBody(
 
 function sanitizeSearchLike(raw: string): string {
   return raw.trim().replace(/[,()'"*%_\\]/g, '').slice(0, 40);
+}
+
+function sanitizePlayerQuery(raw: string): string {
+  return raw.trim().replace(/^@+/, '').replace(/[,()'"*%\\]/g, '').slice(0, 40);
 }
 
 function parseBoardParam(raw: string | null): LeaderboardBoardId {
@@ -303,6 +308,12 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
   const registerLimiter = deps.registerRateLimiter ?? new SlidingWindowRateLimiter(10 * 60_000, 15);
   const loginLimiter = deps.loginRateLimiter ?? new SlidingWindowRateLimiter(5 * 60_000, 30);
   const adminLimiter = deps.adminRateLimiter ?? new SlidingWindowRateLimiter(60_000, 120);
+  const giftLimiter = new SlidingWindowRateLimiter(60_000, 30);
+  const realtimeHub = sqliteStore ? new RealtimeHub() : null;
+  const giftLimits = {
+    dailySendLimit: cfg.dailySendLimit,
+    dailyReceiveLimit: cfg.dailyReceiveLimit,
+  };
 
   async function handleSqliteRoutes(
     req: IncomingMessage,
@@ -402,9 +413,13 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
           username: auth.user.username,
           displayName: auth.user.display_name,
           avatarCardKey: auth.user.avatar_card_key,
+          bio: auth.user.bio ?? '',
+          archivePublic: auth.user.archive_public === undefined ? true : Boolean(auth.user.archive_public),
+          acceptGifts: auth.user.accept_gifts === undefined ? true : Boolean(auth.user.accept_gifts),
           isBanned: Boolean(auth.user.is_banned),
           leaderboardHidden: Boolean(auth.user.leaderboard_hidden),
           role: auth.user.role,
+          createdAt: auth.user.created_at,
         },
       });
       return true;
@@ -428,7 +443,13 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, parsed.status, { error: parsed.error });
         return true;
       }
-      const patch: { displayName?: string; avatarCardKey?: string | null } = {};
+      const patch: {
+        displayName?: string;
+        avatarCardKey?: string | null;
+        bio?: string;
+        archivePublic?: boolean;
+        acceptGifts?: boolean;
+      } = {};
       if (parsed.data.displayName !== undefined) {
         const dCheck = validateDisplayName(String(parsed.data.displayName));
         if (!dCheck.ok) {
@@ -443,7 +464,19 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
             ? parsed.data.avatarCardKey.trim().slice(0, 48)
             : null;
       }
+      if (parsed.data.bio !== undefined) {
+        patch.bio = String(parsed.data.bio ?? '').trim().slice(0, 120);
+      }
+      if (typeof parsed.data.archivePublic === 'boolean') {
+        patch.archivePublic = parsed.data.archivePublic;
+      }
+      if (typeof parsed.data.acceptGifts === 'boolean') {
+        patch.acceptGifts = parsed.data.acceptGifts;
+      }
       const updated = store.updateSelfProfile(auth.user.id, patch);
+      if (updated) {
+        realtimeHub?.publishToUser(auth.user.id, 'profile_updated', { user: updated });
+      }
       sendJson(res, 200, { ok: true, user: updated });
       return true;
     }
@@ -517,7 +550,196 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
         sendJson(res, out.status, { error: out.error });
         return true;
       }
+      const originClientId = typeof parsed.data.clientId === 'string' ? parsed.data.clientId.slice(0, 64) : null;
+      realtimeHub?.publishToUser(auth.user.id, 'save_updated', {
+        revision: out.revision,
+        updatedAt: out.updatedAt,
+        clientId: originClientId,
+      });
       sendJson(res, 200, out);
+      return true;
+    }
+
+    // POST /api/realtime/ticket -> issues short-lived one-time SSE ticket
+    if (pathname === '/api/realtime/ticket' && method === 'POST') {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      const ticket = realtimeHub!.issueTicket(auth.user.id);
+      sendJson(res, 200, { ok: true, ticket });
+      return true;
+    }
+
+    // GET /api/events?ticket=... -> SSE realtime event stream
+    if (pathname === '/api/events' && method === 'GET') {
+      const ticket = url.searchParams.get('ticket');
+      const userId = realtimeHub!.consumeTicket(ticket);
+      if (!userId) {
+        sendJson(res, 401, { error: '实时通道票据无效或已过期' });
+        return true;
+      }
+      realtimeHub!.attachClient(userId, req, res);
+      return true;
+    }
+
+    // GET /api/players?q=&limit= -> search public players
+    if (pathname === '/api/players' && method === 'GET') {
+      const q = sanitizePlayerQuery(url.searchParams.get('q') ?? '');
+      const limit = Number.parseInt(url.searchParams.get('limit') ?? '20', 10) || 20;
+      sendJson(res, 200, { players: store.searchPublicPlayers(q, limit) });
+      return true;
+    }
+
+    // GET /api/players/:id/archive -> read-only public profile & binder projection
+    const archiveMatch = pathname.match(/^\/api\/players\/([^/]+)\/archive$/);
+    if (archiveMatch && method === 'GET') {
+      const targetId = archiveMatch[1];
+      if (!UUID_REGEX.test(targetId)) {
+        sendJson(res, 400, { error: '无效的玩家 ID' });
+        return true;
+      }
+      let viewerId: string | null = null;
+      const token = extractBearerToken(req.headers.authorization);
+      if (token) {
+        const verified = store.verifyAuthToken(token, cfg.bootstrapAdminUsernames);
+        if (verified.ok) viewerId = verified.user.id;
+      }
+      const archive = store.getPublicPlayerArchive(targetId, viewerId);
+      if (!archive) {
+        sendJson(res, 404, { error: '未找到该玩家档案或对方已隐藏' });
+        return true;
+      }
+      sendJson(res, 200, archive);
+      return true;
+    }
+
+    // GET /api/gifts/inbox -> player's pending, claimed, sent gifts & daily quotas
+    if (pathname === '/api/gifts/inbox' && method === 'GET') {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      sendJson(res, 200, store.getGiftInbox(auth.user.id, giftLimits));
+      return true;
+    }
+
+    // POST /api/gifts -> send a card gift to another player
+    if (pathname === '/api/gifts' && method === 'POST') {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      const rate = giftLimiter.check(`gift:${auth.user.id}`);
+      if (!rate.allowed) {
+        sendJson(res, 429, { error: '赠送操作过于频繁，请稍后再试' }, { 'Retry-After': String(rate.retryAfterSec) });
+        return true;
+      }
+      const parsed = await readJsonBody(req);
+      if (!parsed.ok) {
+        sendJson(res, parsed.status, { error: parsed.error });
+        return true;
+      }
+      const recipientId = String(parsed.data.recipientId ?? '').trim();
+      if (!UUID_REGEX.test(recipientId)) {
+        sendJson(res, 400, { error: '无效的目标玩家 ID' });
+        return true;
+      }
+      const out = store.sendCardGift(
+        auth.user.id,
+        {
+          recipientId,
+          cardKey: String(parsed.data.cardKey ?? ''),
+          cardWish: Number(parsed.data.cardWish ?? 0),
+          cardName: String(parsed.data.cardName ?? ''),
+          cardTier: Number(parsed.data.cardTier ?? 0),
+          cardScore: Number(parsed.data.cardScore ?? 0),
+          message: typeof parsed.data.message === 'string' ? parsed.data.message : '',
+        },
+        giftLimits,
+      );
+      if (!out.ok) {
+        sendJson(res, out.status, { error: out.error });
+        return true;
+      }
+      realtimeHub?.publishToUser(out.gift.recipientId, 'gift_received', {
+        giftId: out.gift.id,
+        senderId: out.gift.senderId,
+        senderName: out.gift.senderDisplayName,
+        senderAvatarCardKey: out.gift.senderAvatarCardKey,
+        cardKey: out.gift.cardKey,
+        cardName: out.gift.cardName,
+        cardTier: out.gift.cardTier,
+        message: out.gift.message,
+        pendingCount: out.recipientPendingCount,
+      });
+      realtimeHub?.publishToUser(auth.user.id, 'gift_updated', {
+        giftId: out.gift.id,
+        status: out.gift.status,
+      });
+      sendJson(res, 201, { ok: true, gift: out.gift, quota: out.quota });
+      return true;
+    }
+
+    // POST /api/gifts/:id/(claim|decline|cancel)
+    const giftActionMatch = pathname.match(/^\/api\/gifts\/([^/]+)\/(claim|decline|cancel)$/);
+    if (giftActionMatch && method === 'POST') {
+      const auth = store.verifyAuthToken(extractBearerToken(req.headers.authorization), cfg.bootstrapAdminUsernames);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      const giftId = giftActionMatch[1];
+      const action = giftActionMatch[2] as 'claim' | 'decline' | 'cancel';
+      if (!UUID_REGEX.test(giftId)) {
+        sendJson(res, 400, { error: '无效的礼物 ID' });
+        return true;
+      }
+      if (action === 'claim') {
+        const out = store.claimCardGift(auth.user.id, giftId, giftLimits);
+        if (!out.ok) {
+          sendJson(res, out.status, { error: out.error });
+          return true;
+        }
+        realtimeHub?.publishToUser(out.gift.senderId, 'gift_updated', { giftId: out.gift.id, status: 'claimed' });
+        realtimeHub?.publishToUser(auth.user.id, 'gift_updated', {
+          giftId: out.gift.id,
+          status: 'claimed',
+          pendingCount: out.quota.pendingCount,
+        });
+        sendJson(res, 200, out);
+        return true;
+      }
+      if (action === 'decline') {
+        const out = store.declineCardGift(auth.user.id, giftId, giftLimits);
+        if (!out.ok) {
+          sendJson(res, out.status, { error: out.error });
+          return true;
+        }
+        realtimeHub?.publishToUser(out.gift.senderId, 'gift_updated', { giftId: out.gift.id, status: 'declined' });
+        realtimeHub?.publishToUser(auth.user.id, 'gift_updated', {
+          giftId: out.gift.id,
+          status: 'declined',
+          pendingCount: out.quota.pendingCount,
+        });
+        sendJson(res, 200, out);
+        return true;
+      }
+      const out = store.cancelCardGift(auth.user.id, giftId, giftLimits);
+      if (!out.ok) {
+        sendJson(res, out.status, { error: out.error });
+        return true;
+      }
+      realtimeHub?.publishToUser(out.gift.recipientId, 'gift_updated', {
+        giftId: out.gift.id,
+        status: 'cancelled',
+        pendingCount: out.recipientPendingCount,
+      });
+      realtimeHub?.publishToUser(auth.user.id, 'gift_updated', { giftId: out.gift.id, status: 'cancelled' });
+      sendJson(res, 200, { ok: true, gift: out.gift, quota: out.quota });
       return true;
     }
 
@@ -1334,6 +1556,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
 
   return Object.assign(handler, {
     close: () => {
+      realtimeHub?.closeAll();
       sqliteStore?.close();
     },
   });

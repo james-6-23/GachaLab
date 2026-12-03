@@ -8,7 +8,7 @@ services:
     container_name: gachalab
     restart: unless-stopped
     ports:
-      - "${PORT:-3000}:3000"
+      - "${PORT:-28100}:3000"
     environment:
       HOST: "0.0.0.0"
       PORT: "3000"
@@ -19,6 +19,8 @@ services:
       SQLITE_PATH: "/app/data/gachalab.db"
       AUTH_SECRET: "${AUTH_SECRET:-}"
       ADMIN_USERNAMES: "${ADMIN_USERNAMES:-admin}"
+      GIFT_DAILY_SEND_LIMIT: "${GIFT_DAILY_SEND_LIMIT:-5}"
+      GIFT_DAILY_RECEIVE_LIMIT: "${GIFT_DAILY_RECEIVE_LIMIT:-5}"
       SUPABASE_URL: "${SUPABASE_URL:-}"
       SUPABASE_PUBLISHABLE_KEY: "${SUPABASE_PUBLISHABLE_KEY:-}"
       SUPABASE_SECRET_KEY: "${SUPABASE_SECRET_KEY:-}"

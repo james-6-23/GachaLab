@@ -74,6 +74,7 @@ describe('Server Config Loader, .env Parser & Security Redaction', () => {
       auth: false,
       leaderboard: false,
       cloudSave: false,
+      social: false,
       admin: false,
       serverRegister: false,
     });

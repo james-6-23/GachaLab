@@ -13,14 +13,17 @@ import {
   signOutAccount,
   subscribeAuth,
   updatePlayerAvatar,
-  updatePlayerDisplayName,
+  updatePlayerProfileSettings,
 } from '@/cloud/client';
+import { startRealtimeConnection, stopRealtimeConnection } from '@/cloud/realtime';
 import { getCachedRuntimeConfig, loadRuntimeConfig } from '@/cloud/runtimeConfig';
 import {
   attachCloudSaveListener,
   getSyncState,
   pushCloudStateNow,
   reconcileOnSignIn,
+  resetSyncSessionState,
+  setSyncBusyCheckHandler,
   setSyncConflictHandler,
   setSyncReloadUiHandler,
   subscribeSyncState,
@@ -33,6 +36,7 @@ import { invalidatePackMetrics, wakePack } from '@/render/pack3d';
 import { app, byId } from '@/ui/appContext';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { setLang, trNode } from '@/ui/i18nDom';
+import { resetLeaderboardState } from '@/ui/leaderboard';
 import { fitDock, fitTitle } from '@/ui/settings';
 
 const LAST_UID_KEY = 'gachalab-last-uid';
@@ -71,9 +75,46 @@ function syncStatusMeta(): { label: string; tone: string } {
   if (s.status === 'syncing') return { label: '云端同步中…', tone: 'is-syncing' };
   if (s.status === 'banned') return { label: '账号受限', tone: 'is-error' };
   if (s.status === 'error') return { label: '同步失败', tone: 'is-error' };
-  if (s.pendingChanges) return { label: '有未同步变更', tone: 'is-pending' };
+  if (s.pendingChanges) return { label: '待同步变更', tone: 'is-pending' };
   if (s.lastSyncedAt) return { label: `已同步 · ${formatShortTime(s.lastSyncedAt)}`, tone: 'is-ok' };
   return { label: '云端已就绪', tone: 'is-ok' };
+}
+
+function realtimeStatusMeta(): { label: string; tone: string; detail: string } {
+  const s = getSyncState();
+  const channelLabel =
+    s.realtimeTransport === 'sse'
+      ? 'SSE 实时通道'
+      : s.realtimeTransport === 'supabase'
+        ? 'Realtime 实时通道'
+        : '实时通道';
+  const revTag = s.revision ? ` · v${s.revision}` : '';
+  if (s.realtimeStatus === 'connected') {
+    return { label: `${channelLabel}已连接${revTag}`, tone: 'is-live', detail: '跨设备变动与好友赠卡秒级推送' };
+  }
+  if (s.realtimeStatus === 'connecting') {
+    return { label: `${channelLabel}连接中…`, tone: 'is-connecting', detail: '正在建立双向实时同步通道' };
+  }
+  return { label: '等待连接实时通道', tone: 'is-idle', detail: '存档变更仍会自动云端同步' };
+}
+
+function patchOpenAccountSyncWidgets(): void {
+  const modal = document.querySelector('[data-cloud-modal="account"]');
+  if (!modal) return;
+  const meta = syncStatusMeta();
+  const rt = realtimeStatusMeta();
+  const pill = document.getElementById('cloudSyncPill');
+  if (pill) {
+    pill.className = `cloud-sync-pill ${meta.tone}`;
+    pill.textContent = tr(meta.label);
+  }
+  const rtBadge = document.getElementById('cloudRealtimeBadge');
+  if (rtBadge) {
+    rtBadge.className = `cloud-rt-badge ${rt.tone}`;
+    rtBadge.innerHTML = `<i class="cloud-rt-dot" aria-hidden="true"></i><span>${safe(tr(rt.label))}</span>`;
+  }
+  const rtSub = document.getElementById('cloudRealtimeSub');
+  if (rtSub) rtSub.textContent = tr(rt.detail);
 }
 
 function nextLangCode(): 'zh' | 'zh-Hant' | 'en' {
@@ -377,51 +418,117 @@ function accountDialogHtml(statusMsg = '', isError = false): string {
   if (!auth.user || !profile) return authDialogHtml();
 
   const meta = syncStatusMeta();
+  const rt = realtimeStatusMeta();
   const sync = getSyncState();
-  return `<div class="cloud-modal" data-cloud-modal="account">
-    <div class="cloud-account-card">
-      <div class="cloud-account-head">
-        <div class="cloud-account-identity">
-          <div class="px-avatar-frame px-avatar-frame--lg">${renderPixelAvatarSvg(profile.avatarCardKey, profile.username, { alt: profile.displayName })}</div>
-          <div>
-            <strong class="cloud-account-name">${safe(profile.displayName)}</strong>
-            <div class="cloud-account-handle">@${safe(profile.username)}${auth.isAdmin ? ' <span class="cloud-role-badge">管理员</span>' : ''}${profile.leaderboardHidden ? ' <span class="cloud-role-badge is-warn">榜单已隐藏</span>' : ''}</div>
+  const pendingGifts = app.hooks.getPendingGiftCount();
+  const bioLen = (profile.bio ?? '').length;
+
+  return `<div class="cloud-modal cloud-modal--wide" data-cloud-modal="account">
+    <div class="cloud-col cloud-col--left">
+      <div class="cloud-account-card">
+        <div class="cloud-account-head">
+          <div class="cloud-account-identity">
+            <div class="px-avatar-frame px-avatar-frame--lg">${renderPixelAvatarSvg(profile.avatarCardKey, profile.username, { alt: profile.displayName })}</div>
+            <div class="cloud-account-title">
+              <strong class="cloud-account-name">${safe(profile.displayName)}</strong>
+              <div class="cloud-account-handle">@${safe(profile.username)}${auth.isAdmin ? ' <span class="cloud-role-badge">管理员</span>' : ''}${profile.leaderboardHidden ? ' <span class="cloud-role-badge is-warn">榜单已隐藏</span>' : ''}</div>
+              ${profile.bio ? `<p class="cloud-account-bio">${safe(profile.bio)}</p>` : ''}
+            </div>
           </div>
+          <span class="cloud-sync-pill ${meta.tone}" id="cloudSyncPill">${safe(meta.label)}</span>
         </div>
-        <span class="cloud-sync-pill ${meta.tone}">${safe(meta.label)}</span>
+
+        <div class="cloud-rt-box">
+          <div class="cloud-rt-row">
+            <span class="cloud-rt-badge ${rt.tone}" id="cloudRealtimeBadge"><i class="cloud-rt-dot" aria-hidden="true"></i><span>${safe(rt.label)}</span></span>
+          </div>
+          <small class="cloud-rt-sub" id="cloudRealtimeSub">${safe(rt.detail)}</small>
+        </div>
+
+        ${sync.error ? `<p class="cloud-inline-warn">${safe(sync.error)}</p>` : ''}
+
+        <div class="cloud-account-actions">
+          <button type="button" class="cloud-btn" data-account-action="reroll-avatar">🎲 随机换头像</button>
+          <button type="button" class="cloud-btn cloud-btn--primary" data-account-action="sync-now">${icon('refresh')}<span>立即同步</span></button>
+          ${
+            auth.isAdmin && cfg.features.admin
+              ? `<a class="cloud-btn cloud-btn--admin" href="/admin" target="_blank" rel="noopener">${icon('shield')}<span>管理后台</span></a>`
+              : ''
+          }
+          <button type="button" class="cloud-btn cloud-btn--danger" data-account-action="sign-out">${icon('logout')}<span>退出登录</span></button>
+        </div>
       </div>
-      ${sync.error ? `<p class="cloud-inline-warn">${safe(sync.error)}</p>` : ''}
-      <div class="cloud-account-actions">
-        <button type="button" class="cloud-btn" data-account-action="reroll-avatar">🎲 随机换头像</button>
-        <button type="button" class="cloud-btn cloud-btn--primary" data-account-action="sync-now">${icon('refresh')}<span>立即同步云端</span></button>
+
+      <div class="cloud-quick-links">
         ${
-          auth.isAdmin && cfg.features.admin
-            ? `<a class="cloud-btn cloud-btn--admin" href="/admin" target="_blank" rel="noopener">${icon('shield')}<span>管理后台</span></a>`
+          cfg.features.social
+            ? `<button type="button" class="cloud-quick-card" data-account-action="open-inbox">
+                <span class="cloud-quick-ico">${icon('mail')}</span>
+                <span class="cloud-quick-copy">
+                  <strong>我的收件箱</strong>
+                  <small>查看并拆封好友赠送的图鉴</small>
+                </span>
+                ${pendingGifts > 0 ? `<em class="cloud-quick-badge">${number(pendingGifts)} 待领</em>` : '<span class="cloud-quick-arrow">›</span>'}
+              </button>`
             : ''
         }
-        <button type="button" class="cloud-btn cloud-btn--danger" data-account-action="sign-out">${icon('logout')}<span>退出登录</span></button>
+        <button type="button" class="cloud-quick-card" data-account-action="open-archive">
+          <span class="cloud-quick-ico">${icon('book')}</span>
+          <span class="cloud-quick-copy">
+            <strong>我的历史档案</strong>
+            <small>欧气统计、馆藏之最与收藏画像</small>
+          </span>
+          <span class="cloud-quick-arrow">›</span>
+        </button>
       </div>
     </div>
 
-    <form class="cloud-section-form" id="cloudNicknameForm">
-      <h4>修改玩家昵称</h4>
-      <div class="cloud-inline-row">
-        <input type="text" name="displayName" maxlength="24" value="${safe(profile.displayName)}" placeholder="输入新昵称" required>
-        <button type="submit" class="cloud-btn">保存昵称</button>
-      </div>
-    </form>
+    <div class="cloud-col cloud-col--right">
+      <form class="cloud-section-card" id="cloudProfileForm">
+        <h4>个人资料与社交隐私</h4>
+        <label class="cloud-field">
+          <span>玩家昵称 <small>（最多 24 字）</small></span>
+          <input type="text" name="displayName" maxlength="24" value="${safe(profile.displayName)}" placeholder="输入新昵称" required>
+        </label>
+        <label class="cloud-field">
+          <span>个性签名 <small id="cloudBioCount">（${bioLen}/120）</small></span>
+          <textarea name="bio" rows="2" maxlength="120" placeholder="写一句给其他史官看的话，例如：欢迎来互赠缺卡！">${safe(profile.bio ?? '')}</textarea>
+        </label>
+        <div class="cloud-switch-list">
+          <label class="cloud-switch-row">
+            <span>
+              <strong>公开我的图鉴给其他玩家</strong>
+              <small>开启后，其他玩家可在你的档案中浏览已收录卡片</small>
+            </span>
+            <input type="checkbox" class="cloud-switch" name="archivePublic" ${profile.archivePublic ? 'checked' : ''}>
+          </label>
+          <label class="cloud-switch-row">
+            <span>
+              <strong>允许好友给我送图鉴</strong>
+              <small>开启后，其他玩家可每日向你的收件箱赠送你未收录的卡</small>
+            </span>
+            <input type="checkbox" class="cloud-switch" name="acceptGifts" ${profile.acceptGifts ? 'checked' : ''}>
+          </label>
+        </div>
+        <div class="cloud-form-foot">
+          <button type="submit" class="cloud-btn cloud-btn--primary">保存资料与隐私</button>
+        </div>
+      </form>
 
-    <form class="cloud-section-form" id="cloudPasswordForm">
-      <h4>修改登录密码</h4>
-      <div class="cloud-pass-grid">
-        <input type="password" name="currentPassword" minlength="6" maxlength="128" autocomplete="current-password" placeholder="当前密码" required>
-        <input type="password" name="newPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="新密码（至少 6 位）" required>
-        <input type="password" name="confirmPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="再次输入新密码" required>
-      </div>
-      <button type="submit" class="cloud-btn">更新密码</button>
-    </form>
+      <form class="cloud-section-card" id="cloudPasswordForm">
+        <h4>修改登录密码</h4>
+        <div class="cloud-pass-grid cloud-pass-grid--compact">
+          <input type="password" name="currentPassword" minlength="6" maxlength="128" autocomplete="current-password" placeholder="当前密码" required>
+          <input type="password" name="newPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="新密码（至少 6 位）" required>
+          <input type="password" name="confirmPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="确认新密码" required>
+        </div>
+        <div class="cloud-form-foot">
+          <button type="submit" class="cloud-btn">更新登录密码</button>
+        </div>
+      </form>
 
-    <p class="cloud-msg${isError ? ' is-error' : statusMsg ? ' is-ok' : ''}" id="cloudAccountMsg" role="status">${safe(statusMsg)}</p>
+      <p class="cloud-msg${isError ? ' is-error' : statusMsg ? ' is-ok' : ''}" id="cloudAccountMsg" role="status">${safe(statusMsg)}</p>
+    </div>
   </div>`;
 }
 
@@ -432,7 +539,11 @@ export function showAccountDialog(initialTab?: 'login' | 'register'): void {
   const auth = getAuthState();
   sfx('nav');
   if (auth.user && auth.profile) {
-    openDialog('我的云端账号', accountDialogHtml());
+    openDialog('我的云端账号', accountDialogHtml(), null, {
+      size: 'wide',
+      kind: 'account',
+      headerExtra: `<span class="dialog-head-pill">@${safe(auth.profile.username)}</span>`,
+    });
   } else {
     openDialog(authTab === 'register' ? '注册玩家账号' : '登录玩家账号', authDialogHtml());
   }
@@ -539,9 +650,14 @@ async function completeSignInFlow(): Promise<void> {
   if (uid) writeLastUid(uid);
 
   hideAuthGate();
+  resetLeaderboardState();
+  if (app.screen !== 'home') app.hooks.show('home');
   renderAccountButton();
   await reconcileOnSignIn();
   refreshGameUiAfterCloudLoad();
+  app.hooks.fitDock();
+  startRealtimeConnection();
+  app.hooks.refreshInboxState();
 }
 
 export function bindAccountEvents(): void {
@@ -694,6 +810,16 @@ export function bindAccountEvents(): void {
     }
 
     const accAction = target.closest<HTMLElement>('[data-account-action]')?.dataset.accountAction;
+    if (accAction === 'open-inbox') {
+      app.hooks.openInbox('pending');
+      return;
+    }
+
+    if (accAction === 'open-archive') {
+      app.hooks.showArchiveProfile();
+      return;
+    }
+
     if (accAction === 'reroll-avatar') {
       sfx('tick');
       const nextKey = generateRandomAvatarSeed();
@@ -731,11 +857,16 @@ export function bindAccountEvents(): void {
       try {
         await pushCloudStateNow();
       } catch {}
+      stopRealtimeConnection();
+      resetSyncSessionState();
       await signOutAccount();
       clearCardMetaCache();
       resetSaveData({ silent: true });
+      resetLeaderboardState();
       writeLastUid(null);
+      app.hooks.show('home');
       refreshGameUiAfterCloudLoad();
+      app.hooks.refreshInboxState();
       getDialog().close();
       renderAccountButton();
       if (getCachedRuntimeConfig().features.auth) {
@@ -813,15 +944,23 @@ export function bindAccountEvents(): void {
       return;
     }
 
-    if (form.id === 'cloudNicknameForm') {
+    if (form.id === 'cloudProfileForm') {
       event.preventDefault();
       const fd = new FormData(form);
       const nextName = String(fd.get('displayName') ?? '');
-      const res = await updatePlayerDisplayName(nextName);
+      const nextBio = String(fd.get('bio') ?? '');
+      const archivePublic = form.querySelector<HTMLInputElement>('input[name="archivePublic"]')?.checked ?? true;
+      const acceptGifts = form.querySelector<HTMLInputElement>('input[name="acceptGifts"]')?.checked ?? true;
+      const res = await updatePlayerProfileSettings({
+        displayName: nextName,
+        bio: nextBio,
+        archivePublic,
+        acceptGifts,
+      });
       if (res.ok) {
         sfx('tick');
         renderAccountButton();
-        dialogBody.innerHTML = accountDialogHtml('昵称已更新 ✓', false);
+        dialogBody.innerHTML = accountDialogHtml('个人资料与隐私设置已实时保存 ✓', false);
         if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
       } else {
         sfx('softDeny');
@@ -857,6 +996,14 @@ export function bindAccountEvents(): void {
     }
   });
 
+  dialogBody.addEventListener('input', (event) => {
+    const target = event.target as HTMLElement;
+    if (target.matches('#cloudProfileForm textarea[name="bio"]')) {
+      const counter = document.getElementById('cloudBioCount');
+      if (counter) counter.textContent = `（${(target as HTMLTextAreaElement).value.length}/120）`;
+    }
+  });
+
   document.addEventListener('langchange', () => {
     renderAccountButton();
     if (document.body.classList.contains('auth-gated')) renderAuthGate();
@@ -885,11 +1032,13 @@ export async function initCloudFeature(): Promise<void> {
 
   setSyncConflictHandler(showSyncConflictDialog);
   setSyncReloadUiHandler(refreshGameUiAfterCloudLoad);
+  setSyncBusyCheckHandler(() => app.opening || app.batchOpening || app.chestBusy);
   attachCloudSaveListener();
 
   subscribeAuth((state) => {
     renderAccountButton();
     if (state.ready && !state.user && cfg.features.auth) {
+      stopRealtimeConnection();
       if (!document.body.classList.contains('auth-gated')) showAuthGate('login');
     } else if (state.user) {
       hideAuthGate();
@@ -898,6 +1047,7 @@ export async function initCloudFeature(): Promise<void> {
   });
   subscribeSyncState(() => {
     renderAccountButton();
+    patchOpenAccountSyncWidgets();
   });
 
   await initCloudClient(cfg);
@@ -909,6 +1059,8 @@ export async function initCloudFeature(): Promise<void> {
     hideAuthGate();
     void reconcileOnSignIn().then(() => {
       renderAccountButton();
+      startRealtimeConnection();
+      app.hooks.refreshInboxState();
     });
   } else {
     showAuthGate('login');

@@ -15,8 +15,13 @@ export interface PublicRuntimeConfig {
     auth: boolean;
     leaderboard: boolean;
     cloudSave: boolean;
+    social: boolean;
     admin: boolean;
     serverRegister: boolean;
+  };
+  social: {
+    dailySendLimit: number;
+    dailyReceiveLimit: number;
   };
 }
 
@@ -29,8 +34,13 @@ export const STANDALONE_CONFIG: PublicRuntimeConfig = {
     auth: false,
     leaderboard: false,
     cloudSave: false,
+    social: false,
     admin: false,
     serverRegister: false,
+  },
+  social: {
+    dailySendLimit: 5,
+    dailyReceiveLimit: 5,
   },
 };
 
@@ -41,12 +51,22 @@ function cleanStr(v: unknown): string | null {
   return typeof v === 'string' && v.trim().length > 0 ? v.trim() : null;
 }
 
+function parseLimit(v: unknown, fallback = 5): number {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(1, Math.min(50, Math.trunc(n)));
+}
+
 function parsePublicPayload(raw: any): PublicRuntimeConfig | null {
   if (!raw || typeof raw !== 'object') return null;
 
   const authEmailDomain = sanitizeEmailDomain(
     cleanStr(raw.authEmailDomain) ?? cleanStr(raw.auth?.emailDomain) ?? DEFAULT_AUTH_EMAIL_DOMAIN,
   );
+  const social = {
+    dailySendLimit: parseLimit(raw.social?.dailySendLimit, 5),
+    dailyReceiveLimit: parseLimit(raw.social?.dailyReceiveLimit, 5),
+  };
 
   // Built-in SQLite server backend (zero external DB config required)
   if (raw.backend === 'sqlite') {
@@ -59,9 +79,11 @@ function parsePublicPayload(raw: any): PublicRuntimeConfig | null {
         auth: true,
         leaderboard: true,
         cloudSave: true,
+        social: true,
         admin: true,
         serverRegister: true,
       },
+      social,
     };
   }
 
@@ -74,6 +96,7 @@ function parsePublicPayload(raw: any): PublicRuntimeConfig | null {
     return {
       ...STANDALONE_CONFIG,
       authEmailDomain,
+      social,
     };
   }
 
@@ -87,9 +110,11 @@ function parsePublicPayload(raw: any): PublicRuntimeConfig | null {
       auth: true,
       leaderboard: true,
       cloudSave: true,
+      social: true,
       admin: isFull,
       serverRegister: raw.features?.serverRegister === true,
     },
+    social,
   };
 }
 
@@ -130,8 +155,13 @@ function readBuildEnvConfig(): PublicRuntimeConfig | null {
       auth: true,
       leaderboard: true,
       cloudSave: true,
+      social: true,
       admin: false,
       serverRegister: false,
+    },
+    social: {
+      dailySendLimit: parseLimit(env.VITE_GIFT_DAILY_SEND_LIMIT, 5),
+      dailyReceiveLimit: parseLimit(env.VITE_GIFT_DAILY_RECEIVE_LIMIT, 5),
     },
   };
 }
