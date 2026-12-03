@@ -29,6 +29,7 @@ import { renderEmptyState } from '@/ui/components';
 import { trNode } from '@/ui/i18nDom';
 import { flyPacksToOpen, packVisualTier } from '@/ui/packTransfer';
 import { renderPerson } from '@/ui/cardView';
+import { mainViewport, tabScroll } from '@/ui/views';
 
 export type BinderMode = 'cards' | 'famous' | 'themes' | 'timeline' | 'map';
 
@@ -561,6 +562,8 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
       atlasState.famousFilter = 'all';
       atlasState.famousPage = 0;
       rerenderBinder();
+      mainViewport.scrollTop = 0;
+      tabScroll.binder = 0;
       return;
     }
 
@@ -568,6 +571,8 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
       sfx('nav');
       atlasState.chapterId = null;
       rerenderBinder();
+      mainViewport.scrollTop = 0;
+      tabScroll.binder = 0;
       return;
     }
 
@@ -582,9 +587,16 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
 
     const fPage = target.closest<HTMLButtonElement>('[data-famous-page]');
     if (fPage && !fPage.disabled) {
+      const dir = fPage.dataset.famousPage!;
       sfx('tick');
-      atlasState.famousPage = Math.max(0, atlasState.famousPage + Number(fPage.dataset.famousPage));
+      atlasState.famousPage = Math.max(0, atlasState.famousPage + Number(dir));
       rerenderBinder();
+      mainViewport.scrollTop = 0;
+      tabScroll.binder = 0;
+      const nextBtn =
+        container.querySelector<HTMLButtonElement>(`[data-famous-page="${dir}"]:not([disabled])`) ??
+        container.querySelector<HTMLButtonElement>('[data-famous-page]:not([disabled])');
+      nextBtn?.focus({ preventScroll: true });
       return;
     }
 
@@ -594,6 +606,8 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
       atlasState.timelineEra = eraBtn.dataset.tlEra as EraId;
       atlasState.timelineLimit = TIMELINE_BATCH_SIZE;
       rerenderBinder();
+      mainViewport.scrollTop = 0;
+      tabScroll.binder = 0;
       return;
     }
 
@@ -607,10 +621,15 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
     const mapRegionEl = target.closest<HTMLElement>('[data-map-region]');
     if (mapRegionEl) {
       const nextRegion = mapRegionEl.dataset.mapRegion!;
+      const isChip = mapRegionEl.classList.contains('wmap-chip');
       if (atlasState.mapRegion !== nextRegion) {
         sfx('tick', 0, null, { pan: panFromElement(mapRegionEl) });
         atlasState.mapRegion = nextRegion;
         rerenderBinder();
+        const selector = isChip
+          ? `.wmap-chip[data-map-region="${CSS.escape(nextRegion)}"]`
+          : `[data-map-region="${CSS.escape(nextRegion)}"]`;
+        container.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
       }
       return;
     }
@@ -622,6 +641,8 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
       app.binderMode = 'cards';
       app.binderPage = 0;
       rerenderBinder();
+      mainViewport.scrollTop = 0;
+      tabScroll.binder = 0;
       return;
     }
 
@@ -634,15 +655,40 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
   });
 
   container.addEventListener('keydown', (event) => {
+    const targetEl = event.target as Element;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const chip = targetEl.closest<HTMLElement>('.wmap-chip[data-map-region]');
+      if (chip) {
+        const chips = Array.from(container.querySelectorAll<HTMLElement>('.wmap-chip[data-map-region]'));
+        const idx = chips.indexOf(chip);
+        if (idx >= 0 && chips.length > 1) {
+          event.preventDefault();
+          const next = chips[(idx + (event.key === 'ArrowRight' ? 1 : -1) + chips.length) % chips.length];
+          const nextRegion = next.dataset.mapRegion!;
+          sfx('tick', 0, null, { pan: panFromElement(next) });
+          atlasState.mapRegion = nextRegion;
+          rerenderBinder();
+          container
+            .querySelector<HTMLElement>(`.wmap-chip[data-map-region="${CSS.escape(nextRegion)}"]`)
+            ?.focus({ preventScroll: true });
+        }
+        return;
+      }
+    }
     if (event.key !== 'Enter' && event.key !== ' ') return;
-    const regionEl = (event.target as Element).closest<HTMLElement>('[data-map-region]');
+    const regionEl = targetEl.closest<HTMLElement>('[data-map-region]');
     if (!regionEl) return;
     event.preventDefault();
     const nextRegion = regionEl.dataset.mapRegion!;
+    const isChip = regionEl.classList.contains('wmap-chip');
     if (atlasState.mapRegion !== nextRegion) {
       sfx('tick', 0, null, { pan: panFromElement(regionEl) });
       atlasState.mapRegion = nextRegion;
       rerenderBinder();
+      const selector = isChip
+        ? `.wmap-chip[data-map-region="${CSS.escape(nextRegion)}"]`
+        : `[data-map-region="${CSS.escape(nextRegion)}"]`;
+      container.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
     }
   });
 }

@@ -357,7 +357,7 @@ export function renderPerson(
     : source === 'binder'
       ? '返回图鉴'
       : source === 'spread'
-        ? '返回平铺'
+        ? '返回总览'
         : source === 'social'
           ? '返回对方档案'
           : source === 'gift'
@@ -366,7 +366,7 @@ export function renderPerson(
   updateAgain(source);
   const giftBanner = document.getElementById('giftFromBanner');
   if (giftBanner) {
-    if (source === 'gift' && app.giftFromMeta) {
+    if (source === 'gift' && app.giftFromMeta && !app.cardHistory.length) {
       const gm = app.giftFromMeta;
       giftBanner.innerHTML = `<span class="px-avatar-frame px-avatar-frame--xs">${renderPixelAvatarSvg(gm.senderAvatarKey, gm.senderName, { alt: gm.senderName })}</span><span class="gfb-text"><strong>来自 ${safe(gm.senderName)} 的赠礼</strong>${gm.message ? `<em>「${safe(gm.message)}」</em>` : ''}</span>`;
       giftBanner.hidden = false;
@@ -377,13 +377,20 @@ export function renderPerson(
       if (source !== 'gift') app.giftFromMeta = null;
     }
   }
-  ctaRow.hidden = source === 'binder' || source === 'gift' || source === 'spread' || source === 'social' || app.batchOpening;
+  ctaRow.hidden =
+    source === 'binder' ||
+    source === 'gift' ||
+    source === 'spread' ||
+    source === 'social' ||
+    app.batchOpening ||
+    app.cardHistory.length > 0;
   card.inert = app.batchOpening;
   const favBtn = byId('favoriteButton') as HTMLButtonElement;
   favBtn.disabled = app.batchOpening || source === 'social';
   favBtn.hidden = source === 'social';
   const pKey = personKey(p);
-  const showShareRow = (source === 'binder' || source === 'spread') && !isNamesakeCard(pKey);
+  const showShareRow =
+    (source === 'binder' || source === 'spread' || (source === 'home' && !app.batchOpening)) && !isNamesakeCard(pKey);
   byId('shareRow').hidden = !showShareRow;
   const sendFriendBtn = document.getElementById('sendFriendButton') as HTMLButtonElement | null;
   if (sendFriendBtn) {
@@ -510,13 +517,15 @@ function resetTilt(): void {
   restTimer = setTimeout(() => card.classList.remove('rest'), 460);
 }
 
-function canAdvanceResult(): boolean {
+export function canAdvanceResult(): boolean {
   return (
     app.screen === 'result' &&
     !app.hooks.isSpreadActive() &&
     app.resultSource !== 'binder' &&
     app.resultSource !== 'spread' &&
     app.resultSource !== 'social' &&
+    app.resultSource !== 'gift' &&
+    app.cardHistory.length === 0 &&
     !app.batchOpening &&
     !getDialog().open &&
     !ctaRow.classList.contains('waiting') &&
@@ -650,7 +659,10 @@ export function bindCardViewEvents(showBinderFn: () => void): void {
     const key = item.dataset.openContemporary!;
     if (app.viewed) app.cardHistory.push(app.viewed);
     sfx('timeJump', 1, null, { pan: panFromElement(item) });
-    const keepSource = app.resultSource === 'binder' || app.resultSource === 'spread' ? app.resultSource : 'home';
+    const keepSource =
+      app.resultSource === 'binder' || app.resultSource === 'spread' || app.resultSource === 'gift'
+        ? app.resultSource
+        : 'home';
     renderPerson(loadCollectedPerson(key), keepSource, false, null, true);
   });
   byId('sendFriendButton')?.addEventListener('click', () => {

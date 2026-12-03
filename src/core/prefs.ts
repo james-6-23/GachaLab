@@ -13,6 +13,8 @@ export interface UserPrefs {
   fastTipSeen: boolean;
   /** Whether the procedural background music track is enabled. */
   music: boolean;
+  /** Whether sound effects are enabled (device-local preference). */
+  sound: boolean;
 }
 
 const PREFS_KEY = 'gachalab-prefs-1';
@@ -25,6 +27,7 @@ const DEFAULT_PREFS: UserPrefs = {
   skipCount: 0,
   fastTipSeen: false,
   music: true,
+  sound: true,
 };
 
 function loadPrefs(): UserPrefs {
@@ -45,6 +48,7 @@ function loadPrefs(): UserPrefs {
       skipCount: Number.isInteger(parsed.skipCount) && parsed.skipCount >= 0 ? parsed.skipCount : DEFAULT_PREFS.skipCount,
       fastTipSeen: typeof parsed.fastTipSeen === 'boolean' ? parsed.fastTipSeen : DEFAULT_PREFS.fastTipSeen,
       music: typeof parsed.music === 'boolean' ? parsed.music : DEFAULT_PREFS.music,
+      sound: typeof parsed.sound === 'boolean' ? parsed.sound : DEFAULT_PREFS.sound,
     };
   } catch {
     return { ...DEFAULT_PREFS };

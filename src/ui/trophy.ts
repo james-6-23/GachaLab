@@ -243,7 +243,7 @@ export function renderTrophies(states: TrophyState[] = computeTrophyStates(save,
       const nextGrade = !s.done ? stepGrade(track, s.level) : -1;
       const nextExp = nextGrade >= 0 ? (LEVEL_CHARGE[nextGrade] ?? 0) : 0;
       const expTag = nextExp > 0 ? `<span class="t-exp-pill">exp+${nextExp}</span>` : '';
-      return `<div class="trophy-row${s.done ? ' done' : ''}${s.reached ? '' : ' none'}" style="--i:${Math.min(i, 14)}">${cupIcon(stepGrade(track, s.reached - 1))}<div class="t-main"><div class="t-head"><b>${track.name}</b><span class="t-pips">${pips}</span>${expTag}</div><div class="t-goal">${track.goal(s.target)}</div>${s.done ? '' : `<div class="t-bar"><i style="width:${Math.round(s.ratio * 100)}%"></i></div>`}</div>${s.done ? '' : `<span class="t-num">${number(Math.min(s.value, s.target))}/${number(s.target)}</span>`}</div>`;
+      return `<div class="trophy-row${s.done ? ' done' : ''}${s.reached ? '' : ' none'}" role="listitem" style="--i:${Math.min(i, 14)}">${cupIcon(stepGrade(track, s.reached - 1))}<div class="t-main"><div class="t-head"><b>${track.name}</b><span class="t-pips">${pips}</span>${expTag}</div><div class="t-goal">${track.goal(s.target)}</div>${s.done ? '' : `<div class="t-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${s.target}" aria-valuenow="${Math.min(s.value, s.target)}" aria-label="${track.name}"><i style="width:${Math.round(s.ratio * 100)}%"></i></div>`}</div>${s.done ? '' : `<span class="t-num">${number(Math.min(s.value, s.target))}/${number(s.target)}</span>`}</div>`;
     })
     .join('');
   if (getLang() !== 'zh') trNode(listEl);

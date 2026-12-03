@@ -377,17 +377,18 @@ body[data-screen='result'][data-result-mode='spread'] #frame > main {
   align-items: center;
   overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior-y: contain;
   -webkit-overflow-scrolling: touch;
-  padding: 12px 16px 28px;
+  padding: 6px 16px 28px;
 }
 
-/* Safe vertical centering via margin: auto 0 (centers short spreads; starts cleanly at top when scrollable!) */
+/* Top-anchored spread container so .spread-bar stays pinned near the topbar and never jumps as actions/banners toggle */
 #resultView.is-spread {
   flex: 0 0 auto;
   width: 100%;
   max-width: 1280px;
-  margin: auto 0;
+  margin: 0;
   padding-bottom: max(18px, env(safe-area-inset-bottom));
 }
 
@@ -405,6 +406,7 @@ body[data-screen='result'][data-result-mode='spread'] #frame > main {
   align-items: center;
   justify-content: space-between;
   gap: 10px 14px;
+  min-height: 61px;
   padding: 11px 16px;
   border: var(--toy-border);
   border-radius: 22px;
@@ -420,6 +422,7 @@ body[data-screen='result'][data-result-mode='spread'] #frame > main {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  min-height: 34px;
   gap: 8px 10px;
 }
 
@@ -576,8 +579,8 @@ body[data-screen='result'][data-result-mode='spread'] #frame > main {
     position: relative;
     top: auto;
     right: auto;
-    height: 64px;
-    padding: 14px 28px 6px;
+    height: 54px;
+    padding: 12px 28px 4px;
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -585,11 +588,11 @@ body[data-screen='result'][data-result-mode='spread'] #frame > main {
   }
 
   body[data-screen='result'][data-result-mode='spread'] #frame > main {
-    padding: 10px 32px 32px;
+    padding: 6px 32px 32px;
     scrollbar-width: thin;
     scrollbar-color: #221b2528 transparent;
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 10px, #000 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 6px, #000 100%);
   }
 
   body[data-screen='result'][data-result-mode='spread'] #frame > main::-webkit-scrollbar {

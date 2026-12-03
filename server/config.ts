@@ -10,6 +10,7 @@ import {
 export type RuntimeMode = 'standalone' | 'online' | 'full';
 export type DatabaseBackend = 'none' | 'sqlite' | 'supabase';
 export type DatabaseDriverOption = 'auto' | 'sqlite' | 'supabase' | 'none';
+export type TrustProxyOption = 'auto' | 'true' | 'false';
 
 export interface PublicRuntimeConfig {
   mode: RuntimeMode;
@@ -50,6 +51,7 @@ export interface ServerConfig {
   bootstrapAdminUsernames: string[];
   dailySendLimit: number;
   dailyReceiveLimit: number;
+  trustProxy: TrustProxyOption;
   mode: RuntimeMode;
 }
 
@@ -111,6 +113,13 @@ function parseLimit(raw: string | number | undefined | null, fallback: number): 
   const n = Number(raw);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(1, Math.min(50, Math.trunc(n)));
+}
+
+function parseTrustProxy(raw: string | null): TrustProxyOption {
+  const v = (raw ?? '').trim().toLowerCase();
+  if (v === 'true' || v === '1' || v === 'yes' || v === 'always') return 'true';
+  if (v === 'false' || v === '0' || v === 'no' || v === 'never') return 'false';
+  return 'auto';
 }
 
 function parseAdminUsernames(envRaw: string | undefined, fileList: unknown): string[] {
@@ -264,6 +273,7 @@ export function loadServerConfig(options: LoadConfigOptions = {}): ServerConfig 
   const bootstrapAdminUsernames = parseAdminUsernames(env.ADMIN_USERNAMES, fileCfg.admin?.bootstrapUsernames);
   const dailySendLimit = parseLimit(env.GIFT_DAILY_SEND_LIMIT ?? fileCfg.social?.dailySendLimit, 5);
   const dailyReceiveLimit = parseLimit(env.GIFT_DAILY_RECEIVE_LIMIT ?? fileCfg.social?.dailyReceiveLimit, 5);
+  const trustProxy = parseTrustProxy(cleanString(env.TRUST_PROXY));
 
   const hasSupabasePublic = Boolean(supabaseUrl && supabasePublishableKey);
 
@@ -315,6 +325,7 @@ export function loadServerConfig(options: LoadConfigOptions = {}): ServerConfig 
     bootstrapAdminUsernames,
     dailySendLimit,
     dailyReceiveLimit,
+    trustProxy,
     mode,
   };
 }

@@ -102,23 +102,24 @@ export function show(target: ScreenName): void {
 
 export function updateSound(): void {
   const button = byId('soundButton');
-  const label = save.sound ? '关闭音效' : '开启音效';
+  const tip = save.sound ? '关闭音效' : '开启音效';
   button.innerHTML = icon(save.sound ? 'sound' : 'mute');
   button.classList.toggle('is-muted', !save.sound);
-  button.setAttribute('aria-label', label);
-  button.title = label;
+  button.setAttribute('aria-pressed', String(save.sound));
+  button.setAttribute('aria-label', '游戏音效');
+  button.title = tip;
 }
 
 export function updateMusic(): void {
   const button = document.getElementById('musicButton');
   if (!button) return;
-  const label = prefs.music ? '关闭音乐' : '开启音乐';
+  const tip = prefs.music ? '关闭音乐' : '开启音乐';
   button.innerHTML = icon(prefs.music ? 'music' : 'musicOff');
   button.classList.toggle('is-playing', prefs.music);
   button.classList.toggle('is-muted', !prefs.music);
   button.setAttribute('aria-pressed', String(prefs.music));
-  button.setAttribute('aria-label', label);
-  button.title = label;
+  button.setAttribute('aria-label', '背景音乐');
+  button.title = tip;
 }
 
 let freshTimer: any = 0;
@@ -155,7 +156,7 @@ export function counters(): void {
 }
 
 export function updateFavoriteButton(button: Element, active: boolean): void {
-  const label = active ? '取消收藏' : '收藏档案';
+  const label = active ? '取消收藏' : '收藏此卡';
   button.setAttribute('aria-pressed', String(active));
   button.setAttribute('aria-label', label);
   (button as HTMLElement).title = label;
@@ -204,11 +205,13 @@ export function bindGlobalViewControls(): void {
   });
 
   byId('soundButton').addEventListener('click', () => {
-    save.sound = !save.sound;
+    const next = !save.sound;
+    save.sound = next;
+    savePrefs({ sound: next });
     storeSave();
     updateSound();
     counters();
-    if (save.sound) sfx('tick');
+    if (next) sfx('tick');
     else suspendAudio();
   });
 

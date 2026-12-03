@@ -196,11 +196,19 @@ async function connectSqliteSse(uid: string): Promise<void> {
 function scheduleSqliteReconnect(uid: string): void {
   if (stopped || activeUserId !== uid) return;
   clearTimers();
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    setRealtimeConnectionState('disconnected', 'sse');
+    return;
+  }
   const delays = [1200, 2500, 5000, 10000, 15000];
   const wait = delays[Math.min(reconnectAttempt, delays.length - 1)];
   reconnectAttempt++;
   reconnectTimer = setTimeout(() => {
     reconnectTimer = null;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setRealtimeConnectionState('disconnected', 'sse');
+      return;
+    }
     void connectSqliteSse(uid);
   }, wait);
 }
@@ -233,15 +241,35 @@ function connectSupabaseRealtime(uid: string): void {
       { event: 'INSERT', schema: 'public', table: 'card_gifts', filter: `recipient_id=eq.${uid}` },
       (payload) => {
         const row = (payload.new as any) ?? {};
-        emitGiftEvent({
-          type: 'received',
-          giftId: row.id,
-          senderId: row.sender_id,
-          cardKey: row.card_key,
-          cardName: row.card_name,
-          cardTier: typeof row.card_tier === 'number' ? row.card_tier : 0,
-          message: row.message ?? '',
-        });
+        const emitEnriched = async () => {
+          let senderName: string | undefined;
+          let senderAvatarCardKey: string | null = null;
+          if (row.sender_id) {
+            try {
+              const { data: senderProf } = await sb
+                .from('profiles')
+                .select('display_name, username, avatar_card_key')
+                .eq('id', row.sender_id)
+                .maybeSingle();
+              if (senderProf) {
+                senderName = (senderProf.display_name || senderProf.username) as string;
+                senderAvatarCardKey = (senderProf.avatar_card_key as string | null) ?? null;
+              }
+            } catch {}
+          }
+          emitGiftEvent({
+            type: 'received',
+            giftId: row.id,
+            senderId: row.sender_id,
+            senderName,
+            senderAvatarCardKey,
+            cardKey: row.card_key,
+            cardName: row.card_name,
+            cardTier: typeof row.card_tier === 'number' ? row.card_tier : 0,
+            message: row.message ?? '',
+          });
+        };
+        void emitEnriched();
       },
     )
     .on(
@@ -279,6 +307,34 @@ function connectSupabaseRealtime(uid: string): void {
   supabaseChannel = channel;
 }
 
+let networkListenersBound = false;
+
+function bindNetworkListeners(): void {
+  if (networkListenersBound || typeof window === 'undefined') return;
+  networkListenersBound = true;
+  window.addEventListener('offline', () => {
+    clearTimers();
+    if (sseSource) {
+      try {
+        sseSource.close();
+      } catch {}
+      sseSource = null;
+    }
+    if (!stopped && activeUserId) {
+      const cfg = getCachedRuntimeConfig();
+      if (cfg.backend === 'sqlite') setRealtimeConnectionState('disconnected', 'sse');
+    }
+  });
+  window.addEventListener('online', () => {
+    if (stopped || !activeUserId) return;
+    const cfg = getCachedRuntimeConfig();
+    if (cfg.backend === 'sqlite' && !sseSource) {
+      reconnectAttempt = 0;
+      void connectSqliteSse(activeUserId);
+    }
+  });
+}
+
 export function startRealtimeConnection(): void {
   const cfg = getCachedRuntimeConfig();
   const auth = getAuthState();
@@ -287,6 +343,7 @@ export function startRealtimeConnection(): void {
     return;
   }
 
+  bindNetworkListeners();
   const uid = auth.user.id;
   if (!stopped && activeUserId === uid && (sseSource || supabaseChannel)) {
     return;

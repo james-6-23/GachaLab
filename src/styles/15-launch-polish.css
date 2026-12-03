@@ -1,0 +1,797 @@
+/* ==========================================================================
+   15 · Pre-Launch Polish: Mobile Topbar/Dock/Auth-Gate, Gift Ceremony FX,
+        Modern Dialog Transitions, Pixel Sharpness, WCAG AA Contrast & A11y
+   ========================================================================== */
+
+/* ---------- 1. Screen-reader utility & interactive counter button ---------- */
+.sr-only {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip-path: inset(50%) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+.backup-file-label:has(:focus-visible) {
+  outline: 2.5px solid var(--toy-ink, #312144);
+  outline-offset: 2px;
+}
+
+.home-foot button.counter {
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 4px 6px;
+  margin: 0;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.home-foot button.counter:focus-visible {
+  outline: 2px solid var(--toy-ink, #312144);
+  outline-offset: 2px;
+}
+
+/* ---------- 2. P0 Mobile Topbar, Safe Areas & Bottom Dock 6-Tab Layout ---------- */
+@media (max-width: 959px) {
+  .topbar {
+    height: auto !important;
+    min-height: calc(46px + env(safe-area-inset-top, 0px)) !important;
+    padding: max(6px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 4px
+      max(10px, env(safe-area-inset-left, 0px)) !important;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-shrink: 0;
+  }
+
+  .topbar .tools {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 5px;
+    max-width: 100%;
+  }
+
+  /* Avoid duplicate Settings trigger on mobile (#dockSettingsButton lives in footer dock) */
+  .topbar #settingsButton {
+    display: none !important;
+  }
+
+  .topbar .speed-pill {
+    padding-inline: 8px 9px;
+    font-size: 11px;
+    height: 32px;
+  }
+
+  .topbar .account-pill {
+    max-width: 122px;
+    height: 32px;
+    padding: 0 8px 0 4px;
+    font-size: 11.5px;
+  }
+
+  .topbar .account-pill-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .topbar #inboxButton,
+  .topbar #musicButton,
+  .topbar #soundButton {
+    width: 32px;
+    height: 32px;
+    flex: none;
+  }
+
+  .topbar .fast-tip {
+    position: fixed !important;
+    top: calc(48px + env(safe-area-inset-top, 0px)) !important;
+    left: 10px !important;
+    right: 10px !important;
+    transform: none !important;
+    max-width: calc(100vw - 20px);
+    white-space: normal !important;
+    justify-content: space-between;
+  }
+
+  .frame {
+    padding-left: max(14px, env(safe-area-inset-left, 0px));
+    padding-right: max(14px, env(safe-area-inset-right, 0px));
+  }
+
+  .shared-dock {
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
+  }
+
+  /* Single-row mobile dock for 5 or 6 tabs: stack icon cleanly above compact label */
+  .shared-dock .home-entries[data-count='5'] .entry,
+  .shared-dock .home-entries[data-count='6'] .entry {
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 2px;
+    height: auto;
+    min-height: 46px;
+    padding: 5px 2px 4px;
+    font-size: 10.5px;
+    line-height: 1.1;
+  }
+
+  .shared-dock .home-entries[data-count='6'] .entry {
+    font-size: 10px;
+  }
+
+  .shared-dock .home-entries[data-count='5'] .entry-icon,
+  .shared-dock .home-entries[data-count='5'] .entry-icon svg,
+  .shared-dock .home-entries[data-count='6'] .entry-icon,
+  .shared-dock .home-entries[data-count='6'] .entry-icon svg {
+    width: 19px;
+    height: 19px;
+  }
+}
+
+@media (max-width: 375px) {
+  .topbar .speed-pill #fastModePillLabel {
+    display: none;
+  }
+  .topbar .speed-pill {
+    width: 32px;
+    padding-inline: 0;
+    justify-content: center;
+  }
+}
+
+/* ---------- 3. P0 Auth Gate Scrolling, Safe Areas, Guest CTA & Offline Banner ---------- */
+html.tab-layout body.auth-gated {
+  height: 100%;
+  overflow-y: auto !important;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+body.auth-gated #giftToastWrap,
+body.auth-gated #giftCeremony,
+body.auth-gated #levelSplash,
+body.auth-gated #urSplash,
+body.auth-gated #fx {
+  display: none !important;
+}
+
+.auth-gate {
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: max(58px, calc(env(safe-area-inset-top, 0px) + 48px)) max(16px, env(safe-area-inset-right, 0px))
+    max(28px, calc(env(safe-area-inset-bottom, 0px) + 18px)) max(16px, env(safe-area-inset-left, 0px));
+}
+
+.auth-gate-topbar {
+  top: max(12px, env(safe-area-inset-top, 0px));
+  right: max(14px, env(safe-area-inset-right, 0px));
+}
+
+.auth-gate-lang {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
+.auth-gate-guest-link {
+  appearance: none;
+  background: transparent;
+  border: 0;
+  padding: 4px 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #4e3594;
+  cursor: pointer;
+  border-radius: 8px;
+  transition: background 0.14s, color 0.14s;
+}
+
+@media (hover: hover) {
+  .auth-gate-guest-link:hover {
+    background: #ede4ff;
+    color: #2d1b63;
+  }
+}
+
+.auth-gate-offline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  border: 2px solid #c94552;
+  background: #fff1f2;
+  color: #8f1d2c;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.cloud-field input[aria-invalid='true'],
+.gift-input[aria-invalid='true'] {
+  border-color: #d1384b !important;
+  box-shadow: 0 0 0 3px #d1384b29 !important;
+}
+
+.account-pill.has-sync-error {
+  border-color: #c8384a !important;
+  background: #fff1f2 !important;
+}
+
+/* ---------- 4. P0 Gift Ceremony FX Layering, Envelope Stacking & Fade-Out ---------- */
+body.gift-ceremony-active #flash {
+  z-index: 85 !important;
+}
+
+body.gift-ceremony-active #fx {
+  z-index: 86 !important;
+}
+
+.gift-ceremony {
+  overflow: hidden;
+  transition: opacity 0.18s ease-out;
+}
+
+.gift-ceremony.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.gc-backdrop {
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+
+.gc-envelope {
+  position: relative;
+  overflow: visible;
+}
+
+.gc-envelope .gc-card-peek {
+  position: absolute;
+  left: 50%;
+  top: 22px;
+  z-index: 2;
+  transform: translateX(-50%) translateY(18px) scale(0.92);
+  opacity: 0;
+}
+
+.gift-ceremony.is-opening .gc-envelope .gc-card-peek {
+  opacity: 1;
+  transform: translateX(-50%) translateY(-48px) scale(0.98);
+}
+
+.gift-ceremony.is-rising .gc-envelope .gc-card-peek {
+  opacity: 1;
+  transform: translateX(-50%) translateY(-78px) scale(1.04);
+}
+
+@media (max-width: 520px), (max-height: 680px) {
+  .gc-stage {
+    gap: 14px;
+    padding: 0 16px;
+  }
+  .gc-beam {
+    width: min(86vw, 380px);
+    height: min(86vw, 380px);
+  }
+  .gc-envelope-wrap {
+    transform: scale(0.86);
+    transform-origin: center;
+  }
+}
+
+/* ---------- 5. Gift Arrival Toast Wrapper, Close Button & Desktop Centering ---------- */
+.gift-toast-wrap {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 65;
+  transform: translate(-50%, -18px) scale(0.96);
+  opacity: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  max-width: min(calc(100vw - 24px), 440px);
+  transition: transform 0.28s var(--toy-spring, cubic-bezier(0.22, 1, 0.36, 1)), opacity 0.22s ease-out;
+}
+
+.gift-toast-wrap[hidden] {
+  display: none !important;
+}
+
+.gift-toast-wrap.is-show {
+  transform: translate(-50%, 0) scale(1);
+  opacity: 1;
+}
+
+.gift-toast-wrap .gift-toast {
+  position: static !important;
+  transform: none !important;
+  opacity: 1 !important;
+  max-width: 100%;
+  padding-right: 36px;
+}
+
+.gift-toast-close {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1.5px solid #31214440;
+  background: #ffffffd9;
+  color: #312144;
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+@media (min-width: 960px) {
+  .gift-toast-wrap {
+    left: calc(50% + 130px);
+  }
+}
+
+/* Remove stale rectangular box-shadow inherited by transparent 3D pack flyers */
+.pack-flyer {
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+/* ---------- 6. Modern <dialog> Scroll Containment, Exit Transitions & Mobile Wide Modals ---------- */
+dialog:modal {
+  overscroll-behavior: contain;
+  max-height: min(82dvh, 640px);
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+dialog.is-wide {
+  height: min(690px, calc(100dvh - 44px));
+  max-height: min(690px, calc(100dvh - 44px));
+}
+
+dialog {
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  transition-behavior: allow-discrete;
+}
+
+dialog::backdrop {
+  transition-property: opacity, background-color, display, overlay;
+  transition-duration: 0.22s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog[open]:where(:not([data-closing])) {
+  opacity: 1;
+  transform: none;
+}
+
+@starting-style {
+  dialog[open]:where(:not([data-closing])) {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  dialog[open]:where(:not([data-closing]))::backdrop {
+    opacity: 0;
+  }
+}
+
+dialog:not([open]),
+dialog[data-closing] {
+  opacity: 0;
+  transform: translateY(10px) scale(0.97);
+}
+
+dialog:not([open])::backdrop,
+dialog[data-closing]::backdrop {
+  opacity: 0;
+}
+
+@media (max-width: 940px) and (min-width: 820px) {
+  .settings-audio-grid,
+  .cloud-pass-grid--compact {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 819px) {
+  dialog.is-wide {
+    height: auto;
+    max-height: 90dvh;
+  }
+  dialog .dialog-head {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    flex-wrap: wrap;
+    row-gap: 6px;
+    background: linear-gradient(180deg, #fffaf0, #f9edd5);
+  }
+  .pp-gift-list,
+  .sf-player-list {
+    max-height: none !important;
+    overflow-y: visible !important;
+  }
+  .inbox-modal {
+    grid-template-columns: 1fr !important;
+  }
+  .inbox-modal .ib-col--left {
+    gap: 8px;
+  }
+  .inbox-modal .ib-nav {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .inbox-modal .ib-nav-btn {
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 4px;
+    font-size: 11.5px;
+    text-align: center;
+  }
+  .inbox-modal .ib-left-foot {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 480px) {
+  .pp-compose-row {
+    flex-direction: column !important;
+    align-items: stretch !important;
+  }
+  .pp-send-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .cloud-conflict-sub {
+    grid-template-columns: 1fr !important;
+  }
+  .cloud-btn {
+    white-space: normal;
+  }
+}
+
+/* ---------- 7. Leaderboard Responsive Width & Mobile Row Layout ---------- */
+@media (min-width: 720px) and (max-width: 959px) {
+  body[data-screen='leaderboard'] .frame {
+    max-width: min(860px, 100%);
+  }
+}
+
+@media (min-width: 960px) {
+  #leaderboardView {
+    max-width: 1120px;
+    width: 100%;
+    margin-inline: auto;
+  }
+}
+
+@media (max-width: 640px) {
+  .lb-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .lb-toolbar-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .lb-search-bar {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .lb-search-results {
+    left: 0 !important;
+    right: 0 !important;
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .lb-row {
+    grid-template-columns: 32px 38px minmax(0, 1fr) auto !important;
+    gap: 8px !important;
+    padding: 9px 10px !important;
+  }
+  .lb-row .lb-row-actions {
+    grid-column: 3 / -1;
+    justify-content: flex-start;
+  }
+}
+
+/* ---------- 8. Pixel Art Crispness, Contrast AA & Scrollbar Polish ---------- */
+.contemp-thumb canvas,
+.famous-thumb canvas,
+.timeline-thumb canvas,
+.pp-mini-thumb canvas,
+.pp-tile-thumb canvas,
+.sf-portrait-box canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  object-fit: cover;
+}
+
+/* WCAG AA Contrast upgrades (>= 4.5:1) */
+.tf-pill--cat[aria-pressed='true'] {
+  background: linear-gradient(180deg, #5c3bc4, #40239c) !important;
+  color: #ffffff !important;
+  border-color: #26145e !important;
+}
+
+.spread-meta {
+  color: #4f415d !important;
+}
+
+.ws-buy-btn:disabled {
+  color: #5b4f69 !important;
+}
+
+.ws-buy-btn.is-armed {
+  background: linear-gradient(180deg, #ff9957, #e66127) !important;
+  color: #ffffff !important;
+}
+
+.pp-joined,
+.pp-bio.is-empty,
+.lb-vacant-tag,
+.auth-gate-note {
+  color: #65557a !important;
+}
+
+.binder-search-input::placeholder {
+  color: #6b5b80 !important;
+  opacity: 1;
+}
+
+.rarity.N {
+  background: #d9e0ec !important;
+  color: #2e243e !important;
+}
+
+.offer.taken.shelf-normal .claim {
+  color: #554764 !important;
+}
+
+/* Custom sleek thin scrollbars inside dialogs & scrollable lists */
+dialog,
+.ap-col,
+.cloud-col,
+.settings-col,
+.pp-col,
+.ib-col,
+.sf-col,
+.lb-search-results,
+.pp-gift-list,
+.sf-player-list,
+.tray-shell {
+  scrollbar-width: thin;
+  scrollbar-color: #31214440 transparent;
+}
+
+dialog::-webkit-scrollbar,
+.ap-col::-webkit-scrollbar,
+.cloud-col::-webkit-scrollbar,
+.settings-col::-webkit-scrollbar,
+.pp-col::-webkit-scrollbar,
+.ib-col::-webkit-scrollbar,
+.sf-col::-webkit-scrollbar,
+.lb-search-results::-webkit-scrollbar,
+.pp-gift-list::-webkit-scrollbar,
+.sf-player-list::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+dialog::-webkit-scrollbar-thumb,
+.ap-col::-webkit-scrollbar-thumb,
+.cloud-col::-webkit-scrollbar-thumb,
+.settings-col::-webkit-scrollbar-thumb,
+.pp-col::-webkit-scrollbar-thumb,
+.ib-col::-webkit-scrollbar-thumb,
+.sf-col::-webkit-scrollbar-thumb,
+.lb-search-results::-webkit-scrollbar-thumb,
+.pp-gift-list::-webkit-scrollbar-thumb,
+.sf-player-list::-webkit-scrollbar-thumb {
+  background: #31214438;
+  border-radius: 99px;
+}
+
+/* Animate non-WebGL pack fallback identically on open */
+.stage.opening .pack-fallback {
+  transform: translateY(-28px) scale(1.06);
+  opacity: 0;
+  transition: transform 0.36s ease-out, opacity 0.36s ease-out;
+}
+
+/* Rainbow trophy cup CSS sheen (replaces infinite SMIL so reduced-motion works) */
+.cup.rainbow {
+  filter: drop-shadow(0 0 6px #c08bff66);
+  animation: rainbowCupGlow 2.8s ease-in-out infinite;
+}
+
+@keyframes rainbowCupGlow {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 4px #ff7ab880) hue-rotate(0deg);
+  }
+  50% {
+    filter: drop-shadow(0 0 8px #74d4ff99) hue-rotate(28deg);
+  }
+}
+
+/* ---------- 9. New UI Polish Components (About Info, Chest Skip, Empty CTA) ---------- */
+.about-info-cards {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.about-info-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid var(--toy-ink, #312144);
+  background: #fffaf0;
+  box-shadow: 0 2.5px 0 var(--toy-ink, #312144);
+}
+
+.about-info-card h3 {
+  margin: 0 0 6px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--toy-ink, #312144);
+}
+
+.about-info-card h3 svg {
+  width: 16px;
+  height: 16px;
+  color: #5b3ec4;
+}
+
+.about-info-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #4f4062;
+}
+
+.about-info-card a {
+  color: #4e3594;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.chest-skip-btn {
+  position: fixed;
+  bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 16px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  border: 2.5px solid var(--toy-ink, #312144);
+  background: linear-gradient(180deg, #fffdf6, #f5e6c8);
+  color: var(--toy-ink, #312144);
+  font-size: 13px;
+  font-weight: 800;
+  box-shadow: 0 3px 0 var(--toy-ink, #312144), 0 10px 24px -8px #1a103080;
+  cursor: pointer;
+}
+
+.chest-skip-btn[hidden] {
+  display: none !important;
+}
+
+.level-chest.empty-bump {
+  animation: emptyChestShake 0.34s ease-out;
+}
+
+@keyframes emptyChestShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px) rotate(-5deg);
+  }
+  75% {
+    transform: translateX(4px) rotate(5deg);
+  }
+}
+
+.toy-empty-action {
+  margin-top: 10px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 2px solid var(--toy-ink, #312144);
+  background: linear-gradient(180deg, #fff4cc, #f6cf66);
+  color: var(--toy-ink, #312144);
+  font-size: 12.5px;
+  font-weight: 800;
+  box-shadow: 0 2.5px 0 var(--toy-ink, #312144);
+  cursor: pointer;
+}
+
+.pp-gift-more-btn {
+  width: 100%;
+  margin-top: 6px;
+  justify-content: center;
+}
+
+/* ---------- 10. Touch Ergonomics (Coarse Pointer): Prevent iOS Auto-Zoom & Expand Hit Targets ---------- */
+@media (pointer: coarse) {
+  input:not([type='checkbox']):not([type='radio']),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+
+  .fast-tip-close::after,
+  .binder-search-clear::after,
+  .lb-search-clear::after,
+  .gift-toast-close::after,
+  .binder-favorite::after,
+  .spread-fav::after,
+  .dialog-close::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+
+  .fast-tip-close,
+  .dialog-close {
+    position: relative;
+  }
+
+  .pp-chip,
+  .pp-msg-chip,
+  .wmap-chip {
+    min-height: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cup.rainbow,
+  .wmap-route.is-focus,
+  .wmap-beacon-pulse,
+  .lb-skel-card,
+  .account-dot.is-syncing,
+  .pack-fly-plus,
+  .gc-envelope-wrap {
+    animation: none !important;
+  }
+  dialog,
+  dialog::backdrop,
+  .gift-ceremony {
+    transition-duration: 0.08s !important;
+  }
+}

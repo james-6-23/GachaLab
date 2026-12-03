@@ -258,15 +258,7 @@ function renderOverviewTab(archive: PublicPlayerArchive): string {
   </div>`;
 }
 
-function renderBinderTab(archive: PublicPlayerArchive): string {
-  if (!archive.collection) {
-    return `<div class="pp-private-full">
-      <div class="pp-private-ico">${icon('lock')}</div>
-      <h4>该玩家的图鉴已设为私密</h4>
-      <p>${safe(archive.profile.displayName)} 在隐私设置中关闭了公开图鉴，但你仍可在档案概览查看其榜单成就${archive.profile.acceptGifts ? '或赠送图鉴给 Ta' : ''}。</p>
-    </div>`;
-  }
-
+function renderBinderResultsInner(): string {
   const q = binderSearch.trim().toLowerCase();
   const filtered = binderCardsCache.filter((entry) => {
     if (binderTier !== null && entry.person.tier !== binderTier) return false;
@@ -283,27 +275,7 @@ function renderBinderTab(archive: PublicPlayerArchive): string {
   binderPage = Math.max(0, Math.min(binderPage, totalPages - 1));
   const slice = filtered.slice(binderPage * BINDER_PAGE_SIZE, (binderPage + 1) * BINDER_PAGE_SIZE);
 
-  return `<div class="pp-binder-wrap">
-    <div class="pp-filter-bar">
-      <div class="pp-search-box">
-        ${icon('search')}
-        <input type="search" id="ppBinderSearch" value="${safe(binderSearch)}" placeholder="搜姓名、国家、职业、时代…" autocomplete="off">
-      </div>
-      <div class="pp-filter-chips">
-        <button type="button" class="pp-chip${binderTier === null ? ' is-on' : ''}" data-pp-tier="all">全部</button>
-        ${[4, 3, 2, 1, 0]
-          .map((t) => {
-            const k = RARITIES[t].key;
-            return `<button type="button" class="pp-chip${binderTier === t ? ' is-on' : ''}" data-pp-tier="${t}">${k}</button>`;
-          })
-          .join('')}
-        <button type="button" class="pp-chip${binderFamousOnly ? ' is-on' : ''}" data-pp-famous>名人</button>
-        <button type="button" class="pp-chip pp-chip--accent${binderMissingOnly ? ' is-on' : ''}" data-pp-missing>我未收录</button>
-      </div>
-    </div>
-
-    <div class="pp-binder-count">匹配 <b>${number(filtered.length)}</b> / ${number(binderCardsCache.length)} 张卡片（点击卡片可只读预览详情）</div>
-
+  return `<div class="pp-binder-count">匹配 <b>${number(filtered.length)}</b> / ${number(binderCardsCache.length)} 张卡片（点击卡片可只读预览详情）</div>
     ${
       slice.length === 0
         ? `<div class="pp-empty-box">没有符合条件的卡片</div>`
@@ -327,7 +299,6 @@ function renderBinderTab(archive: PublicPlayerArchive): string {
               .join('')}
           </div>`
     }
-
     ${
       totalPages > 1
         ? `<div class="pp-pager">
@@ -336,16 +307,44 @@ function renderBinderTab(archive: PublicPlayerArchive): string {
             <button type="button" class="cloud-btn" data-pp-page="${binderPage + 1}" ${binderPage >= totalPages - 1 ? 'disabled' : ''}>下一页</button>
           </div>`
         : ''
-    }
+    }`;
+}
+
+function renderBinderTab(archive: PublicPlayerArchive): string {
+  if (!archive.collection) {
+    return `<div class="pp-private-full">
+      <div class="pp-private-ico">${icon('lock')}</div>
+      <h4>该玩家的图鉴已设为私密</h4>
+      <p>${safe(archive.profile.displayName)} 在隐私设置中关闭了公开图鉴，但你仍可在档案概览查看其榜单成就${archive.profile.acceptGifts ? '或赠送图鉴给 Ta' : ''}。</p>
+    </div>`;
+  }
+
+  return `<div class="pp-binder-wrap">
+    <div class="pp-filter-bar">
+      <div class="pp-search-box">
+        ${icon('search')}
+        <input type="search" id="ppBinderSearch" value="${safe(binderSearch)}" aria-label="搜索对方图鉴卡片" placeholder="搜姓名、国家、职业、时代…" autocomplete="off">
+      </div>
+      <div class="pp-filter-chips">
+        <button type="button" class="pp-chip${binderTier === null ? ' is-on' : ''}" data-pp-tier="all">全部</button>
+        ${[4, 3, 2, 1, 0]
+          .map((t) => {
+            const k = RARITIES[t].key;
+            return `<button type="button" class="pp-chip${binderTier === t ? ' is-on' : ''}" data-pp-tier="${t}">${k}</button>`;
+          })
+          .join('')}
+        <button type="button" class="pp-chip${binderFamousOnly ? ' is-on' : ''}" data-pp-famous>名人</button>
+        <button type="button" class="pp-chip pp-chip--accent${binderMissingOnly ? ' is-on' : ''}" data-pp-missing>我未收录</button>
+      </div>
+    </div>
+    <div id="ppBinderResults">${renderBinderResultsInner()}</div>
   </div>`;
 }
 
-function renderGiftPickerTab(archive: PublicPlayerArchive): string {
-  const cfg = getCachedRuntimeConfig();
-  const sendLimit = myQuota?.sendLimit ?? cfg.social.dailySendLimit;
-  const sentToday = myQuota?.sentToday ?? 0;
-  const remaining = Math.max(0, sendLimit - sentToday);
+let giftShowAll = false;
+const sentCardKeysForTarget = new Set<string>();
 
+function renderGiftListInner(): { html: string; selectedName: string | null } {
   const candidates = buildMyGiftCandidates();
   const q = giftSearch.trim().toLowerCase();
   const filtered = candidates.filter((c) => {
@@ -357,10 +356,62 @@ function renderGiftPickerTab(archive: PublicPlayerArchive): string {
     return true;
   });
 
-  if (selectedGiftKey && !candidates.some((c) => c.key === selectedGiftKey && !c.recipientOwns)) {
+  if (
+    selectedGiftKey &&
+    !candidates.some((c) => c.key === selectedGiftKey && !c.recipientOwns && !sentCardKeysForTarget.has(c.key))
+  ) {
     selectedGiftKey = null;
   }
   const selected = candidates.find((c) => c.key === selectedGiftKey) ?? null;
+
+  const limit = giftShowAll ? filtered.length : 60;
+  const visible = filtered.slice(0, limit);
+  const moreCount = filtered.length - visible.length;
+
+  const html =
+    filtered.length === 0
+      ? `<div class="pp-empty-box">你当前没有符合条件的可赠送卡片（获赠卡与同名卡不可转赠）</div>`
+      : `<div class="pp-gift-list" id="ppGiftList">
+          ${visible
+            .map((c) => {
+              const grade = RARITIES[c.person.tier]?.key ?? 'N';
+              const isSel = c.key === selectedGiftKey;
+              const isJustSent = sentCardKeysForTarget.has(c.key);
+              const disabled = c.recipientOwns || isJustSent;
+              return `<button type="button" class="pp-gift-row rarity-frame ${grade}${isSel ? ' is-selected' : ''}${disabled ? ' is-owned' : ''}" data-pp-pick-card="${safe(c.key)}" data-pp-card-name="${safe(c.displayName)}" ${disabled ? 'disabled' : ''}>
+                <span class="rarity ${grade}">${grade}</span>
+                <span class="pp-gift-row-info">
+                  <strong>${safe(c.displayName)}</strong>
+                  <small>${safe(c.person.nation || c.person.place)} · 评分 ${c.person.score}</small>
+                </span>
+                ${
+                  isJustSent
+                    ? '<span class="pp-tag-owned">已送出 ✓</span>'
+                    : c.recipientOwns
+                      ? '<span class="pp-tag-owned">对方已有</span>'
+                      : isSel
+                        ? '<span class="pp-tag-selected">✓ 已选中</span>'
+                        : '<span class="pp-tag-need">对方缺卡</span>'
+                }
+              </button>`;
+            })
+            .join('')}
+          ${
+            moreCount > 0
+              ? `<button type="button" class="cloud-btn pp-gift-more-btn" data-pp-gift-more>显示其余 ${number(moreCount)} 张（当前前 ${visible.length} / ${number(filtered.length)} 张）</button>`
+              : ''
+          }
+        </div>`;
+
+  return { html, selectedName: selected?.displayName ?? null };
+}
+
+function renderGiftPickerTab(archive: PublicPlayerArchive): string {
+  const cfg = getCachedRuntimeConfig();
+  const sendLimit = myQuota?.sendLimit ?? cfg.social.dailySendLimit;
+  const sentToday = myQuota?.sentToday ?? 0;
+  const remaining = Math.max(0, sendLimit - sentToday);
+  const { html: listHtml, selectedName } = renderGiftListInner();
 
   return `<div class="pp-gift-picker">
     <div class="pp-gift-head">
@@ -374,7 +425,7 @@ function renderGiftPickerTab(archive: PublicPlayerArchive): string {
     <div class="pp-filter-bar">
       <div class="pp-search-box">
         ${icon('search')}
-        <input type="search" id="ppGiftSearch" value="${safe(giftSearch)}" placeholder="搜索我可赠送的卡片…" autocomplete="off">
+        <input type="search" id="ppGiftSearch" value="${safe(giftSearch)}" aria-label="搜索我可赠送的卡片" placeholder="搜索我可赠送的卡片…" autocomplete="off">
       </div>
       <div class="pp-filter-chips">
         <button type="button" class="pp-chip${giftTier === null ? ' is-on' : ''}" data-pp-gtier="all">全部</button>
@@ -384,45 +435,19 @@ function renderGiftPickerTab(archive: PublicPlayerArchive): string {
       </div>
     </div>
 
-    ${
-      filtered.length === 0
-        ? `<div class="pp-empty-box">你当前没有符合条件的可赠送卡片（获赠卡与同名卡不可转赠）</div>`
-        : `<div class="pp-gift-list">
-            ${filtered
-              .slice(0, 60)
-              .map((c) => {
-                const grade = RARITIES[c.person.tier]?.key ?? 'N';
-                const isSel = c.key === selectedGiftKey;
-                return `<button type="button" class="pp-gift-row rarity-frame ${grade}${isSel ? ' is-selected' : ''}${c.recipientOwns ? ' is-owned' : ''}" data-pp-pick-card="${safe(c.key)}" ${c.recipientOwns ? 'disabled' : ''}>
-                  <span class="rarity ${grade}">${grade}</span>
-                  <span class="pp-gift-row-info">
-                    <strong>${safe(c.displayName)}</strong>
-                    <small>${safe(c.person.nation || c.person.place)} · 评分 ${c.person.score}</small>
-                  </span>
-                  ${
-                    c.recipientOwns
-                      ? '<span class="pp-tag-owned">对方已有</span>'
-                      : isSel
-                        ? '<span class="pp-tag-selected">✓ 已选中</span>'
-                        : '<span class="pp-tag-need">对方缺卡</span>'
-                  }
-                </button>`;
-              })
-              .join('')}
-          </div>`
-    }
+    <div id="ppGiftResults">${listHtml}</div>
 
     <div class="pp-gift-compose">
       <div class="pp-quick-msgs">
         ${QUICK_MESSAGES.map((m) => `<button type="button" class="pp-msg-chip" data-pp-quick-msg="${safe(m)}">${safe(m)}</button>`).join('')}
       </div>
       <div class="pp-compose-row">
-        <input type="text" id="ppGiftMessage" maxlength="80" value="${safe(giftMessage)}" placeholder="可选：附上一句给对方的寄语（最多 80 字）">
-        <button type="button" class="cloud-submit-btn pp-send-btn" id="ppConfirmSendBtn" data-pp-confirm-send ${!selected || remaining === 0 || giftSending ? 'disabled' : ''}>
-          ${icon('send')}<span>${giftSending ? '发送中…' : selected ? `送出 ${safe(selected.displayName)}` : '请先选择卡片'}</span>
+        <input type="text" id="ppGiftMessage" maxlength="80" value="${safe(giftMessage)}" aria-label="给对方的寄语" placeholder="可选：附上一句给对方的寄语（最多 80 字）">
+        <button type="button" class="cloud-submit-btn pp-send-btn" id="ppConfirmSendBtn" data-pp-confirm-send ${!selectedName || remaining === 0 || giftSending ? 'disabled' : ''}>
+          ${icon('send')}<span>${giftSending ? '发送中…' : selectedName ? `送出 ${safe(selectedName)}` : '请先选择卡片'}</span>
         </button>
       </div>
-      ${giftStatusMsg ? `<p class="cloud-msg${giftStatusError ? ' is-error' : ' is-ok'}" role="status">${safe(giftStatusMsg)}</p>` : ''}
+      ${giftStatusMsg ? `<p class="cloud-msg${giftStatusError ? ' is-error' : ' is-ok'}" id="ppGiftStatusMsg" role="status">${safe(giftStatusMsg)}</p>` : '<p class="cloud-msg" id="ppGiftStatusMsg" role="status" hidden></p>'}
     </div>
   </div>`;
 }
@@ -494,6 +519,8 @@ export async function openPlayerProfile(
   binderPage = 0;
   giftTier = null;
   giftSearch = '';
+  giftShowAll = false;
+  sentCardKeysForTarget.clear();
   selectedGiftKey = null;
   giftMessage = '';
   giftStatusMsg = '';
@@ -502,25 +529,30 @@ export async function openPlayerProfile(
   sfx('nav');
   openDialog(
     '玩家档案',
-    `<div class="pp-loading"><div class="lb-skel-card"></div><p>正在读取史官档案与图鉴…</p></div>`,
+    `<div class="pp-loading"><div class="lb-skel-card"></div><div class="lb-skel-card"></div><p>正在读取史官档案与图鉴…</p></div>`,
     null,
     { size: 'wide', kind: 'player-profile' },
   );
+  if (getLang() !== 'zh') trNode(byId('dialogBody'));
 
   const [archiveRes, inboxRes] = await Promise.all([
     fetchPlayerArchive(targetUserId),
     getAuthState().user ? fetchGiftInbox() : Promise.resolve({ data: null }),
   ]);
 
-  if (seq !== loadSeq) return;
+  if (seq !== loadSeq || !getDialog().open || getDialog().dataset.kind !== 'player-profile') return;
 
   if (!archiveRes.archive) {
     openDialog(
       '无法查看档案',
-      `<div class="pp-private-full"><p>${safe(archiveRes.error || '未找到该玩家档案')}</p></div>`,
+      `<div class="pp-private-full" data-player-profile-error="${safe(targetUserId)}">
+        <p>${safe(archiveRes.error || '未找到该玩家档案')}</p>
+        <button type="button" class="cloud-btn cloud-btn--primary" data-pp-retry="${safe(targetUserId)}">重新加载</button>
+      </div>`,
       null,
       { size: 'wide', kind: 'player-profile' },
     );
+    if (getLang() !== 'zh') trNode(byId('dialogBody'));
     return;
   }
 
@@ -537,10 +569,52 @@ export function bindPlayerProfileEvents(): void {
 
   const dialogBody = byId('dialogBody');
 
+  const patchBinderResultsOnly = () => {
+    const el = document.getElementById('ppBinderResults');
+    if (!el || !currentArchive) return;
+    el.innerHTML = renderBinderResultsInner();
+    if (getLang() !== 'zh') trNode(el);
+    requestAnimationFrame(paintVisibleProfileCanvases);
+  };
+
+  const patchGiftResultsOnly = () => {
+    const el = document.getElementById('ppGiftResults');
+    if (!el || !currentArchive) return;
+    const { html, selectedName } = renderGiftListInner();
+    el.innerHTML = html;
+    if (getLang() !== 'zh') trNode(el);
+    updateSendButtonInPlace(selectedName);
+  };
+
+  const updateSendButtonInPlace = (selectedName: string | null) => {
+    const btn = document.getElementById('ppConfirmSendBtn') as HTMLButtonElement | null;
+    if (!btn) return;
+    const cfg = getCachedRuntimeConfig();
+    const sendLimit = myQuota?.sendLimit ?? cfg.social.dailySendLimit;
+    const sentToday = myQuota?.sentToday ?? 0;
+    const remaining = Math.max(0, sendLimit - sentToday);
+    btn.disabled = !selectedName || remaining === 0 || giftSending;
+    const span = btn.querySelector('span');
+    if (span) {
+      span.textContent = giftSending
+        ? tr('发送中…')
+        : selectedName
+          ? tr(`送出 ${selectedName}`)
+          : tr('请先选择卡片');
+    }
+  };
+
   dialogBody.addEventListener('click', async (event) => {
-    const host = (event.target as Element).closest('[data-player-profile]');
-    if (!host || !currentArchive) return;
     const target = event.target as Element;
+
+    const retryBtn = target.closest<HTMLButtonElement>('[data-pp-retry]');
+    if (retryBtn?.dataset.ppRetry) {
+      void openPlayerProfile(retryBtn.dataset.ppRetry, currentTab);
+      return;
+    }
+
+    const host = target.closest('[data-player-profile]');
+    if (!host || !currentArchive) return;
 
     if (target.closest('[data-pp-open-account]')) {
       app.hooks.openAccountDialog();
@@ -564,7 +638,10 @@ export function bindPlayerProfileEvents(): void {
       sfx('tick');
       binderTier = tierBtn.dataset.ppTier === 'all' ? null : Number(tierBtn.dataset.ppTier);
       binderPage = 0;
-      renderPlayerProfileBody();
+      host.querySelectorAll<HTMLElement>('[data-pp-tier]').forEach((b) => {
+        b.classList.toggle('is-on', b === tierBtn);
+      });
+      patchBinderResultsOnly();
       return;
     }
 
@@ -572,7 +649,8 @@ export function bindPlayerProfileEvents(): void {
       sfx('tick');
       binderFamousOnly = !binderFamousOnly;
       binderPage = 0;
-      renderPlayerProfileBody();
+      host.querySelector('[data-pp-famous]')?.classList.toggle('is-on', binderFamousOnly);
+      patchBinderResultsOnly();
       return;
     }
 
@@ -580,7 +658,8 @@ export function bindPlayerProfileEvents(): void {
       sfx('tick');
       binderMissingOnly = !binderMissingOnly;
       binderPage = 0;
-      renderPlayerProfileBody();
+      host.querySelector('[data-pp-missing]')?.classList.toggle('is-on', binderMissingOnly);
+      patchBinderResultsOnly();
       return;
     }
 
@@ -588,7 +667,7 @@ export function bindPlayerProfileEvents(): void {
     if (pageBtn && !pageBtn.disabled) {
       sfx('tick');
       binderPage = Number(pageBtn.dataset.ppPage) || 0;
-      renderPlayerProfileBody();
+      patchBinderResultsOnly();
       return;
     }
 
@@ -596,7 +675,18 @@ export function bindPlayerProfileEvents(): void {
     if (gTierBtn) {
       sfx('tick');
       giftTier = gTierBtn.dataset.ppGtier === 'all' ? null : Number(gTierBtn.dataset.ppGtier);
-      renderPlayerProfileBody();
+      giftShowAll = false;
+      host.querySelectorAll<HTMLElement>('[data-pp-gtier]').forEach((b) => {
+        b.classList.toggle('is-on', b === gTierBtn);
+      });
+      patchGiftResultsOnly();
+      return;
+    }
+
+    if (target.closest('[data-pp-gift-more]')) {
+      sfx('tick');
+      giftShowAll = true;
+      patchGiftResultsOnly();
       return;
     }
 
@@ -605,7 +695,24 @@ export function bindPlayerProfileEvents(): void {
       sfx('tick');
       selectedGiftKey = pickBtn.dataset.ppPickCard ?? null;
       giftStatusMsg = '';
-      renderPlayerProfileBody();
+      // Update selection in place so the gift list scroll position never jumps to top
+      const list = document.getElementById('ppGiftList');
+      list?.querySelectorAll<HTMLButtonElement>('[data-pp-pick-card]').forEach((btn) => {
+        if (btn.disabled) return;
+        const isSel = btn.dataset.ppPickCard === selectedGiftKey;
+        btn.classList.toggle('is-selected', isSel);
+        const tag = btn.querySelector('.pp-tag-selected, .pp-tag-need');
+        if (tag) {
+          tag.className = isSel ? 'pp-tag-selected' : 'pp-tag-need';
+          tag.textContent = tr(isSel ? '✓ 已选中' : '对方缺卡');
+        }
+      });
+      updateSendButtonInPlace(pickBtn.dataset.ppCardName ?? null);
+      const statusEl = document.getElementById('ppGiftStatusMsg');
+      if (statusEl) {
+        statusEl.hidden = true;
+        statusEl.textContent = '';
+      }
       return;
     }
 
@@ -645,14 +752,23 @@ export function bindPlayerProfileEvents(): void {
 
       // Ensure sender's newly drawn card is persisted in cloud save before server ownership check
       if (getSyncState().pendingChanges || !getSyncState().lastSyncedAt) {
-        await pushCloudStateNow();
+        const synced = await pushCloudStateNow();
+        if (!synced && getSyncState().error) {
+          giftSending = false;
+          sfx('softDeny');
+          giftStatusMsg = tr(getSyncState().error || '云端同步失败，请稍后重试');
+          giftStatusError = true;
+          renderPlayerProfileBody();
+          return;
+        }
       }
 
-      const person = loadCollectedPerson(selectedGiftKey);
+      const sendingKey = selectedGiftKey;
+      const person = loadCollectedPerson(sendingKey);
       const res = await sendCardGift({
         recipientId: currentTargetId,
-        cardKey: selectedGiftKey,
-        cardWish: save.cardWishes[selectedGiftKey] ?? 0,
+        cardKey: sendingKey,
+        cardWish: save.cardWishes[sendingKey] ?? 0,
         cardName: nameOf(person, save.nameOverrides),
         cardTier: person.tier,
         cardScore: person.score,
@@ -663,6 +779,7 @@ export function bindPlayerProfileEvents(): void {
       if (res.ok) {
         sfx('giftArrive');
         myQuota = res.quota;
+        sentCardKeysForTarget.add(sendingKey);
         selectedGiftKey = null;
         giftMessage = '';
         giftStatusMsg = tr(`已成功将「${res.gift.cardName}」送入对方收件箱 ✓`);
@@ -677,25 +794,43 @@ export function bindPlayerProfileEvents(): void {
     }
   });
 
+  let ppComposing = false;
+  let ppSearchTimer: ReturnType<typeof setTimeout> | null = null;
+
+  dialogBody.addEventListener('compositionstart', (event) => {
+    const id = (event.target as HTMLElement)?.id;
+    if (id === 'ppBinderSearch' || id === 'ppGiftSearch') ppComposing = true;
+  });
+
+  dialogBody.addEventListener('compositionend', (event) => {
+    const target = event.target as HTMLElement;
+    if (target.id === 'ppBinderSearch') {
+      ppComposing = false;
+      binderSearch = (target as HTMLInputElement).value;
+      binderPage = 0;
+      patchBinderResultsOnly();
+    } else if (target.id === 'ppGiftSearch') {
+      ppComposing = false;
+      giftSearch = (target as HTMLInputElement).value;
+      giftShowAll = false;
+      patchGiftResultsOnly();
+    }
+  });
+
   dialogBody.addEventListener('input', (event) => {
     const target = event.target as HTMLElement;
     if (target.id === 'ppBinderSearch') {
+      if (ppComposing) return;
       binderSearch = (target as HTMLInputElement).value;
       binderPage = 0;
-      renderPlayerProfileBody();
-      const ref = document.getElementById('ppBinderSearch') as HTMLInputElement | null;
-      if (ref) {
-        ref.focus();
-        ref.setSelectionRange(ref.value.length, ref.value.length);
-      }
+      if (ppSearchTimer) clearTimeout(ppSearchTimer);
+      ppSearchTimer = setTimeout(patchBinderResultsOnly, 120);
     } else if (target.id === 'ppGiftSearch') {
+      if (ppComposing) return;
       giftSearch = (target as HTMLInputElement).value;
-      renderPlayerProfileBody();
-      const ref = document.getElementById('ppGiftSearch') as HTMLInputElement | null;
-      if (ref) {
-        ref.focus();
-        ref.setSelectionRange(ref.value.length, ref.value.length);
-      }
+      giftShowAll = false;
+      if (ppSearchTimer) clearTimeout(ppSearchTimer);
+      ppSearchTimer = setTimeout(patchGiftResultsOnly, 120);
     } else if (target.id === 'ppGiftMessage') {
       giftMessage = (target as HTMLInputElement).value;
     }

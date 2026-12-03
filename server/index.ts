@@ -5,7 +5,16 @@ import { createRequestHandler } from './routes.js';
 const cfg = loadServerConfig();
 const handler = createRequestHandler(cfg);
 const server = http.createServer((req, res) => {
-  void handler(req, res);
+  void handler(req, res).catch((err) => {
+    console.error('[gachalab] Unhandled request promise rejection:', err);
+    if (!res.headersSent) {
+      res.statusCode = 500;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(JSON.stringify({ error: '服务器内部错误' }));
+    } else if (!res.writableEnded) {
+      res.end();
+    }
+  });
 });
 
 server.listen(cfg.port, cfg.host, () => {

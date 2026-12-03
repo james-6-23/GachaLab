@@ -9,6 +9,44 @@ import { app, byId, type DialogOpenOptions } from '@/ui/appContext';
 const dialog = byId<HTMLDialogElement>('dialog');
 let returnFocus: HTMLElement | null = null;
 let dialogBack: (() => void) | null = null;
+let dialogLocked = false;
+let supportsDisplayTransition: boolean | undefined;
+
+function canTransitionDisplay(): boolean {
+  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
+  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
+    return false;
+  }
+  const probe = document.createElement('div');
+  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
+  document.body.appendChild(probe);
+  getComputedStyle(probe).display;
+  probe.style.display = 'none';
+  supportsDisplayTransition = getComputedStyle(probe).display === 'block';
+  probe.remove();
+  return supportsDisplayTransition;
+}
+
+function supportsTopLayerExit(): boolean {
+  return Boolean(window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
+}
+
+export async function closeDialogSmooth(): Promise<void> {
+  if (!dialog.open || dialog.hasAttribute('data-closing')) return;
+  if (!supportsTopLayerExit()) {
+    dialog.setAttribute('data-closing', '');
+    const anims = dialog.getAnimations?.({ subtree: true }) ?? [];
+    if (anims.length > 0) {
+      await Promise.race([
+        Promise.allSettled(anims.map((a) => a.finished)),
+        new Promise((r) => setTimeout(r, 260)),
+      ]);
+    }
+    if (!dialog.hasAttribute('data-closing')) return;
+    dialog.removeAttribute('data-closing');
+  }
+  if (dialog.open) dialog.close();
+}
 
 export function getDialog(): HTMLDialogElement {
   return dialog;
@@ -27,17 +65,32 @@ export function openDialog(
   back: (() => void) | null = null,
   options?: DialogOpenOptions,
 ): void {
+  dialog.removeAttribute('data-closing');
   if (!dialog.open) returnFocus = document.activeElement as HTMLElement | null;
   dialogBack = back;
+  dialogLocked = Boolean(options?.locked);
+  dialog.setAttribute('closedby', dialogLocked ? 'none' : 'any');
+  const closeBtn = document.getElementById('dialogClose') as HTMLButtonElement | null;
+  if (closeBtn) {
+    closeBtn.hidden = dialogLocked;
+    closeBtn.setAttribute('aria-label', back ? '返回上一级' : '关闭');
+  }
   const isWide = options?.size === 'wide';
   dialog.classList.toggle('is-wide', isWide);
+  dialog.classList.toggle('is-locked', dialogLocked);
   if (options?.kind) dialog.dataset.kind = options.kind;
   else delete dialog.dataset.kind;
   byId('dialogTitle').textContent = title;
   setDialogHeaderExtra(options?.headerExtra ?? '');
-  byId('dialogBody').innerHTML = html;
+  const body = byId('dialogBody');
+  body.innerHTML = html;
+  body.scrollTop = 0;
+  dialog.scrollTop = 0;
   if (!dialog.open) dialog.showModal();
-  byId('dialogTitle').focus({ preventScroll: true });
+  const focusTarget = options?.focusSelector
+    ? body.querySelector<HTMLElement>(options.focusSelector)
+    : null;
+  (focusTarget ?? byId('dialogTitle')).focus({ preventScroll: true });
 }
 
 export function rankPanel(tier: number, value: string, place: string): string {
@@ -115,16 +168,18 @@ export function bindDialogEvents(allTagsFn: () => void): void {
   app.hooks.openDialog = openDialog;
 
   const dismissDialog = () => {
+    if (dialogLocked) return;
     if (dialogBack) {
       const back = dialogBack;
       dialogBack = null;
       back();
     } else {
-      dialog.close();
+      void closeDialogSmooth();
     }
   };
 
   document.getElementById('dialogClose')?.addEventListener('click', () => {
+    if (dialogLocked) return;
     sfx('tick');
     dismissDialog();
   });
@@ -142,10 +197,10 @@ export function bindDialogEvents(allTagsFn: () => void): void {
     };
     let pressedOutside = false;
     dialog.addEventListener('pointerdown', (event) => {
-      pressedOutside = event.target === dialog && isOutside(event);
+      pressedOutside = !dialogLocked && event.target === dialog && isOutside(event);
     });
     dialog.addEventListener('pointerup', (event) => {
-      if (pressedOutside && event.target === dialog && isOutside(event)) {
+      if (!dialogLocked && pressedOutside && event.target === dialog && isOutside(event)) {
         dismissDialog();
       }
       pressedOutside = false;
@@ -161,19 +216,38 @@ export function bindDialogEvents(allTagsFn: () => void): void {
   });
 
   dialog.addEventListener('cancel', (event) => {
+    if (dialogLocked) {
+      event.preventDefault();
+      return;
+    }
     if (dialogBack) {
       event.preventDefault();
       const back = dialogBack;
       dialogBack = null;
       back();
+      return;
+    }
+    if (!supportsTopLayerExit()) {
+      event.preventDefault();
+      void closeDialogSmooth();
     }
   });
 
   dialog.addEventListener('close', () => {
     dialog.returnValue = '';
-    dialog.classList.remove('is-wide');
+    dialog.removeAttribute('data-closing');
+    dialog.classList.remove('is-wide', 'is-locked');
+    dialog.setAttribute('closedby', 'any');
+    dialogBack = null;
+    dialogLocked = false;
+    const closeBtn = document.getElementById('dialogClose') as HTMLButtonElement | null;
+    if (closeBtn) {
+      closeBtn.hidden = false;
+      closeBtn.setAttribute('aria-label', '关闭');
+    }
     delete dialog.dataset.kind;
     setDialogHeaderExtra('');
     if (returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
+    document.dispatchEvent(new Event('dialogclosed'));
   });
 }

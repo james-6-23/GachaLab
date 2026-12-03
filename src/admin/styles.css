@@ -1622,7 +1622,7 @@ button.adm-kpi-card:hover {
 }
 
 .adm-pm-left {
-  padding: 16px;
+  padding: 14px 16px 18px;
   border-right: 2px solid var(--border-soft);
   background: #faf3e5;
   overflow-y: auto;
@@ -1631,7 +1631,7 @@ button.adm-kpi-card:hover {
 .adm-pm-id-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .adm-pm-identity {
@@ -2612,4 +2612,62 @@ button.adm-kpi-card:hover {
     padding: 5px 0;
     border-bottom: 0;
   }
+}
+
+/* ---------------- Pre-launch Polish: Password Toggle, Focus Rings & Row Hover ---------------- */
+
+.adm-pw-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.adm-pw-wrap .admin-input {
+  width: 100%;
+  padding-right: 60px;
+}
+
+.adm-pw-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 28px;
+  padding: 0 9px;
+  border: 1.5px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--card-soft);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.adm-pw-toggle:hover {
+  background: var(--accent-soft);
+  border-color: var(--border);
+}
+
+.adm-btn:focus-visible,
+.adm-nav-item:focus-visible,
+.adm-side-btn:focus-visible,
+.adm-pw-toggle:focus-visible,
+.admin-input:focus-visible,
+.admin-select:focus-visible,
+.admin-dialog-close:focus-visible {
+  outline: 2.5px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+.admin-table tbody tr {
+  transition: background-color 0.12s ease;
+}
+
+.admin-table tbody tr:hover {
+  background-color: rgba(255, 183, 43, 0.08);
+}
+
+.adm-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }

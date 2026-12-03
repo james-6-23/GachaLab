@@ -8,6 +8,7 @@ import {
   changePlayerPassword,
   getAuthState,
   initCloudClient,
+  refreshProfile,
   registerWithUsername,
   signInWithUsername,
   signOutAccount,
@@ -37,15 +38,19 @@ import { app, byId } from '@/ui/appContext';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { setLang, trNode } from '@/ui/i18nDom';
 import { resetLeaderboardState } from '@/ui/leaderboard';
+import { renderDock } from '@/ui/levelChest';
+import { syncCurrentPack } from '@/ui/tray';
 import { fitDock, fitTitle } from '@/ui/settings';
 
 const LAST_UID_KEY = 'gachalab-last-uid';
 
 let authTab: 'login' | 'register' = 'login';
 let gateMode: 'login' | 'register' = 'login';
+let guestMode = false;
 let pendingAvatarKey: string = generateRandomAvatarSeed();
 let activeConflict: SyncConflictInfo | null = null;
 let cloudInitialized = false;
+const gateDraft = { username: '', displayName: '' };
 
 function readLastUid(): string | null {
   try {
@@ -73,6 +78,7 @@ function formatShortTime(iso: string | null): string {
 function syncStatusMeta(): { label: string; tone: string } {
   const s = getSyncState();
   if (s.status === 'syncing') return { label: '云端同步中…', tone: 'is-syncing' };
+  if (s.status === 'expired') return { label: '会话已过期', tone: 'is-error' };
   if (s.status === 'banned') return { label: '账号受限', tone: 'is-error' };
   if (s.status === 'error') return { label: '同步失败', tone: 'is-error' };
   if (s.pendingChanges) return { label: '待同步变更', tone: 'is-pending' };
@@ -115,6 +121,12 @@ function patchOpenAccountSyncWidgets(): void {
   }
   const rtSub = document.getElementById('cloudRealtimeSub');
   if (rtSub) rtSub.textContent = tr(rt.detail);
+  const warnEl = document.getElementById('cloudInlineWarn');
+  const errText = getSyncState().error ?? '';
+  if (warnEl) {
+    warnEl.hidden = !errText;
+    warnEl.textContent = errText ? tr(errText) : '';
+  }
 }
 
 function nextLangCode(): 'zh' | 'zh-Hant' | 'en' {
@@ -180,11 +192,7 @@ function authGateHtml(errorMsg = ''): string {
 
         <div class="auth-gate-meta">
           <span class="auth-gate-backend"><i class="auth-gate-status-dot" aria-hidden="true"></i>${safe(backendBadge)}</span>
-          ${
-            cfg.features.admin
-              ? `<a class="auth-gate-admin-link" href="/admin">管理员后台 ›</a>`
-              : ''
-          }
+          <button type="button" class="auth-gate-guest-link" data-gate-guest>游客先试玩 ›</button>
         </div>
       </aside>
 
@@ -202,6 +210,12 @@ function authGateHtml(errorMsg = ''): string {
               : '登录你的玩家账号以继续抽卡、同步云端图鉴并参与全服排行。'
           }</p>
         </div>
+
+        ${
+          getAuthState().networkError
+            ? `<div class="auth-gate-offline" role="alert"><span>${safe(getAuthState().networkError!)}</span><button type="button" class="cloud-btn" data-gate-retry>重新连接</button></div>`
+            : ''
+        }
 
         <form class="cloud-form auth-gate-form" id="authGateForm" data-gate-mode="${gateMode}" novalidate>
           ${
@@ -222,11 +236,11 @@ function authGateHtml(errorMsg = ''): string {
               ? `<div class="auth-field-grid">
                   <label class="cloud-field">
                     <span>用户名</span>
-                    <input type="text" name="username" required minlength="3" maxlength="24" autocomplete="username" placeholder="3–24位字母/数字/_/-" spellcheck="false" autocapitalize="off">
+                    <input type="text" name="username" value="${safe(gateDraft.username)}" required minlength="3" maxlength="24" autocomplete="username" placeholder="3–24位字母/数字/_/-" spellcheck="false" autocapitalize="off">
                   </label>
                   <label class="cloud-field">
                     <span>玩家昵称 <small>（可选）</small></span>
-                    <input type="text" name="displayName" maxlength="24" autocomplete="nickname" placeholder="支持中文，留空同用户名">
+                    <input type="text" name="displayName" value="${safe(gateDraft.displayName)}" maxlength="24" autocomplete="nickname" placeholder="支持中文，留空同用户名">
                   </label>
                 </div>
                 <div class="auth-field-grid">
@@ -234,26 +248,26 @@ function authGateHtml(errorMsg = ''): string {
                     <span>设置密码</span>
                     <div class="cloud-pw-wrap">
                       <input type="password" name="password" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="至少 6 位">
-                      <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-label="显示密码">显示</button>
+                      <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-pressed="false" aria-label="显示密码">显示</button>
                     </div>
                   </label>
                   <label class="cloud-field">
                     <span>确认密码</span>
                     <div class="cloud-pw-wrap">
                       <input type="password" name="confirmPassword" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="再次输入密码">
-                      <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-label="显示密码">显示</button>
+                      <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-pressed="false" aria-label="显示密码">显示</button>
                     </div>
                   </label>
                 </div>`
               : `<label class="cloud-field">
                   <span>用户名</span>
-                  <input type="text" name="username" required minlength="3" maxlength="24" autocomplete="username" placeholder="请输入 3–24 位用户名" spellcheck="false" autocapitalize="off">
+                  <input type="text" name="username" value="${safe(gateDraft.username)}" required minlength="3" maxlength="24" autocomplete="username" placeholder="请输入 3–24 位用户名" spellcheck="false" autocapitalize="off">
                 </label>
                 <label class="cloud-field">
                   <span>密码</span>
                   <div class="cloud-pw-wrap">
                     <input type="password" name="password" required minlength="6" maxlength="128" autocomplete="current-password" placeholder="请输入登录密码">
-                    <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-label="显示密码">显示</button>
+                    <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-pressed="false" aria-label="显示密码">显示</button>
                   </div>
                 </label>`
           }
@@ -304,6 +318,7 @@ export function hideAuthGate(): void {
   const wasGated = document.body.classList.contains('auth-gated');
   document.body.classList.remove('auth-gated');
   if (wasGated) {
+    app.hooks.ensurePack3dReady();
     // Recalculate 3D canvas, FX & responsive typography once #frame becomes visible
     requestAnimationFrame(() => {
       sizeFx();
@@ -331,20 +346,21 @@ export function renderAccountButton(): void {
   const sync = getSyncState();
 
   if (auth.user && auth.profile) {
-    const dotClass =
-      sync.status === 'error' || sync.status === 'banned'
-        ? 'is-error'
-        : sync.status === 'syncing'
-          ? 'is-syncing'
-          : sync.pendingChanges
-            ? 'is-pending'
-            : 'is-ok';
+    const hasErr = sync.status === 'error' || sync.status === 'banned' || sync.status === 'expired';
+    const dotClass = hasErr
+      ? 'is-error'
+      : sync.status === 'syncing'
+        ? 'is-syncing'
+        : sync.pendingChanges
+          ? 'is-pending'
+          : 'is-ok';
     btn.classList.add('is-signed-in');
+    btn.classList.toggle('has-sync-error', hasErr);
     btn.innerHTML = `<span class="account-pill-avatar">${renderPixelAvatarSvg(auth.profile.avatarCardKey, auth.profile.username)}<span class="account-dot ${dotClass}" aria-hidden="true"></span></span><span class="account-pill-name">${safe(auth.profile.displayName)}</span>`;
     btn.setAttribute('aria-label', `${auth.profile.displayName} · 账号与云端存档`);
-    btn.title = `@${auth.profile.username}`;
+    btn.title = sync.error ? `@${auth.profile.username} · ${tr(sync.error)}` : `@${auth.profile.username}`;
   } else {
-    btn.classList.remove('is-signed-in');
+    btn.classList.remove('is-signed-in', 'has-sync-error');
     btn.innerHTML = `<span class="account-pill-icon" aria-hidden="true">${icon('user')}</span><span>${safe(tr('登录'))}</span>`;
     btn.setAttribute('aria-label', tr('登录或注册账号'));
     btn.title = tr('登录或注册账号');
@@ -379,7 +395,7 @@ function authDialogHtml(errorMsg = ''): string {
           : ''
       }
       <label class="cloud-field">
-        <span>用户名 <small>（3–24 位字母、数字、下划线）</small></span>
+        <span>用户名 <small>（3–24 位字母、数字、下划线或连字符）</small></span>
         <input type="text" name="username" required minlength="3" maxlength="24" autocomplete="username" placeholder="例如：archive_master" spellcheck="false" autocapitalize="off">
       </label>
       ${
@@ -392,13 +408,19 @@ function authDialogHtml(errorMsg = ''): string {
       }
       <label class="cloud-field">
         <span>密码 <small>（至少 6 位）</small></span>
-        <input type="password" name="password" required minlength="6" maxlength="128" autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="请输入密码">
+        <div class="cloud-pw-wrap">
+          <input type="password" name="password" required minlength="6" maxlength="128" autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="请输入密码">
+          <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-pressed="false" aria-label="显示密码">显示</button>
+        </div>
       </label>
       ${
         isReg
           ? `<label class="cloud-field">
               <span>确认密码</span>
-              <input type="password" name="confirmPassword" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="再次输入密码">
+              <div class="cloud-pw-wrap">
+                <input type="password" name="confirmPassword" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="再次输入密码">
+                <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-pressed="false" aria-label="显示密码">显示</button>
+              </div>
             </label>`
           : ''
       }
@@ -428,11 +450,11 @@ function accountDialogHtml(statusMsg = '', isError = false): string {
       <div class="cloud-account-card">
         <div class="cloud-account-head">
           <div class="cloud-account-identity">
-            <div class="px-avatar-frame px-avatar-frame--lg">${renderPixelAvatarSvg(profile.avatarCardKey, profile.username, { alt: profile.displayName })}</div>
+            <div class="px-avatar-frame px-avatar-frame--lg" id="cloudAccountAvatar">${renderPixelAvatarSvg(profile.avatarCardKey, profile.username, { alt: profile.displayName })}</div>
             <div class="cloud-account-title">
-              <strong class="cloud-account-name">${safe(profile.displayName)}</strong>
+              <strong class="cloud-account-name" id="cloudAccountName">${safe(profile.displayName)}</strong>
               <div class="cloud-account-handle">@${safe(profile.username)}${auth.isAdmin ? ' <span class="cloud-role-badge">管理员</span>' : ''}${profile.leaderboardHidden ? ' <span class="cloud-role-badge is-warn">榜单已隐藏</span>' : ''}</div>
-              ${profile.bio ? `<p class="cloud-account-bio">${safe(profile.bio)}</p>` : ''}
+              <p class="cloud-account-bio" id="cloudAccountBio"${profile.bio ? '' : ' hidden'}>${safe(profile.bio ?? '')}</p>
             </div>
           </div>
           <span class="cloud-sync-pill ${meta.tone}" id="cloudSyncPill">${safe(meta.label)}</span>
@@ -445,7 +467,7 @@ function accountDialogHtml(statusMsg = '', isError = false): string {
           <small class="cloud-rt-sub" id="cloudRealtimeSub">${safe(rt.detail)}</small>
         </div>
 
-        ${sync.error ? `<p class="cloud-inline-warn">${safe(sync.error)}</p>` : ''}
+        <p class="cloud-inline-warn" id="cloudInlineWarn"${sync.error ? '' : ' hidden'}>${safe(sync.error ?? '')}</p>
 
         <div class="cloud-account-actions">
           <button type="button" class="cloud-btn" data-account-action="reroll-avatar">🎲 随机换头像</button>
@@ -518,9 +540,18 @@ function accountDialogHtml(statusMsg = '', isError = false): string {
       <form class="cloud-section-card" id="cloudPasswordForm">
         <h4>修改登录密码</h4>
         <div class="cloud-pass-grid cloud-pass-grid--compact">
-          <input type="password" name="currentPassword" minlength="6" maxlength="128" autocomplete="current-password" placeholder="当前密码" required>
-          <input type="password" name="newPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="新密码（至少 6 位）" required>
-          <input type="password" name="confirmPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="确认新密码" required>
+          <div class="cloud-pw-wrap">
+            <input type="password" name="currentPassword" minlength="6" maxlength="128" autocomplete="current-password" placeholder="当前密码" required>
+            <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-pressed="false" aria-label="显示密码">显示</button>
+          </div>
+          <div class="cloud-pw-wrap">
+            <input type="password" name="newPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="新密码（至少 6 位）" required>
+            <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-pressed="false" aria-label="显示密码">显示</button>
+          </div>
+          <div class="cloud-pw-wrap">
+            <input type="password" name="confirmPassword" minlength="6" maxlength="128" autocomplete="new-password" placeholder="确认新密码" required>
+            <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-pressed="false" aria-label="显示密码">显示</button>
+          </div>
         </div>
         <div class="cloud-form-foot">
           <button type="submit" class="cloud-btn">更新登录密码</button>
@@ -594,6 +625,8 @@ export function showSyncConflictDialog(conflict: SyncConflictInfo): void {
       </div>
       <p class="cloud-msg" id="cloudConflictMsg" role="status"></p>
     </div>`,
+    null,
+    { locked: true, kind: 'conflict' },
   );
   if (getLang() !== 'zh') trNode(byId('dialogBody'));
 }
@@ -633,9 +666,11 @@ export function getSettingsCloudBannerHtml(): string {
 }
 
 function refreshGameUiAfterCloudLoad(): void {
+  app.pending = null;
   app.hooks.counters();
+  app.hooks.syncLevelShownFromSave();
+  syncCurrentPack();
   app.hooks.renderTray();
-  app.hooks.renderLevel();
   app.hooks.updateMarketDot();
   if (app.screen === 'binder') app.hooks.renderBinder();
   if (app.screen === 'market') app.hooks.renderMarket();
@@ -645,6 +680,9 @@ function refreshGameUiAfterCloudLoad(): void {
 }
 
 async function completeSignInFlow(): Promise<void> {
+  guestMode = false;
+  gateDraft.username = '';
+  gateDraft.displayName = '';
   const uid = getAuthState().user?.id ?? null;
   const prevUid = readLastUid();
   // Prevent cross-account save bleed if another user previously played on this browser
@@ -661,6 +699,7 @@ async function completeSignInFlow(): Promise<void> {
   renderAccountButton();
   await reconcileOnSignIn();
   refreshGameUiAfterCloudLoad();
+  renderDock();
   app.hooks.fitDock();
   startRealtimeConnection();
   app.hooks.refreshInboxState();
@@ -673,12 +712,70 @@ export function bindAccountEvents(): void {
     showAccountDialog();
   });
 
+  const togglePasswordVisibility = (pwToggle: HTMLButtonElement): void => {
+    const input = pwToggle.parentElement?.querySelector('input');
+    if (!input) return;
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    pwToggle.setAttribute('aria-pressed', String(show));
+    pwToggle.setAttribute('aria-label', tr(show ? '隐藏密码' : '显示密码'));
+    pwToggle.textContent = tr(show ? '隐藏' : '显示');
+  };
+
+  const setAccountMsg = (msg: string, isError = false): void => {
+    const el = document.getElementById('cloudAccountMsg');
+    if (!el) return;
+    el.className = `cloud-msg${isError ? ' is-error' : msg ? ' is-ok' : ''}`;
+    el.textContent = tr(msg);
+  };
+
+  const captureGateDraft = (): void => {
+    const form = document.getElementById('authGateForm') as HTMLFormElement | null;
+    if (!form) return;
+    const u = form.querySelector<HTMLInputElement>('input[name="username"]');
+    const d = form.querySelector<HTMLInputElement>('input[name="displayName"]');
+    if (u) gateDraft.username = u.value;
+    if (d) gateDraft.displayName = d.value;
+  };
+
   /* ---------- Full-Screen Auth Gate Events ---------- */
   const authGate = document.getElementById('authGate');
+  authGate?.addEventListener('input', (event) => {
+    const input = event.target as HTMLInputElement;
+    if (input.name === 'username') gateDraft.username = input.value;
+    if (input.name === 'displayName') gateDraft.displayName = input.value;
+    if (input.hasAttribute('aria-invalid')) input.removeAttribute('aria-invalid');
+  });
+
   authGate?.addEventListener('click', (event) => {
     const target = event.target as Element;
 
+    if (target.closest('[data-gate-guest]')) {
+      sfx('nav');
+      guestMode = true;
+      hideAuthGate();
+      renderAccountButton();
+      renderDock();
+      return;
+    }
+
+    if (target.closest('[data-gate-retry]')) {
+      const btn = target.closest<HTMLButtonElement>('[data-gate-retry]')!;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      sfx('tick');
+      void refreshProfile().then(() => {
+        if (getAuthState().user) {
+          void completeSignInFlow();
+        } else {
+          renderAuthGate();
+        }
+      });
+      return;
+    }
+
     if (target.closest('[data-gate-lang]')) {
+      captureGateDraft();
       sfx('tick');
       void setLang(nextLangCode()).then(() => {
         if (document.body.classList.contains('auth-gated')) renderAuthGate();
@@ -688,12 +785,7 @@ export function bindAccountEvents(): void {
 
     const pwToggle = target.closest<HTMLButtonElement>('[data-pw-toggle]');
     if (pwToggle) {
-      const input = pwToggle.parentElement?.querySelector('input');
-      if (input) {
-        const show = input.type === 'password';
-        input.type = show ? 'text' : 'password';
-        pwToggle.textContent = tr(show ? '隐藏' : '显示');
-      }
+      togglePasswordVisibility(pwToggle);
       return;
     }
 
@@ -714,6 +806,7 @@ export function bindAccountEvents(): void {
     if (tabBtn) {
       const next = tabBtn.dataset.gateTab === 'register' ? 'register' : 'login';
       if (gateMode !== next) {
+        captureGateDraft();
         gateMode = next;
         if (gateMode === 'register') pendingAvatarKey = generateRandomAvatarSeed();
         sfx('tick');
@@ -736,12 +829,31 @@ export function bindAccountEvents(): void {
     const msgEl = document.getElementById('authGateMsg');
     const submitBtn = document.getElementById('authGateSubmit') as HTMLButtonElement | null;
 
-    if (mode === 'register' && password !== confirmPassword) {
+    form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
+
+    const markFieldError = (name: string, msg: string) => {
       sfx('softDeny');
+      const input = form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
+      if (input) {
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+      }
       if (msgEl) {
         msgEl.className = 'cloud-msg is-error';
-        msgEl.textContent = tr('两次输入的密码不一致');
+        msgEl.textContent = tr(msg);
       }
+    };
+
+    if (!username.trim()) {
+      markFieldError('username', '请输入用户名');
+      return;
+    }
+    if (password.length < 6) {
+      markFieldError('password', '密码长度至少需要 6 位');
+      return;
+    }
+    if (mode === 'register' && password !== confirmPassword) {
+      markFieldError('confirmPassword', '两次输入的密码不一致');
       return;
     }
 
@@ -763,6 +875,11 @@ export function bindAccountEvents(): void {
         msgEl.className = 'cloud-msg is-error';
         msgEl.textContent = tr(res.error);
       }
+      if (/密码/.test(res.error)) {
+        form.querySelector<HTMLInputElement>('input[name="password"]')?.setAttribute('aria-invalid', 'true');
+      } else if (/用户名/.test(res.error)) {
+        form.querySelector<HTMLInputElement>('input[name="username"]')?.setAttribute('aria-invalid', 'true');
+      }
       return;
     }
 
@@ -776,14 +893,24 @@ export function bindAccountEvents(): void {
   dialogBody.addEventListener('click', async (event) => {
     const target = event.target as Element;
 
+    const pwToggle = target.closest<HTMLButtonElement>('[data-pw-toggle]');
+    if (pwToggle) {
+      togglePasswordVisibility(pwToggle);
+      return;
+    }
+
     if (target.closest('[data-open-account]')) {
       showAccountDialog();
       return;
     }
 
     if (target.closest('[data-account-quick-sync]')) {
+      const btn = target.closest<HTMLButtonElement>('[data-account-quick-sync]')!;
+      if (btn.disabled) return;
+      btn.disabled = true;
       sfx('tick');
       const ok = await pushCloudStateNow();
+      btn.disabled = false;
       renderAccountButton();
       const status = document.getElementById('backupStatus');
       if (status) {
@@ -815,7 +942,8 @@ export function bindAccountEvents(): void {
       return;
     }
 
-    const accAction = target.closest<HTMLElement>('[data-account-action]')?.dataset.accountAction;
+    const accActionBtn = target.closest<HTMLButtonElement>('[data-account-action]');
+    const accAction = accActionBtn?.dataset.accountAction;
     if (accAction === 'open-inbox') {
       app.hooks.openInbox('pending');
       return;
@@ -826,39 +954,51 @@ export function bindAccountEvents(): void {
       return;
     }
 
-    if (accAction === 'reroll-avatar') {
+    if (accAction === 'reroll-avatar' && accActionBtn) {
+      if (accActionBtn.disabled) return;
+      accActionBtn.disabled = true;
       sfx('tick');
       const nextKey = generateRandomAvatarSeed();
       const res = await updatePlayerAvatar(nextKey);
+      accActionBtn.disabled = false;
       renderAccountButton();
-      dialogBody.innerHTML = accountDialogHtml(
-        res.ok ? '已随机更换新的像素头像 ✓' : res.error,
-        !res.ok,
-      );
-      if (getLang() !== 'zh') trNode(dialogBody);
-      if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      if (res.ok) {
+        const avatarBox = document.getElementById('cloudAccountAvatar');
+        const prof = getAuthState().profile;
+        if (avatarBox && prof) {
+          avatarBox.innerHTML = renderPixelAvatarSvg(prof.avatarCardKey, prof.username, { alt: prof.displayName });
+        }
+        setAccountMsg('已随机更换新的像素头像 ✓', false);
+        if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      } else {
+        sfx('softDeny');
+        setAccountMsg(res.error, true);
+      }
       return;
     }
 
-    if (accAction === 'sync-now') {
+    if (accAction === 'sync-now' && accActionBtn) {
+      if (accActionBtn.disabled) return;
+      accActionBtn.disabled = true;
       sfx('tick');
-      const msgEl = document.getElementById('cloudAccountMsg');
-      if (msgEl) {
-        msgEl.className = 'cloud-msg';
-        msgEl.textContent = tr('正在同步云端存档与排行榜…');
-      }
+      setAccountMsg('正在同步云端存档与排行榜…', false);
       const ok = await pushCloudStateNow();
-      dialogBody.innerHTML = accountDialogHtml(
+      accActionBtn.disabled = false;
+      patchOpenAccountSyncWidgets();
+      renderAccountButton();
+      setAccountMsg(
         ok ? '已成功同步云端存档与排行榜 ✓' : getSyncState().error || '同步失败，请稍后重试',
         !ok,
       );
-      if (getLang() !== 'zh') trNode(dialogBody);
       if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
       return;
     }
 
-    if (accAction === 'sign-out') {
+    if (accAction === 'sign-out' && accActionBtn) {
+      if (accActionBtn.disabled) return;
+      accActionBtn.disabled = true;
       sfx('nav');
+      guestMode = false;
       // Best-effort push before signing out, then isolate local workspace and return to Login gate
       try {
         await pushCloudStateNow();
@@ -920,6 +1060,7 @@ export function bindAccountEvents(): void {
           msgEl.className = 'cloud-msg is-error';
           msgEl.textContent = tr('两次输入的密码不一致');
         }
+        form.querySelector<HTMLInputElement>('input[name="confirmPassword"]')?.focus();
         return;
       }
 
@@ -952,6 +1093,9 @@ export function bindAccountEvents(): void {
 
     if (form.id === 'cloudProfileForm') {
       event.preventDefault();
+      const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (submitBtn?.disabled) return;
+      if (submitBtn) submitBtn.disabled = true;
       const fd = new FormData(form);
       const nextName = String(fd.get('displayName') ?? '');
       const nextBio = String(fd.get('bio') ?? '');
@@ -963,21 +1107,30 @@ export function bindAccountEvents(): void {
         archivePublic,
         acceptGifts,
       });
+      if (submitBtn) submitBtn.disabled = false;
       if (res.ok) {
         sfx('tick');
         renderAccountButton();
-        dialogBody.innerHTML = accountDialogHtml('个人资料与隐私设置已实时保存 ✓', false);
+        const nameEl = document.getElementById('cloudAccountName');
+        if (nameEl) nameEl.textContent = res.profile.displayName;
+        const bioEl = document.getElementById('cloudAccountBio');
+        if (bioEl) {
+          bioEl.textContent = res.profile.bio ?? '';
+          bioEl.hidden = !res.profile.bio;
+        }
+        setAccountMsg('个人资料与隐私设置已实时保存 ✓', false);
         if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
       } else {
         sfx('softDeny');
-        dialogBody.innerHTML = accountDialogHtml(res.error, true);
+        setAccountMsg(res.error, true);
       }
-      if (getLang() !== 'zh') trNode(dialogBody);
       return;
     }
 
     if (form.id === 'cloudPasswordForm') {
       event.preventDefault();
+      const submitBtn = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (submitBtn?.disabled) return;
       const fd = new FormData(form);
       const currentPassword = String(fd.get('currentPassword') ?? '');
       const newPassword = String(fd.get('newPassword') ?? '');
@@ -985,20 +1138,22 @@ export function bindAccountEvents(): void {
 
       if (newPassword !== confirmPassword) {
         sfx('softDeny');
-        dialogBody.innerHTML = accountDialogHtml('两次输入的新密码不一致', true);
-        if (getLang() !== 'zh') trNode(dialogBody);
+        setAccountMsg('两次输入的新密码不一致', true);
+        form.querySelector<HTMLInputElement>('input[name="confirmPassword"]')?.focus();
         return;
       }
 
+      if (submitBtn) submitBtn.disabled = true;
       const res = await changePlayerPassword(currentPassword, newPassword);
+      if (submitBtn) submitBtn.disabled = false;
       if (res.ok) {
         sfx('trophyUnlock', 1);
-        dialogBody.innerHTML = accountDialogHtml('登录密码已更新 ✓', false);
+        form.reset();
+        setAccountMsg('登录密码已更新 ✓', false);
       } else {
         sfx('softDeny');
-        dialogBody.innerHTML = accountDialogHtml(res.error, true);
+        setAccountMsg(res.error, true);
       }
-      if (getLang() !== 'zh') trNode(dialogBody);
     }
   });
 
@@ -1033,6 +1188,7 @@ export async function initCloudFeature(): Promise<void> {
 
   const lbBtn = document.getElementById('leaderboardButton');
   if (lbBtn && cfg.features.leaderboard) lbBtn.hidden = false;
+  renderDock();
   renderAccountButton();
   app.hooks.fitDock();
 
@@ -1043,10 +1199,11 @@ export async function initCloudFeature(): Promise<void> {
 
   subscribeAuth((state) => {
     renderAccountButton();
-    if (state.ready && !state.user && cfg.features.auth) {
+    if (state.ready && !state.user && !guestMode && cfg.features.auth) {
       stopRealtimeConnection();
       if (!document.body.classList.contains('auth-gated')) showAuthGate('login');
     } else if (state.user) {
+      guestMode = false;
       hideAuthGate();
     }
     if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
@@ -1068,7 +1225,7 @@ export async function initCloudFeature(): Promise<void> {
       startRealtimeConnection();
       app.hooks.refreshInboxState();
     });
-  } else {
+  } else if (!guestMode) {
     showAuthGate('login');
   }
 }

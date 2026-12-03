@@ -55,6 +55,10 @@ export interface DialogOpenOptions {
   size?: 'default' | 'wide';
   headerExtra?: string;
   kind?: string;
+  /** Prevent dismissing via Esc, backdrop click, or × button (e.g., mandatory sync conflict choice). */
+  locked?: boolean;
+  /** Optional selector inside #dialogBody to receive initial focus instead of #dialogTitle. */
+  focusSelector?: string;
 }
 
 export interface GiftFromMeta {
@@ -134,6 +138,9 @@ export const app = {
     chestResetTex: (): void => {},
     renderTray: (): void => {},
     renderLevel: (): void => {},
+    syncLevelShownFromSave: (): void => {},
+    ensurePack3dReady: (): void => {},
+    rerenderSpreadForLang: (): void => {},
     renderMarket: (): void => {},
     showMarket: (): void => {},
     renderWorkshop: (): void => {},

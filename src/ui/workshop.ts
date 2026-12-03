@@ -20,21 +20,13 @@ import { flyPacksToOpen } from '@/ui/packTransfer';
 import { show } from '@/ui/views';
 
 let workshopFilter: 'all' | 'era' | 'culture' = 'all';
+let armedWorkshopPack: string | null = null;
+let armedWorkshopTimer: ReturnType<typeof setTimeout> | 0 = 0;
 
-export function renderWorkshop(): void {
-  const host = document.getElementById('workshopBody');
-  if (!host) return;
-  host.querySelectorAll('canvas').forEach(unmountMiniPack);
-
+function buildWorkshopSummaryHtml(): string {
   const chronicles = save.chronicles ?? 0;
-  const activeWish = save.wishFocus ?? null;
-  const activeTheme = getWishTheme(activeWish);
-  const filteredWorkshop =
-    workshopFilter === 'all'
-      ? CHRONICLE_WORKSHOP
-      : CHRONICLE_WORKSHOP.filter((w) => w.category === workshopFilter);
-
-  const summaryHtml =
+  const activeTheme = getWishTheme(save.wishFocus ?? null);
+  return (
     renderStatPill({
       icon: 'sparkle',
       label: '史料',
@@ -48,7 +40,78 @@ export function renderWorkshop(): void {
       value: activeTheme ? `${save.wishResonated ?? 0}` : '未开启',
       tone: activeTheme ? 'mint' : 'sky',
       compact: true,
-    });
+    })
+  );
+}
+
+function patchWorkshopInPlace(): void {
+  const host = document.getElementById('workshopBody');
+  if (!host) return;
+  const chronicles = save.chronicles ?? 0;
+  const activeWish = save.wishFocus ?? null;
+  setRegionHtml(document.getElementById('workshopSummary'), buildWorkshopSummaryHtml());
+  const summaryEl = document.getElementById('workshopSummary');
+  if (summaryEl && getLang() !== 'zh') trNode(summaryEl);
+
+  const clearBtn = document.getElementById('wsWishClear');
+  if (clearBtn) clearBtn.hidden = !activeWish;
+  host.querySelectorAll<HTMLElement>('.wish-theme-pill[data-wish-focus]').forEach((btn) => {
+    btn.setAttribute('aria-pressed', String(btn.dataset.wishFocus === activeWish));
+  });
+
+  const affordableCount = CHRONICLE_WORKSHOP.filter((w) => chronicles >= w.cost).length;
+  const badge = document.getElementById('wsAffordBadge');
+  if (badge) {
+    badge.classList.toggle('is-ready', affordableCount > 0);
+    badge.textContent = affordableCount > 0 ? `可兑换 ${affordableCount} 种` : '开包即可积累史料';
+    if (getLang() !== 'zh') trNode(badge);
+  }
+
+  host.querySelectorAll<HTMLButtonElement>('[data-ws-buy]').forEach((btn) => {
+    const cost = Number(btn.dataset.wsCost);
+    const key = btn.dataset.wsBuy ?? '';
+    const afford = chronicles >= cost;
+    btn.disabled = !afford;
+    btn.setAttribute('aria-disabled', String(!afford));
+    btn.classList.toggle('is-armed', armedWorkshopPack === key);
+    btn.closest('.ws-card')?.classList.toggle('is-short', !afford);
+    const span = btn.querySelector('span');
+    if (span) {
+      span.textContent = armedWorkshopPack === key ? `确认消耗 ${cost} 史料` : `${cost} 史料兑换`;
+      if (getLang() !== 'zh') trNode(span);
+    }
+  });
+}
+
+function disarmWorkshopConfirm(): void {
+  if (armedWorkshopTimer) {
+    clearTimeout(armedWorkshopTimer);
+    armedWorkshopTimer = 0;
+  }
+  if (armedWorkshopPack !== null) {
+    armedWorkshopPack = null;
+    patchWorkshopInPlace();
+  }
+}
+
+export function renderWorkshop(): void {
+  const host = document.getElementById('workshopBody');
+  if (!host) return;
+  armedWorkshopPack = null;
+  if (armedWorkshopTimer) {
+    clearTimeout(armedWorkshopTimer);
+    armedWorkshopTimer = 0;
+  }
+  host.querySelectorAll('canvas').forEach(unmountMiniPack);
+
+  const chronicles = save.chronicles ?? 0;
+  const activeWish = save.wishFocus ?? null;
+  const filteredWorkshop =
+    workshopFilter === 'all'
+      ? CHRONICLE_WORKSHOP
+      : CHRONICLE_WORKSHOP.filter((w) => w.category === workshopFilter);
+
+  const summaryHtml = buildWorkshopSummaryHtml();
   setRegionHtml(document.getElementById('workshopSummary'), summaryHtml);
 
   const affordableCount = CHRONICLE_WORKSHOP.filter((w) => chronicles >= w.cost).length;
@@ -57,10 +120,10 @@ export function renderWorkshop(): void {
     <div class="market-extra-block market-wish-block">
       <div class="meb-head">
         <div>
-          <h3 class="meb-title">心愿共鸣 <span class="meb-badge meb-badge--soft">已共鸣 ${save.wishResonated ?? 0} 次</span></h3>
+          <h3 class="meb-title">心愿共鸣 <span class="meb-badge meb-badge--soft" id="wsWishCount">已共鸣 ${save.wishResonated ?? 0} 次</span></h3>
           <p class="meb-sub">选定一类人生心愿后，开包更易遇见怀揣同类愿望的人物，命中时额外获赠 +2 史料</p>
         </div>
-        ${activeWish ? '<button type="button" class="meb-clear-btn" data-wish-focus="">关闭共鸣</button>' : ''}
+        <button type="button" class="meb-clear-btn" id="wsWishClear" data-wish-focus=""${activeWish ? '' : ' hidden'}>关闭共鸣</button>
       </div>
       <div class="wish-theme-grid" role="group" aria-label="心愿共鸣主题">
         ${WISH_THEMES.map(
@@ -75,7 +138,7 @@ export function renderWorkshop(): void {
     <div class="market-extra-block market-workshop-block">
       <div class="meb-head">
         <div>
-          <h3 class="meb-title">史料工坊 · 定向兑换 <span class="meb-badge${affordableCount > 0 ? ' is-ready' : ''}">${affordableCount > 0 ? `可兑换 ${affordableCount} 种` : '开包即可积累史料'}</span></h3>
+          <h3 class="meb-title">史料工坊 · 定向兑换 <span class="meb-badge${affordableCount > 0 ? ' is-ready' : ''}" id="wsAffordBadge">${affordableCount > 0 ? `可兑换 ${affordableCount} 种` : '开包即可积累史料'}</span></h3>
           <p class="meb-sub">每次开包、重复名人拓片与收集里程碑均会沉淀史料，可随时定向兑换所需主题包</p>
         </div>
       </div>
@@ -94,7 +157,7 @@ export function renderWorkshop(): void {
               <div class="ws-body">
                 <span class="ws-tag">${item.tag}</span>
                 <strong class="ws-name">${safe(packDisplayName(item.packKey))}</strong>
-                <button type="button" class="ws-buy-btn" data-ws-buy="${item.packKey}" data-ws-cost="${item.cost}" ${afford ? '' : 'disabled'}>
+                <button type="button" class="ws-buy-btn" data-ws-buy="${item.packKey}" data-ws-cost="${item.cost}" aria-disabled="${!afford}"${afford ? '' : ' disabled'}>
                   <span>${item.cost} 史料兑换</span>
                 </button>
               </div>
@@ -134,7 +197,7 @@ export function bindWorkshopEvents(): void {
       save.wishFocus = save.wishFocus === next ? null : next;
       storeSave();
       sfx(save.wishFocus ? 'contemporaryEncounter' : 'tick', 1, null, { pan: panFromElement(wishBtn) });
-      renderWorkshop();
+      patchWorkshopInPlace();
       return;
     }
 
@@ -145,6 +208,9 @@ export function bindWorkshopEvents(): void {
         sfx('tick');
         workshopFilter = next;
         renderWorkshop();
+        document
+          .querySelector<HTMLButtonElement>(`#workshopBody [data-ws-filter="${next}"]`)
+          ?.focus({ preventScroll: true });
       }
       return;
     }
@@ -157,6 +223,20 @@ export function bindWorkshopEvents(): void {
         sfx('softDeny', 0, null, { pan: panFromElement(wsBuy) });
         return;
       }
+      // Require quick inline confirmation for high-cost packs (>= 40 Chronicles)
+      if (cost >= 40 && armedWorkshopPack !== key) {
+        armedWorkshopPack = key;
+        if (armedWorkshopTimer) clearTimeout(armedWorkshopTimer);
+        armedWorkshopTimer = setTimeout(disarmWorkshopConfirm, 4000);
+        sfx('tick', 0, null, { pan: panFromElement(wsBuy) });
+        patchWorkshopInPlace();
+        return;
+      }
+      if (armedWorkshopTimer) {
+        clearTimeout(armedWorkshopTimer);
+        armedWorkshopTimer = 0;
+      }
+      armedWorkshopPack = null;
       save.chronicles = Math.max(0, (save.chronicles ?? 0) - cost);
       save.packs[key] = (save.packs[key] ?? 0) + 1;
       storeSave();
@@ -178,7 +258,13 @@ export function bindWorkshopEvents(): void {
       }
       app.hooks.trophyBump('market');
       app.hooks.renderTray();
-      renderWorkshop();
+      patchWorkshopInPlace();
+      return;
+    }
+
+    const shortCard = target.closest<HTMLElement>('.ws-card.is-short');
+    if (shortCard) {
+      sfx('softDeny', 0, null, { pan: panFromElement(shortCard) });
     }
   });
 }

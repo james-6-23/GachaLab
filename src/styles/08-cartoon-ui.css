@@ -1260,8 +1260,8 @@ body.fresh .desk-hud {
 /* ---------- 8. Result View Outer Controls (#personCard & ceremonies untouched!) ---------- */
 .result-bar {
   width: 95%;
-  height: 46px;
-  margin: 0 auto 8px;
+  height: 40px;
+  margin: 0 auto 6px;
 }
 
 .back {
@@ -1357,7 +1357,17 @@ body.fresh .desk-hud {
 /* Hero Primary CTA ("下一包 / 下一张") */
 .cta-row {
   width: 95%;
-  margin: 14px auto 0;
+  margin: 10px auto 0;
+}
+
+#resultView .cta-row .primary {
+  height: 48px;
+}
+
+#resultView .cta-row .primary .arrow {
+  right: 6px;
+  width: 32px;
+  height: 32px;
 }
 
 .primary {
@@ -1939,7 +1949,7 @@ dialog[open] {
 
   .desk-result-hint {
     display: table;
-    margin-block-start: 14px;
+    margin-block-start: 10px;
   }
 
   /* Right Pack Vault Cabinet — compact, grounded collector shelf */

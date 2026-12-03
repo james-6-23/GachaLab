@@ -416,7 +416,7 @@ function paintSpreadCards(instantFaceUp: boolean): void {
       const grade = RARITIES[p.tier].key;
       const key = personKey(p);
       const isFav = favored.has(key);
-      const favLabel = isFav ? '取消收藏' : '收藏档案';
+      const favLabel = isFav ? '取消收藏' : '收藏此卡';
       const hl = session.highlights.get(key);
       const badgeMarkup = hl
         ? `<span class="spread-new spread-badge--${hl.kind}">${safe(hl.label)}</span>`
@@ -433,14 +433,17 @@ function paintSpreadCards(instantFaceUp: boolean): void {
       const originLine = birthplaceMarkup(p) + (p.era ? ` · <span>${safe(p.era)}</span>` : '');
       const metaLine = `<span>${calendar(p.year)}</span> · <span>${formatShortAge(p.age)}</span>${p.role ? ` · <span>${safe(p.role)}</span>` : ''}`;
       const famousClass = p.historical ? ' is-famous' : '';
-      const flippedClass = instantFaceUp || session.revealed[idx] ? ' is-flipped is-instant' : '';
+      const isFaceUp = instantFaceUp || session.revealed[idx];
+      const flippedClass = isFaceUp ? ' is-flipped is-instant' : '';
+      const backA11y = isFaceUp ? ' inert aria-hidden="true" tabindex="-1"' : '';
+      const frontA11y = isFaceUp ? '' : ' inert aria-hidden="true"';
       return `<article class="spread-card rarity-frame ${grade} pre-${grade}${famousClass}${flippedClass}" data-spread-idx="${idx}" data-tier="${p.tier}" style="--i:${Math.min(pos, 15)}" role="listitem">
         <div class="spread-card-inner">
-          <button type="button" class="spread-face spread-back" data-spread-flip="${idx}" aria-label="翻开卡片">
+          <button type="button" class="spread-face spread-back" data-spread-flip="${idx}" aria-label="翻开卡片"${backA11y}>
             <span class="spread-back-glow" aria-hidden="true"></span>
             <span class="spread-back-badge" aria-hidden="true">${idx + 1}</span>
           </button>
-          <div class="spread-face spread-front">
+          <div class="spread-face spread-front"${frontA11y}>
             ${p.tier === 3 ? `<div class="twinkles" aria-hidden="true">${'<i></i>'.repeat(7)}</div>` : ''}
             ${p.tier === 4 ? `<div class="ur-motes" aria-hidden="true">${SPREAD_UR_MOTES}</div>` : ''}
             <button type="button" class="spread-open" data-spread-inspect="${idx}">
@@ -652,6 +655,17 @@ function flipCardIndex(index: number, rapid = false): boolean {
   if (cardEl) {
     cardEl.classList.remove('is-charging');
     cardEl.classList.add('is-flipped', 'just-flipped', `tier-pop-${person.tier}`);
+    const backFace = cardEl.querySelector<HTMLElement>('.spread-back');
+    const frontFace = cardEl.querySelector<HTMLElement>('.spread-front');
+    if (backFace) {
+      backFace.inert = true;
+      backFace.setAttribute('aria-hidden', 'true');
+      backFace.tabIndex = -1;
+    }
+    if (frontFace) {
+      frontFace.inert = false;
+      frontFace.removeAttribute('aria-hidden');
+    }
     triggerCardBurst(cardEl, person, rapid);
   }
   if (!rapid) {
@@ -808,6 +822,10 @@ export function renderSpread(
 
   paintSpreadCards(isSummary);
   renderSpreadLevelBanner();
+  spreadTitle.tabIndex = -1;
+  requestAnimationFrame(() => {
+    if (isSpreadActive()) spreadTitle.focus({ preventScroll: true });
+  });
 
   document.body.dataset.resultMode = 'spread';
   resultView.classList.add('is-spread');
@@ -868,6 +886,38 @@ export function bindSpreadEvents(): void {
   app.hooks.isSpreadActive = isSpreadActive;
   app.hooks.isSpreadRevealing = isSpreadRevealing;
   app.hooks.revealAllSpread = () => revealAllSpread(true);
+  app.hooks.rerenderSpreadForLang = () => {
+    const session = app.spread;
+    if (!session || !isSpreadActive()) return;
+    const kind = packKind(session.packKey);
+    const totalCards = session.people.length;
+    const sameLeft = save.packs[session.packKey] ?? 0;
+    const titleLabel = session.isSummary ? `${safe(kind.name)} · 连抽汇总` : safe(kind.name);
+    spreadTitle.innerHTML = `<span class="spread-pack-name">${titleLabel}</span><span class="spread-pack-count">${totalCards}张</span><span class="spread-pack-left"${!app.batchOpening || sameLeft < 1 ? ' hidden' : ''}><span>剩余</span><b>×${sameLeft}</b></span>`;
+    if (getLang() !== 'zh') trNode(spreadTitle);
+    paintSpreadCards(true);
+    updateSpreadHeader();
+    updateSpreadActions();
+    renderSpreadLevelBanner();
+  };
+
+  let spreadPausedByHidden = false;
+  document.addEventListener('visibilitychange', () => {
+    if (!isSpreadActive() || !app.spread) return;
+    if (document.hidden) {
+      if (app.batchOpening || isSpreadRevealing()) {
+        clearSpreadTimers();
+        spreadPausedByHidden = true;
+      }
+    } else if (spreadPausedByHidden) {
+      spreadPausedByHidden = false;
+      if (isSpreadRevealing()) {
+        scheduleNextAutoFlip();
+      } else if (app.batchOpening) {
+        onSpreadAllRevealed();
+      }
+    }
+  });
 
   spreadRevealAllBtn.addEventListener('click', () => {
     if (!isSpreadRevealing()) return;

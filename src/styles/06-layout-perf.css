@@ -228,7 +228,7 @@ html.tab-layout body {
 
 @supports (height: 100dvh) {
   :root {
-    --ch: min(calc(100dvh - 176px), 680px, calc((100dvw - 40px) * 2));
+    --ch: min(max(380px, calc(100dvh - 224px)), 620px, calc((100dvw - 40px) * 2));
   }
 }
 

@@ -565,7 +565,7 @@ export function renderWorldMapSvg(mapData: WorldMapData, activeRegion: string): 
     const leaderLine = meta.leader
       ? `<line class="wmap-leader" x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}"/>`
       : '';
-    return `<g class="wmap-marker${selected ? ' is-selected' : ''}${count > 0 ? ' is-lit' : ''}" data-map-region="${meta.region}" role="button" tabindex="0" aria-label="${safe(meta.region)}：已收录 ${count} 人">
+    return `<g class="wmap-marker${selected ? ' is-selected' : ''}${count > 0 ? ' is-lit' : ''}" data-map-region="${meta.region}" aria-hidden="true">
       ${leaderLine}
       <g class="wmap-beacon" transform="translate(${bx.toFixed(1)},${by.toFixed(1)})">
         ${selected ? '<circle class="wmap-beacon-pulse" r="11"/>' : ''}
@@ -574,7 +574,7 @@ export function renderWorldMapSvg(mapData: WorldMapData, activeRegion: string): 
       <g class="wmap-pin" transform="translate(${lx.toFixed(1)},${ly.toFixed(1)})">
         <rect x="${(-halfW).toFixed(1)}" y="-11.5" width="${pillW.toFixed(1)}" height="23" rx="11.5" class="wmap-pin-bg"/>
         <circle cx="${(-halfW + 10.5).toFixed(1)}" cy="0" r="3.6" fill="${swatch}" stroke="#2b1e42" stroke-width="1.2"/>
-        <text x="${(-halfW + 18).toFixed(1)}" y="3.6" text-anchor="start" class="wmap-pin-name">${meta.region}</text>
+        <text x="${(-halfW + 18).toFixed(1)}" y="3.6" text-anchor="start" class="wmap-pin-name">${safe(displayRegion)}</text>
         <text x="${(halfW - 8).toFixed(1)}" y="3.6" text-anchor="end" class="wmap-pin-count">${count}</text>
       </g>
     </g>`;
@@ -583,7 +583,7 @@ export function renderWorldMapSvg(mapData: WorldMapData, activeRegion: string): 
   const [, eqY] = projectLonLat(-164, 0);
   const arcticY = projectLonLat(100, 62)[1];
 
-  return `<svg class="wmap-svg" viewBox="0 0 ${MAP_W} ${MAP_H}" role="img" aria-label="世界十大文明区域收录热力图">
+  return `<svg class="wmap-svg" viewBox="0 0 ${MAP_W} ${MAP_H}" role="group" aria-label="世界十大文明区域收录热力图">
     <defs>
       <radialGradient id="${p}Sea" cx="50%" cy="46%" r="62%">
         <stop offset="0%" stop-color="#e5f4fc"/>

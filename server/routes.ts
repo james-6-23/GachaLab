@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import type { SupabaseClient, User } from '@supabase/supabase-js';
 import type { LeaderboardBoardId } from '../src/core/leaderboardFormula.js';
 import { generateRandomAvatarSeed, normalizeAvatarKey } from '../src/core/pixelAvatar.js';
@@ -11,7 +12,7 @@ import {
   validatePassword,
   validateUsername,
 } from '../src/core/username.js';
-import { toPublicConfig, type ServerConfig } from './config.js';
+import { toPublicConfig, type ServerConfig, type TrustProxyOption } from './config.js';
 import { SlidingWindowRateLimiter } from './rateLimit.js';
 import { RealtimeHub } from './realtimeHub.js';
 import { SqliteStore } from './sqliteDb.js';
@@ -45,9 +46,42 @@ const MIME_TYPES: Record<string, string> = {
   '.ico': 'image/x-icon',
   '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
   '.map': 'application/json; charset=utf-8',
 };
+
+const COMPRESSIBLE_EXTS = new Set(['.html', '.js', '.mjs', '.css', '.json', '.svg', '.txt', '.webmanifest']);
+const MIN_COMPRESS_BYTES = 1024;
+const MAX_COMPRESSED_CACHE_ENTRIES = 48;
+const compressedAssetCache = new Map<string, Buffer>();
+
+function pickEncoding(req: IncomingMessage | undefined): 'br' | 'gzip' | null {
+  const raw = req?.headers['accept-encoding'];
+  if (typeof raw !== 'string') return null;
+  if (/\bbr\b/i.test(raw)) return 'br';
+  if (/\bgzip\b/i.test(raw)) return 'gzip';
+  return null;
+}
+
+function compressBuffer(input: Buffer, encoding: 'br' | 'gzip'): Buffer {
+  if (encoding === 'br') {
+    return zlib.brotliCompressSync(input, {
+      params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 4 },
+    });
+  }
+  return zlib.gzipSync(input, { level: 6 });
+}
+
+function isTrustedProxyAddress(rawAddr: string | undefined): boolean {
+  if (!rawAddr) return false;
+  const addr = rawAddr.startsWith('::ffff:') ? rawAddr.slice(7) : rawAddr;
+  if (addr === '127.0.0.1' || addr === '::1') return true;
+  if (addr.startsWith('10.') || addr.startsWith('192.168.')) return true;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(addr)) return true;
+  if (addr.startsWith('fc') || addr.startsWith('fd') || addr.startsWith('fe80:')) return true;
+  return false;
+}
 
 function generateTempPassword(length = 12): string {
   const bytes = crypto.randomBytes(length);
@@ -58,18 +92,47 @@ function generateTempPassword(length = 12): string {
   return out;
 }
 
-function getClientIp(req: IncomingMessage): string {
-  const forwarded = req.headers['x-forwarded-for'];
-  if (typeof forwarded === 'string' && forwarded.trim()) {
-    return forwarded.split(',')[0].trim();
+function getClientIp(req: IncomingMessage, trustProxy: TrustProxyOption = 'auto'): string {
+  const remote = req.socket.remoteAddress ?? 'unknown';
+  const allowForwarded =
+    trustProxy === 'true' || (trustProxy === 'auto' && isTrustedProxyAddress(req.socket.remoteAddress));
+  if (allowForwarded) {
+    const forwarded = req.headers['x-forwarded-for'];
+    if (typeof forwarded === 'string' && forwarded.trim()) {
+      const first = forwarded.split(',')[0].trim();
+      if (first) return first;
+    }
   }
-  return req.socket.remoteAddress ?? 'unknown';
+  return remote;
 }
 
-function applySecurityHeaders(res: ServerResponse): void {
+function buildCspHeader(supabaseOrigin?: string | null): string {
+  const connectSources = ["'self'"];
+  if (supabaseOrigin) {
+    connectSources.push(supabaseOrigin);
+    connectSources.push(supabaseOrigin.replace(/^http/, 'ws'));
+  }
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    `connect-src ${connectSources.join(' ')}`,
+    "media-src 'self' blob:",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
+function applySecurityHeaders(res: ServerResponse, supabaseOrigin?: string | null): void {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', buildCspHeader(supabaseOrigin));
 }
 
 function sendJson(
@@ -78,7 +141,7 @@ function sendJson(
   payload: unknown,
   extraHeaders?: Record<string, string>,
 ): void {
-  const body = JSON.stringify(payload);
+  const raw = Buffer.from(JSON.stringify(payload), 'utf8');
   applySecurityHeaders(res);
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -86,7 +149,17 @@ function sendJson(
   if (extraHeaders) {
     for (const [k, v] of Object.entries(extraHeaders)) res.setHeader(k, v);
   }
-  res.end(body);
+  const encoding = raw.length >= MIN_COMPRESS_BYTES ? pickEncoding(res.req) : null;
+  if (encoding) {
+    const compressed = compressBuffer(raw, encoding);
+    res.setHeader('Content-Encoding', encoding);
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', String(compressed.length));
+    res.end(compressed);
+    return;
+  }
+  res.setHeader('Content-Length', String(raw.length));
+  res.end(raw);
 }
 
 async function readJsonBody(
@@ -252,13 +325,38 @@ function formatSupabaseAdminUserSummary(
   };
 }
 
-function serveStaticFile(req: IncomingMessage, res: ServerResponse, staticDir: string, pathname: string): void {
+async function statIfExists(filePath: string): Promise<fs.Stats | null> {
+  try {
+    return await fs.promises.stat(filePath);
+  } catch {
+    return null;
+  }
+}
+
+function sendPlainError(
+  res: ServerResponse,
+  status: number,
+  message: string,
+  supabaseOrigin?: string | null,
+): void {
+  applySecurityHeaders(res, supabaseOrigin);
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.end(message);
+}
+
+async function serveStaticFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  staticDir: string,
+  pathname: string,
+  supabaseOrigin?: string | null,
+): Promise<void> {
   const root = path.resolve(staticDir);
-  if (!fs.existsSync(root)) {
-    applySecurityHeaders(res);
-    res.statusCode = 503;
-    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-    res.end('Frontend build directory not found. Run `pnpm build` first.');
+  const rootStat = await statIfExists(root);
+  if (!rootStat || !rootStat.isDirectory()) {
+    sendPlainError(res, 503, 'Frontend build directory not found. Run `pnpm build` first.', supabaseOrigin);
     return;
   }
 
@@ -266,14 +364,12 @@ function serveStaticFile(req: IncomingMessage, res: ServerResponse, staticDir: s
   try {
     decoded = decodeURIComponent(pathname);
   } catch {
-    res.statusCode = 400;
-    res.end('Bad Request');
+    sendPlainError(res, 400, 'Bad Request', supabaseOrigin);
     return;
   }
 
   if (decoded.includes('\0') || decoded.includes('\\')) {
-    res.statusCode = 403;
-    res.end('Forbidden');
+    sendPlainError(res, 403, 'Forbidden', supabaseOrigin);
     return;
   }
 
@@ -288,43 +384,78 @@ function serveStaticFile(req: IncomingMessage, res: ServerResponse, staticDir: s
 
   let filePath = path.resolve(root, relativeTarget);
   if (!filePath.startsWith(root + path.sep) && filePath !== root) {
-    res.statusCode = 403;
-    res.end('Forbidden');
+    sendPlainError(res, 403, 'Forbidden', supabaseOrigin);
     return;
   }
 
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  let stat = await statIfExists(filePath);
+  if (!stat || stat.isDirectory()) {
     const ext = path.extname(relativeTarget);
     if (ext && ext !== '.html') {
-      res.statusCode = 404;
-      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
-      res.end('Not Found');
+      sendPlainError(res, 404, 'Not Found', supabaseOrigin);
       return;
     }
     filePath = path.resolve(root, 'index.html');
-    if (!fs.existsSync(filePath)) {
-      res.statusCode = 404;
-      res.end('Not Found');
+    stat = await statIfExists(filePath);
+    if (!stat || stat.isDirectory()) {
+      sendPlainError(res, 404, 'Not Found', supabaseOrigin);
       return;
     }
   }
 
   const ext = path.extname(filePath).toLowerCase();
   const contentType = MIME_TYPES[ext] ?? 'application/octet-stream';
-  const stat = fs.statSync(filePath);
+  const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
 
-  applySecurityHeaders(res);
-  res.statusCode = 200;
+  applySecurityHeaders(res, supabaseOrigin);
   res.setHeader('Content-Type', contentType);
-  res.setHeader('Content-Length', String(stat.size));
+  res.setHeader('ETag', etag);
+  res.setHeader('Last-Modified', stat.mtime.toUTCString());
+
   if (ext === '.html' || path.basename(filePath) === 'config.json') {
     res.setHeader('Cache-Control', 'no-cache');
-  } else if (relativeTarget.startsWith('assets/')) {
+  } else if (relativeTarget.startsWith('assets/') || relativeTarget.startsWith('fonts/')) {
     res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
   } else {
-    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
   }
 
+  const ifNoneMatch = req.headers['if-none-match'];
+  if (typeof ifNoneMatch === 'string' && ifNoneMatch.split(',').some((t) => t.trim() === etag)) {
+    res.statusCode = 304;
+    res.end();
+    return;
+  }
+
+  const shouldCompress = COMPRESSIBLE_EXTS.has(ext) && stat.size >= MIN_COMPRESS_BYTES;
+  const encoding = shouldCompress ? pickEncoding(req) : null;
+
+  if (encoding) {
+    const cacheKey = `${filePath}:${Math.trunc(stat.mtimeMs)}:${encoding}`;
+    let compressed = compressedAssetCache.get(cacheKey);
+    if (!compressed) {
+      const raw = await fs.promises.readFile(filePath);
+      compressed = compressBuffer(raw, encoding);
+      if (compressedAssetCache.size >= MAX_COMPRESSED_CACHE_ENTRIES) {
+        const oldest = compressedAssetCache.keys().next().value;
+        if (oldest) compressedAssetCache.delete(oldest);
+      }
+      compressedAssetCache.set(cacheKey, compressed);
+    }
+    res.statusCode = 200;
+    res.setHeader('Content-Encoding', encoding);
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', String(compressed.length));
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    res.end(compressed);
+    return;
+  }
+
+  res.statusCode = 200;
+  res.setHeader('Content-Length', String(stat.size));
   if (req.method === 'HEAD') {
     res.end();
     return;
@@ -448,7 +579,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
     url: URL,
     store: SqliteStore,
   ): Promise<boolean> {
-    const ip = getClientIp(req);
+    const ip = getClientIp(req, cfg.trustProxy);
     const ua = String(req.headers['user-agent'] ?? '');
     const touchPlayer = (userId: string) => {
       realtimeHub.touchUserActivity(userId, ip, ua, pathname);
@@ -1152,14 +1283,24 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
     return false;
   }
 
+  const supabaseOrigin = cfg.supabaseUrl ? (() => { try { return new URL(cfg.supabaseUrl).origin; } catch { return null; } })() : null;
+
   const handler = async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const method = (req.method ?? 'GET').toUpperCase();
-    const url = new URL(req.url ?? '/', `http://${req.headers.host || 'localhost'}`);
-    const pathname = url.pathname;
     const reqStartMs = Date.now();
-    const clientIp = getClientIp(req);
+    const clientIp = getClientIp(req, cfg.trustProxy);
     const clientUa = String(req.headers['user-agent'] ?? '');
     const hasAuthHeader = Boolean(req.headers.authorization);
+
+    let url: URL;
+    try {
+      const safeHost = typeof req.headers.host === 'string' && req.headers.host.trim() ? req.headers.host.trim() : 'localhost';
+      url = new URL(req.url ?? '/', `http://${safeHost}`);
+    } catch {
+      sendJson(res, 400, { error: '无效的请求地址' });
+      return;
+    }
+    const pathname = url.pathname;
 
     res.on('finish', () => {
       const out = trafficTracker.recordRequest({
@@ -1180,6 +1321,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
       // 1. Health check
       if (pathname === '/healthz' && (method === 'GET' || method === 'HEAD')) {
         if (method === 'HEAD') {
+          applySecurityHeaders(res, supabaseOrigin);
           res.statusCode = 200;
           res.end();
           return;
@@ -1207,7 +1349,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
           return;
         }
 
-        const ip = getClientIp(req);
+        const ip = getClientIp(req, cfg.trustProxy);
         const limit = registerLimiter.check(`reg:${ip}`);
         if (!limit.allowed) {
           sendJson(
@@ -1308,7 +1450,7 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
           return;
         }
 
-        const ip = getClientIp(req);
+        const ip = getClientIp(req, cfg.trustProxy);
         const limit = adminLimiter.check(`admin:${ip}`);
         if (!limit.allowed) {
           sendJson(
@@ -1876,12 +2018,14 @@ export function createRequestHandler(cfg: ServerConfig, deps: RequestHandlerDeps
 
       // 7. Static asset hosting (dist/ with /admin multi-page & SPA fallback)
       if (method !== 'GET' && method !== 'HEAD') {
+        applySecurityHeaders(res, supabaseOrigin);
         res.statusCode = 405;
         res.setHeader('Allow', 'GET, HEAD');
+        res.setHeader('Cache-Control', 'no-store');
         res.end('Method Not Allowed');
         return;
       }
-      serveStaticFile(req, res, cfg.staticDir, pathname);
+      await serveStaticFile(req, res, cfg.staticDir, pathname, supabaseOrigin);
     } catch (err) {
       console.error('[gachalab] Unhandled server error:', err);
       if (!res.headersSent) {

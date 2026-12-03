@@ -118,7 +118,7 @@ export function initPack3d(){
     gl.enable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);gl.clearColor(0,0,0,0);
     pack3d.gl=gl;pack3d.canvas=canvas;pack3d.ok=true;
     paintPackTextures();
-    if(!(canvas as any)._recoverBound){(canvas as any)._recoverBound=true;canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pack3d.ok=false;showPackFallback();});canvas.addEventListener('webglcontextrestored',()=>{if(initPack3d()){hidePackFallback();wakePack();}});}
+    if(!(canvas as any)._recoverBound){(canvas as any)._recoverBound=true;canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();pack3d.ok=false;if(pack3d.raf){cancelAnimationFrame(pack3d.raf);pack3d.raf=0;}showPackFallback();});canvas.addEventListener('webglcontextrestored',()=>{if(initPack3d()){hidePackFallback();wakePack();}});}
     return true;
   }catch(error){pack3d.ok=false;return false;}
 }
@@ -203,7 +203,7 @@ if (typeof ResizeObserver === 'function') {
 
 function sizePack3d(){
   if(!pack3d.ok)return;
-  const c=pack3d.canvas,dpr=Math.min(window.devicePixelRatio||1,2);
+  const c=pack3d.canvas,dpr=renderDpr();
   const cw=packCssW||c.clientWidth,ch=packCssH||c.clientHeight;
   if(!packCssW&&cw){packCssW=cw;packCssH=ch;}
   const w=Math.round(cw*dpr),h=Math.round(ch*dpr);
@@ -246,7 +246,7 @@ let motes: any[]=[],moteLast=0,moteBurst=0;
 export function drawMouthLight(now){
   const c=ribbonsEl??(ribbonsEl=byId('ribbons') as HTMLCanvasElement);
   const ctx=ribbonsCtx??(ribbonsCtx=c.getContext('2d')!);
-  const dpr=Math.min(window.devicePixelRatio||1,2);
+  const dpr=renderDpr();
   const box=ribbonsBox??(ribbonsBox=c.getBoundingClientRect());
   const w=Math.round(box.width*dpr),h=Math.round(box.height*dpr);
   if(w&&h&&(c.width!==w||c.height!==h)){c.width=w;c.height=h;}
@@ -290,21 +290,30 @@ export function drawMouthLight(now){
   }
   ctx.globalAlpha=1;
 }
+const PACK_IDLE_SLEEP_MS = 10000;
 export function packFrame(now){
   pack3d.raf=0;
-  if(app.screen!=='home'||document.hidden)return;
+  const dialogOpen=(document.getElementById('dialog') as HTMLDialogElement|null)?.open===true;
+  if(app.screen!=='home'||document.hidden||document.body.classList.contains('auth-gated')||dialogOpen||!pack3d.ok)return;
   const st=stageEl??(stageEl=byId('stage'));
   const swapping=st.classList.contains('swapping');
-  const idle=app.progress<=0&&!app.grip&&!motes.length&&!st.classList.contains('opening')&&!swapping;
+  const idle=app.progress<=0&&!app.grip&&!motes.length&&!st.classList.contains('opening')&&!swapping&&pack3d.spin===0;
   if(!idle||!pack3d.active)pack3d.active=now;
   // Smooth 60fps idle foil sway on desktop; throttle to ~30fps on mobile to save battery.
   if(idle&&mobileRender&&now-(pack3d.drawn??0)<33){pack3d.raf=requestAnimationFrame(packFrame);return;}
   pack3d.drawn=now;
   if(pack3d.ok&&!swapping)drawPack3d(now);
   if(app.progress>0||motes.length||pack3d.mouthDirty){drawMouthLight(now);pack3d.mouthDirty=app.progress>0||motes.length>0;}
-  if(!motion.matches||app.progress>0||motes.length||pack3d.face>.01&&pack3d.face<.99)pack3d.raf=requestAnimationFrame(packFrame);
+  // Auto-sleep WebGL rAF after sustained idle to save GPU/battery; wakes instantaneously on hover/touch/focus.
+  if(idle&&now-pack3d.active>PACK_IDLE_SLEEP_MS){st.classList.add('resting');return;}
+  if(!motion.matches||app.progress>0||motes.length||(pack3d.face>.01&&pack3d.face<.99))pack3d.raf=requestAnimationFrame(packFrame);
 }
-export function wakePack(){pack3d.active=performance.now();(stageEl??(stageEl=byId('stage')))?.classList.remove('resting');if(!pack3d.raf)pack3d.raf=requestAnimationFrame(packFrame);}
+export function wakePack(){
+  if(!pack3d.ok||document.hidden||document.body.classList.contains('auth-gated'))return;
+  pack3d.active=performance.now();
+  (stageEl??(stageEl=byId('stage')))?.classList.remove('resting');
+  if(!pack3d.raf)pack3d.raf=requestAnimationFrame(packFrame);
+}
 
 // Flat pictures of a pack's front, for the tray and the market shelf.
 export const packThumbs=new Map<string, any>();
@@ -363,8 +372,9 @@ function drawMini(item,now){
   gl.uniform3f(u.uGlow,0,0,0);gl.uniform1f(u.uPass,0);gl.uniform1f(u.uFly,0);gl.uniform1f(u.uAlpha,1);
   gl.uniform1f(u.uSpin,packSpin(item.key));
   gl.drawArrays(gl.TRIANGLES,0,miniPack.count);
-  const c=item.canvas,ctx=item.ctx;
-  if(c.width!==Math.round(c.clientWidth*2)){c.width=Math.round(c.clientWidth*2);c.height=Math.round(c.clientHeight*2);}
+  const c=item.canvas,ctx=item.ctx,miniDpr=Math.min(window.devicePixelRatio||1,2);
+  const cw=Math.round(c.clientWidth*miniDpr),ch=Math.round(c.clientHeight*miniDpr);
+  if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch;}
   ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(miniPack.canvas,0,0,c.width,c.height);
   // keep the finished picture, so the tray can be rebuilt without reading the GPU again
   const keep=document.createElement('canvas');keep.width=c.width;keep.height=c.height;keep.getContext('2d')!.drawImage(c,0,0);cachePut(miniCache,item.key+'|'+item.phase+'|'+c.width,keep,mobileRender?24:48);
@@ -385,17 +395,18 @@ export function miniLoop(now){
     // Hidden views are not measured, painted, or used to invalidate a previously drawn canvas.
     if(c.closest('[hidden]'))continue;
     if(miniSeen.get(c)===false){left=true;continue;}
-    const w=Math.round(c.clientWidth*2);
+    const miniDpr=Math.min(window.devicePixelRatio||1,2);
+    const w=Math.round(c.clientWidth*miniDpr);
     if(item.drawnAt===w&&w)continue;
     if(c.offsetParent===null||!w){left=true;continue;}
     if(performance.now()<miniInputUntil){clearTimeout(miniInputTimer);miniInputTimer=setTimeout(kickMini,Math.ceil(miniInputUntil-performance.now())+1);continue;}
     const kept=cacheGet(miniCache,item.key+'|'+item.phase+'|'+w);
-    if(kept){if(c.width!==w){c.width=w;c.height=Math.round(c.clientHeight*2);}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(kept,0,0);item.fallback=false;}
+    if(kept){if(c.width!==w){c.width=w;c.height=Math.round(c.clientHeight*miniDpr);}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(kept,0,0);item.fallback=false;}
     else if(rendered>=(mobileRender?2:5)){more=true;continue;}
     else{
       rendered++;if(!miniPack.tried)initMiniPack();
       if(miniPack.ok&&!miniPack.gl.isContextLost()){drawMini(item,(item.phase*1.3+.6)*1000);item.fallback=false;}
-      else{const img=new Image(),key=item.key,h=Math.round(c.clientHeight*2);item.fallback=true;img.onload=()=>{if(c.isConnected&&item.key===key&&key===c.dataset.mini&&item.fallback){if(c.width!==w){c.width=w;c.height=h;}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(img,c.width*.10,c.height*.05,c.width*.8,c.height*.9);}};img.src=packThumb(key);}
+      else{const img=new Image(),key=item.key,h=Math.round(c.clientHeight*miniDpr);item.fallback=true;img.onload=()=>{if(c.isConnected&&item.key===key&&key===c.dataset.mini&&item.fallback){if(c.width!==w){c.width=w;c.height=h;}item.ctx.clearRect(0,0,c.width,c.height);item.ctx.drawImage(img,c.width*.10,c.height*.05,c.width*.8,c.height*.9);}};img.src=packThumb(key);}
     }
     item.drawnAt=w;
   }

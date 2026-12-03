@@ -749,23 +749,29 @@ h2 {
   }
 
   /* 6. Result view — centered cinematic inspection stage */
-  body[data-screen='result'] {
-    --ch: min(calc(100dvh - 186px), 700px, calc((100dvw - 80px) * 2));
+  body[data-screen='result']:not([data-result-mode='spread']) {
+    --ch: min(max(420px, calc(100dvh - 246px)), 630px, calc((100dvw - 80px) * 2));
   }
 
-  body[data-screen='result'] #frame {
+  body[data-screen='result']:not([data-result-mode='spread']) #frame {
     max-width: 560px;
-    padding: 14px 24px 24px;
+    padding: 10px 24px 16px;
     justify-content: center;
+    justify-content: safe center;
   }
 
-  body[data-screen='result'] main {
+  body[data-screen='result']:not([data-result-mode='spread']) main {
     justify-content: center;
+    justify-content: safe center;
+  }
+
+  #resultView:not(.is-spread) {
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
 
   .desk-result-hint {
     display: block;
-    margin: 12px 0 0;
+    margin: 10px 0 0;
     font-size: 11.5px;
     letter-spacing: 0.08em;
     color: var(--dim);

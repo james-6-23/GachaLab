@@ -129,12 +129,12 @@ const paintCell = (cell: Element, tier: number) => {
 
 export function renderDock(): void {
   let changed = !dockReady;
-  const shown = (
+  (
     [
       ['marketButton', MARKET_UNLOCK_LEVEL],
       ['giftButton', GIFT_UNLOCK_LEVEL],
     ] as const
-  ).map(([id, need]) => {
+  ).forEach(([id, need]) => {
     const el = byId(id);
     const open = levelShown.lv >= need;
     if (el.hidden === open) {
@@ -142,13 +142,34 @@ export function renderDock(): void {
       if (open && dockReady) el.classList.add('unlock');
       el.hidden = !open;
     }
-    return open;
   });
-  if (changed) {
-    (document.querySelector('.home-entries') as HTMLElement).style.gridTemplateColumns = `repeat(${4 + Number(shown[0])},1fr)`;
-    dockReady = true;
-    requestAnimationFrame(() => app.hooks.fitDock());
+  const entriesEl = document.querySelector('.home-entries') as HTMLElement | null;
+  if (entriesEl) {
+    const visibleCount = Math.max(1, entriesEl.querySelectorAll('.entry:not([hidden])').length);
+    const nextCols = `repeat(${visibleCount},1fr)`;
+    if (changed || entriesEl.style.gridTemplateColumns !== nextCols) {
+      entriesEl.style.gridTemplateColumns = nextCols;
+      entriesEl.dataset.count = String(visibleCount);
+      dockReady = true;
+      requestAnimationFrame(() => app.hooks.fitDock());
+    }
   }
+}
+
+export function syncLevelShownFromSave(): void {
+  cancelChestFlights();
+  chargeQueue.length = 0;
+  activeChargeItems.length = 0;
+  fastTrophyItems.length = 0;
+  app.dockCharges.length = 0;
+  levelFrom = null;
+  levelShown.lv = save.level.lv;
+  levelShown.charge = save.level.charge;
+  levelShown.tints = (save.level.tints ?? []).slice();
+  lastRenderedLv = null;
+  chestSeen = null;
+  renderLevel();
+  renderChest();
 }
 
 export function renderPityStrip(): void {
@@ -773,16 +794,34 @@ function levelDiffMarkup(from: number, to: number): string {
     <button type="button" class="lu-ok" id="levelDialogOk">太棒了！</button>`;
 }
 
+let levelReturnFocus: HTMLElement | null = null;
+
+function openLevelOverlay(): void {
+  levelReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  byId('frame').inert = true;
+  levelDialog.hidden = false;
+  void levelDialog.offsetWidth;
+  levelDialog.classList.add('in');
+  sfx('levelParty');
+}
+
+function closeLevelOverlay(): void {
+  levelDialogFrom = levelDialogTo = null;
+  levelDialog.classList.remove('in');
+  levelDialog.hidden = true;
+  byId('frame').inert = false;
+  blockForLevel(false);
+  if (levelReturnFocus?.isConnected) levelReturnFocus.focus({ preventScroll: true });
+  levelReturnFocus = null;
+}
+
 export function showLevelDiffDialog(from: number, to: number): void {
   if (to <= from) return;
   levelDialogFrom = from;
   levelDialogTo = to;
   byId('levelDialogBody').innerHTML = levelDiffMarkup(from, to);
   if (getLang() !== 'zh') trNode(byId('levelDialogBody'));
-  levelDialog.hidden = false;
-  void levelDialog.offsetWidth;
-  levelDialog.classList.add('in');
-  sfx('levelParty');
+  openLevelOverlay();
   byId('levelDialogOk').focus({ preventScroll: true });
 }
 
@@ -805,15 +844,13 @@ function levelUpDialog(): void {
   byId('levelDialogBody').innerHTML = levelDiffMarkup(from, to);
   if (getLang() !== 'zh') trNode(byId('levelDialogBody'));
   if (!open) {
-    levelDialog.hidden = false;
-    void levelDialog.offsetWidth;
-    levelDialog.classList.add('in');
-    sfx('levelParty');
+    openLevelOverlay();
   }
   byId('levelDialogOk').focus({ preventScroll: true });
 }
 
 function showOdds(): void {
+  if (app.opening || app.batchOpening || app.chestBusy) return;
   const weights = levelWeights(save.level.lv);
   const cycle = save.pityCycle ?? { sinceSR: 0, sinceSSR: 0 };
   const srLeft = Math.max(1, SR_PITY_HARD - cycle.sinceSR);
@@ -857,6 +894,9 @@ export function renderChest(): void {
   levelChest.classList.toggle('has', n > 0);
   chestBadge.hidden = !n;
   chestBadge.textContent = String(n);
+  const chestLabel = n > 0 ? `宝箱（可领取 ${n} 个）` : '宝箱（升级可获得）';
+  levelChest.setAttribute('aria-label', chestLabel);
+  levelChest.title = chestLabel;
   if (chestSeen !== null && n > chestSeen) {
     levelChest.classList.remove('got');
     void levelChest.offsetWidth;
@@ -1246,11 +1286,36 @@ function chestLand(key: string, to: any, tier: number, fast = false): void {
   }
 }
 
+function toggleChestSkipButton(show: boolean): void {
+  let btn = document.getElementById('chestSkipBtn') as HTMLButtonElement | null;
+  if (!show) {
+    if (btn) btn.hidden = true;
+    return;
+  }
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'chestSkipBtn';
+    btn.className = 'chest-skip-btn';
+    btn.textContent = '跳过宝箱动画';
+    btn.addEventListener('click', () => {
+      if (!app.chestBusy) return;
+      sfx('tick');
+      cancelChestFlights();
+    });
+    document.body.appendChild(btn);
+  }
+  btn.textContent = '跳过宝箱动画';
+  if (getLang() !== 'zh') trNode(btn);
+  btn.hidden = false;
+}
+
 function setChestLock(on: boolean): void {
   app.chestBusy = on;
   document.body.classList.toggle('chest-collecting', on);
   if (on) levelChest.setAttribute('aria-busy', 'true');
   else levelChest.removeAttribute('aria-busy');
+  if (!on) toggleChestSkipButton(false);
 }
 
 function chestIdle(): void {
@@ -1423,7 +1488,6 @@ function chestLaunch(key: string): void {
 function openChest(): void {
   if (
     app.chestBusy ||
-    chestShown() < 1 ||
     app.screen !== 'home' ||
     app.opening ||
     app.grip ||
@@ -1431,6 +1495,16 @@ function openChest(): void {
     getDialog().open ||
     !levelDialog.hidden
   ) {
+    return;
+  }
+  if (chestShown() < 1) {
+    sfx('softDeny');
+    levelChest.classList.remove('empty-bump');
+    void levelChest.offsetWidth;
+    levelChest.classList.add('empty-bump');
+    setTimeout(() => levelChest.classList.remove('empty-bump'), 360);
+    openDialog('等级宝箱', '<p>每升 1 级即可获得 1 个随机卡包宝箱！持续开包积累经验就能不断解锁新宝箱。</p>');
+    if (getLang() !== 'zh') trNode(byId('dialogBody'));
     return;
   }
   const count = chestShown();
@@ -1443,6 +1517,7 @@ function openChest(): void {
   chestFx.lastRevealSfx = 0;
   chestFx.lastLandSfx = 0;
   setChestLock(true);
+  if (count >= 2) toggleChestSkipButton(true);
   chestUnlaunched = count;
   for (let i = 0; i < count; i++) {
     const key = chestPack();
@@ -1492,6 +1567,7 @@ export function bindLevelChestEvents(): void {
   app.hooks.cancelChestFlights = cancelChestFlights;
   app.hooks.chestResetTex = chestResetTex;
   app.hooks.renderLevel = renderLevel;
+  app.hooks.syncLevelShownFromSave = syncLevelShownFromSave;
   app.hooks.addCharge = addCharge;
   app.hooks.dockToQueue = flushTrophyExp;
   app.hooks.recoverChargeFx = recoverChargeFx;
@@ -1508,10 +1584,14 @@ export function bindLevelChestEvents(): void {
     const target = event.target as Element;
     if (!target.closest('#levelDialogOk') && target.closest('#levelDialogBody')) return;
     sfx('nav');
-    levelDialogFrom = levelDialogTo = null;
-    levelDialog.classList.remove('in');
-    levelDialog.hidden = true;
-    blockForLevel(false);
+    closeLevelOverlay();
+  });
+
+  levelDialog.addEventListener('keydown', (event) => {
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      document.getElementById('levelDialogOk')?.focus();
+    }
   });
 
   byId('levelInfo').addEventListener('click', showOdds);

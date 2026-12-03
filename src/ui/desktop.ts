@@ -2,7 +2,7 @@ import { sfx } from '@/render/audio';
 import { sizeFx } from '@/render/effects';
 import { invalidatePackMetrics, wakePack } from '@/render/pack3d';
 import { app, byId } from '@/ui/appContext';
-import { advanceResult } from '@/ui/cardView';
+import { advanceResult, canAdvanceResult } from '@/ui/cardView';
 import { getDialog } from '@/ui/dialog';
 import { fitDock, fitTitle } from '@/ui/settings';
 
@@ -37,7 +37,21 @@ export function bindDesktopInteractions(): void {
   document.addEventListener('keydown', (event) => {
     if (document.body.classList.contains('auth-gated')) return;
     if (event.metaKey || event.ctrlKey || event.altKey || app.chestBusy) return;
+
+    // Gift ceremony full-screen overlay takes precedence over underlying shortcuts
+    const giftCeremony = document.getElementById('giftCeremony');
+    if (giftCeremony && !giftCeremony.hidden) {
+      if (event.key === 'Escape' || event.key === ' ' || event.key === 'Enter') {
+        event.preventDefault();
+        giftCeremony.click();
+      }
+      return;
+    }
+
     if (isEditableTarget(event.target)) return;
+
+    // Top-layer <dialog> takes precedence over lower overlays like #levelDialog
+    if (dialog.open) return;
 
     // Level-up modal overlay handling
     if (!levelDialog.hidden) {
@@ -50,8 +64,6 @@ export function bindDesktopInteractions(): void {
       }
       return;
     }
-
-    if (dialog.open) return;
 
     const key = event.key;
 
@@ -162,8 +174,15 @@ export function bindDesktopInteractions(): void {
     // Arrow navigation on result stack & binder pagination
     if (key === 'ArrowLeft' || key === 'ArrowRight') {
       if (app.screen === 'result' && !app.batchOpening && !app.hooks.isSpreadActive()) {
-        event.preventDefault();
-        void advanceResult(key === 'ArrowRight' ? 1 : -1);
+        if (key === 'ArrowLeft' && app.cardHistory.length > 0) {
+          event.preventDefault();
+          byId<HTMLButtonElement>('resultBack').click();
+          return;
+        }
+        if (canAdvanceResult()) {
+          event.preventDefault();
+          void advanceResult(key === 'ArrowRight' ? 1 : -1);
+        }
         return;
       }
       if (app.screen === 'binder') {

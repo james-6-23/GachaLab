@@ -33,6 +33,7 @@ export interface AuthState {
   user: AuthUserRef | null;
   profile: PlayerProfile | null;
   isAdmin: boolean;
+  networkError: string | null;
 }
 
 let supabaseClient: SupabaseClient | null = null;
@@ -43,6 +44,7 @@ const authState: AuthState = {
   user: null,
   profile: null,
   isAdmin: false,
+  networkError: null,
 };
 
 const authListeners = new Set<(state: AuthState) => void>();
@@ -121,14 +123,19 @@ export async function refreshProfile(userId?: string): Promise<PlayerProfile | n
   if (cfg.backend === 'sqlite') {
     const token = readLocalToken();
     if (!token) {
+      authState.networkError = null;
       applySqliteUserPayload(null);
       return null;
     }
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 5000) : null;
     try {
       const res = await fetch('/api/auth/me', {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
+        signal: ctrl?.signal,
       });
+      authState.networkError = null;
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) writeLocalToken(null);
         applySqliteUserPayload(null);
@@ -138,7 +145,11 @@ export async function refreshProfile(userId?: string): Promise<PlayerProfile | n
       applySqliteUserPayload(payload.user);
       return authState.profile;
     } catch {
+      authState.networkError = '无法连接云端服务器，请检查网络后重试';
+      notifyAuth();
       return authState.profile;
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 
@@ -474,18 +485,22 @@ export async function updatePlayerProfileSettings(patch: {
   if (cfg.backend === 'sqlite') {
     const token = readLocalToken();
     if (!token) return { ok: false, error: '请先登录' };
-    const res = await fetch('/api/auth/profile', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify(cleanBody),
-    });
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: payload.error || '保存资料失败' };
-    applySqliteUserPayload(payload.user);
-    return { ok: true, profile: authState.profile! };
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(cleanBody),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: payload.error || '保存资料失败' };
+      applySqliteUserPayload(payload.user);
+      return { ok: true, profile: authState.profile! };
+    } catch {
+      return { ok: false, error: '网络连接失败，请稍后重试' };
+    }
   }
 
   const sb = supabaseClient;
@@ -519,18 +534,22 @@ export async function updatePlayerDisplayName(
   if (cfg.backend === 'sqlite') {
     const token = readLocalToken();
     if (!token) return { ok: false, error: '请先登录' };
-    const res = await fetch('/api/auth/profile', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ displayName: dCheck.displayName }),
-    });
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: payload.error || '保存昵称失败' };
-    applySqliteUserPayload(payload.user);
-    return { ok: true, displayName: dCheck.displayName };
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ displayName: dCheck.displayName }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: payload.error || '保存昵称失败' };
+      applySqliteUserPayload(payload.user);
+      return { ok: true, displayName: dCheck.displayName };
+    } catch {
+      return { ok: false, error: '网络连接失败，请稍后重试' };
+    }
   }
 
   const sb = supabaseClient;
@@ -561,18 +580,22 @@ export async function updatePlayerAvatar(
   if (cfg.backend === 'sqlite') {
     const token = readLocalToken();
     if (!token) return { ok: false, error: '请先登录' };
-    const res = await fetch('/api/auth/profile', {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({ avatarCardKey: nextAvatar }),
-    });
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: payload.error || '更新头像失败' };
-    applySqliteUserPayload(payload.user);
-    return { ok: true, avatarCardKey: nextAvatar };
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ avatarCardKey: nextAvatar }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: payload.error || '更新头像失败' };
+      applySqliteUserPayload(payload.user);
+      return { ok: true, avatarCardKey: nextAvatar };
+    } catch {
+      return { ok: false, error: '网络连接失败，请稍后重试' };
+    }
   }
 
   const sb = supabaseClient;
@@ -608,21 +631,25 @@ export async function changePlayerPassword(
   if (cfg.backend === 'sqlite') {
     const token = readLocalToken();
     if (!token) return { ok: false, error: '请先登录' };
-    const res = await fetch('/api/auth/change-password', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({
-        currentPassword: currCheck.password,
-        newPassword: nextCheck.password,
-      }),
-    });
-    const payload = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, error: payload.error || '修改密码失败' };
-    if (typeof payload.token === 'string') writeLocalToken(payload.token);
-    return { ok: true };
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          currentPassword: currCheck.password,
+          newPassword: nextCheck.password,
+        }),
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok) return { ok: false, error: payload.error || '修改密码失败' };
+      if (typeof payload.token === 'string') writeLocalToken(payload.token);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: '网络连接失败，请稍后重试' };
+    }
   }
 
   const sb = supabaseClient;

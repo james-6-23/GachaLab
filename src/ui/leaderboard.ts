@@ -291,6 +291,47 @@ function renderMyBar(): string {
   </div>`;
 }
 
+let searchError: string | null = null;
+let searchLoading = false;
+let searchSeq = 0;
+
+function renderSearchDropdownHtml(): string {
+  if (searchLoading) {
+    return `<div class="lb-search-results"><p class="lb-search-empty">正在搜索玩家…</p></div>`;
+  }
+  if (searchError) {
+    return `<div class="lb-search-results"><p class="lb-search-empty is-error">${safe(searchError)}</p></div>`;
+  }
+  if (searchResults === null) return '';
+  return `<div class="lb-search-results">
+    ${
+      searchResults.length === 0
+        ? `<p class="lb-search-empty">未找到匹配「${safe(playerQuery)}」的玩家</p>`
+        : searchResults
+            .map(
+              (p) => `<button type="button" class="lb-search-item" data-lb-player="${safe(p.userId)}">
+                <span class="px-avatar-frame px-avatar-frame--sm">${renderPixelAvatarSvg(p.avatarCardKey, p.username, { alt: p.displayName })}</span>
+                <span class="lb-search-copy">
+                  <strong>${safe(p.displayName)} <small>@${safe(p.username)}</small></strong>
+                  <span>Lv.${number(p.level)} · ${number(p.totalCards)} 卡 · ${safe(p.luckTitle)}${p.bio ? ` · ${safe(p.bio)}` : ''}</span>
+                </span>
+                <span class="lb-search-cta">看档案 ›</span>
+              </button>`,
+            )
+            .join('')
+    }
+  </div>`;
+}
+
+function patchSearchDropdown(): void {
+  const host = document.getElementById('lbSearchDropdown');
+  if (!host) return;
+  host.innerHTML = renderSearchDropdownHtml();
+  const clearBtn = document.getElementById('lbSearchClearBtn');
+  if (clearBtn) clearBtn.hidden = !playerQuery;
+  if (getLang() !== 'zh') trNode(host);
+}
+
 export function renderLeaderboard(): void {
   const host = document.getElementById('leaderboardBody');
   const summaryEl = document.getElementById('leaderboardSummary');
@@ -311,34 +352,13 @@ export function renderLeaderboard(): void {
   );
 
   const searchBarHtml = getCachedRuntimeConfig().features.social
-    ? `<div class="lb-search-bar">
+    ? `<div class="lb-search-bar" id="lbSearchBar">
         <div class="lb-search-input-wrap">
           ${icon('search')}
-          <input type="search" id="lbPlayerSearch" value="${safe(playerQuery)}" placeholder="搜索玩家昵称 / @用户名…" autocomplete="off">
-          ${playerQuery ? `<button type="button" class="lb-search-clear" data-lb-clear-search aria-label="清除搜索">×</button>` : ''}
+          <input type="search" id="lbPlayerSearch" value="${safe(playerQuery)}" aria-label="搜索玩家" placeholder="搜索玩家昵称 / @用户名…" autocomplete="off">
+          <button type="button" class="lb-search-clear" id="lbSearchClearBtn" data-lb-clear-search aria-label="清除搜索"${playerQuery ? '' : ' hidden'}>×</button>
         </div>
-        ${
-          searchResults !== null
-            ? `<div class="lb-search-results">
-                ${
-                  searchResults.length === 0
-                    ? `<p class="lb-search-empty">未找到匹配「${safe(playerQuery)}」的玩家</p>`
-                    : searchResults
-                        .map(
-                          (p) => `<button type="button" class="lb-search-item" data-lb-player="${safe(p.userId)}">
-                            <span class="px-avatar-frame px-avatar-frame--sm">${renderPixelAvatarSvg(p.avatarCardKey, p.username, { alt: p.displayName })}</span>
-                            <span class="lb-search-copy">
-                              <strong>${safe(p.displayName)} <small>@${safe(p.username)}</small></strong>
-                              <span>Lv.${number(p.level)} · ${number(p.totalCards)} 卡 · ${safe(p.luckTitle)}${p.bio ? ` · ${safe(p.bio)}` : ''}</span>
-                            </span>
-                            <span class="lb-search-cta">看档案 ›</span>
-                          </button>`,
-                        )
-                        .join('')
-                }
-              </div>`
-            : ''
-        }
+        <div id="lbSearchDropdown">${renderSearchDropdownHtml()}</div>
       </div>`
     : '';
 
@@ -351,7 +371,7 @@ export function renderLeaderboard(): void {
     <div class="lb-toolbar-right">
       ${searchBarHtml}
       <button type="button" class="lb-refresh-btn" data-lb-refresh ${loading ? 'disabled' : ''} aria-label="刷新排行榜" title="刷新排行榜">
-        ${icon('refresh')}<span>刷新</span>
+        ${icon('refresh')}<span>${loading && rows.length ? '刷新中…' : '刷新'}</span>
       </button>
     </div>
   </div>
@@ -377,11 +397,12 @@ export function renderLeaderboard(): void {
     </div>`;
   } else {
     const podiumRows = rows.slice(0, 3);
+    const listRows = rows.slice(3);
     contentHtml =
       renderPodium(podiumRows, auth.user?.id ?? null) +
-      renderListRows(rows, 1, auth.user?.id ?? null) +
+      (listRows.length ? renderListRows(listRows, 4, auth.user?.id ?? null) : '') +
       (rows.length < totalCount
-        ? `<div class="lb-more-wrap"><button type="button" class="lb-more-btn" data-lb-more ${loading ? 'disabled' : ''}>加载更多（已显示 ${number(rows.length)} / ${number(totalCount)}）</button></div>`
+        ? `<div class="lb-more-wrap"><button type="button" class="lb-more-btn" data-lb-more ${loading ? 'disabled' : ''}>${loading ? '正在加载更多…' : `加载更多（已显示 ${number(rows.length)} / ${number(totalCount)}）`}</button></div>`
         : '');
   }
 
@@ -474,7 +495,6 @@ export function bindLeaderboardEvents(): void {
     if (target.closest('[data-lb-refresh]')) {
       if (loading) return;
       sfx('tick');
-      rows = [];
       void loadBoardData({ force: true });
       return;
     }
@@ -491,12 +511,25 @@ export function bindLeaderboardEvents(): void {
       return;
     }
 
-    if (target.closest('[data-lb-sync-now]')) {
+    const syncNowBtn = target.closest<HTMLButtonElement>('[data-lb-sync-now]');
+    if (syncNowBtn) {
+      if (syncNowBtn.disabled) return;
+      syncNowBtn.disabled = true;
+      const prevLabel = syncNowBtn.textContent ?? '立即上榜';
+      syncNowBtn.textContent = tr('同步中…');
       sfx('tick');
       const ok = await pushCloudStateNow();
       if (ok) {
-        rows = [];
         void loadBoardData({ force: true });
+      } else {
+        sfx('softDeny');
+        if (syncNowBtn.isConnected) {
+          syncNowBtn.disabled = false;
+          syncNowBtn.textContent = tr('同步失败，点击重试');
+          setTimeout(() => {
+            if (syncNowBtn.isConnected) syncNowBtn.textContent = prevLabel;
+          }, 2400);
+        }
       }
       return;
     }
@@ -526,48 +559,100 @@ export function bindLeaderboardEvents(): void {
       sfx('tick');
       playerQuery = '';
       searchResults = null;
-      renderLeaderboard();
+      searchError = null;
+      searchLoading = false;
+      const input = document.getElementById('lbPlayerSearch') as HTMLInputElement | null;
+      if (input) {
+        input.value = '';
+        input.focus();
+      }
+      patchSearchDropdown();
       return;
     }
 
     const playerEl = target.closest<HTMLElement>('[data-lb-player]');
     if (playerEl?.dataset.lbPlayer) {
+      searchResults = null;
+      searchError = null;
+      patchSearchDropdown();
       app.hooks.openPlayerProfile(playerEl.dataset.lbPlayer);
     }
   });
 
+  document.addEventListener('pointerdown', (event) => {
+    if (searchResults === null && !searchError && !searchLoading) return;
+    if (!(event.target as Element)?.closest?.('#lbSearchBar')) {
+      searchResults = null;
+      searchError = null;
+      searchLoading = false;
+      patchSearchDropdown();
+    }
+  });
+
   document.getElementById('leaderboardView')?.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && (searchResults !== null || searchError || searchLoading)) {
+      event.preventDefault();
+      searchResults = null;
+      searchError = null;
+      searchLoading = false;
+      patchSearchDropdown();
+      return;
+    }
     if (event.key !== 'Enter' && event.key !== ' ') return;
-    const playerEl = (event.target as Element).closest<HTMLElement>('[data-lb-player]');
-    if (playerEl?.dataset.lbPlayer && !(event.target as Element).closest('[data-lb-card]')) {
+    const targetEl = event.target as Element;
+    const playerEl = targetEl.closest<HTMLElement>('[data-lb-player]');
+    if (playerEl?.dataset.lbPlayer && !targetEl.closest('[data-lb-card], [data-lb-gift-to]')) {
       event.preventDefault();
       app.hooks.openPlayerProfile(playerEl.dataset.lbPlayer);
+    }
+  });
+
+  let lbComposing = false;
+  const triggerLbSearch = () => {
+    if (searchTimer) clearTimeout(searchTimer);
+    const trimmed = playerQuery.trim();
+    if (!trimmed) {
+      searchResults = null;
+      searchError = null;
+      searchLoading = false;
+      patchSearchDropdown();
+      return;
+    }
+    searchLoading = true;
+    searchError = null;
+    patchSearchDropdown();
+    searchTimer = setTimeout(async () => {
+      const seq = ++searchSeq;
+      const res = await searchPlayers(trimmed, 12);
+      if (seq !== searchSeq || playerQuery.trim() !== trimmed) return;
+      searchLoading = false;
+      if (res.error) {
+        searchError = res.error;
+        searchResults = null;
+      } else {
+        searchError = null;
+        searchResults = res.players;
+      }
+      patchSearchDropdown();
+    }, 220);
+  };
+
+  document.getElementById('leaderboardView')?.addEventListener('compositionstart', (event) => {
+    if ((event.target as HTMLElement)?.id === 'lbPlayerSearch') lbComposing = true;
+  });
+  document.getElementById('leaderboardView')?.addEventListener('compositionend', (event) => {
+    if ((event.target as HTMLElement)?.id === 'lbPlayerSearch') {
+      lbComposing = false;
+      playerQuery = (event.target as HTMLInputElement).value;
+      triggerLbSearch();
     }
   });
 
   document.getElementById('leaderboardView')?.addEventListener('input', (event) => {
     const input = event.target as HTMLElement;
     if (input.id !== 'lbPlayerSearch') return;
+    if (lbComposing) return;
     playerQuery = (input as HTMLInputElement).value;
-    if (searchTimer) clearTimeout(searchTimer);
-    const trimmed = playerQuery.trim();
-    if (!trimmed) {
-      searchResults = null;
-      renderLeaderboard();
-      const ref = document.getElementById('lbPlayerSearch') as HTMLInputElement | null;
-      ref?.focus();
-      return;
-    }
-    searchTimer = setTimeout(async () => {
-      const res = await searchPlayers(trimmed, 12);
-      if (playerQuery.trim() !== trimmed) return;
-      searchResults = res.players;
-      renderLeaderboard();
-      const ref = document.getElementById('lbPlayerSearch') as HTMLInputElement | null;
-      if (ref) {
-        ref.focus();
-        ref.setSelectionRange(ref.value.length, ref.value.length);
-      }
-    }, 220);
+    triggerLbSearch();
   });
 }

@@ -1,0 +1,27 @@
+{
+  "name": "1000亿分之一 · 1 in 100 Billion",
+  "short_name": "1000亿分之一",
+  "description": "从地球历史上的 1000 亿人类中拆包抽卡，收集跨越纪元与大洲的人类档案。",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fdf5e6",
+  "theme_color": "#2d1f59",
+  "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

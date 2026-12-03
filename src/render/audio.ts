@@ -58,15 +58,23 @@ function ensureAudioContext(){
       const comp=AC.createDynamicsCompressor();
       comp.threshold.value=-16;comp.knee.value=12;comp.ratio.value=3.5;comp.attack.value=.004;comp.release.value=.2;
       master=AC.createGain();master.gain.value=.85;master.connect(comp);comp.connect(AC.destination);
-      const len=Math.floor(AC.sampleRate*2.6),ir=AC.createBuffer(2,len,AC.sampleRate);
-      for(let c=0;c<2;c++){
-        const d=ir.getChannelData(c);
-        for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)*(i<400?i/400:1);
-      }
-      verbIn=AC.createConvolver();verbIn.buffer=ir;
-      const wet=AC.createGain();wet.gain.value=.42;verbIn.connect(wet);wet.connect(master);
       const n=AC.sampleRate*2;noiseBuf=AC.createBuffer(1,n,AC.sampleRate);
       const nd=noiseBuf.getChannelData(0);for(let i=0;i<n;i++)nd[i]=Math.random()*2-1;
+      // Build stereo reverb impulse response asynchronously so first tap INP stays instantaneous.
+      verbIn=AC.createConvolver();
+      const wet=AC.createGain();wet.gain.value=.42;verbIn.connect(wet);wet.connect(master);
+      const targetAc=AC,targetVerb=verbIn;
+      const buildIr=()=>{
+        if(AC!==targetAc||targetAc.state==='closed')return;
+        const len=Math.floor(targetAc.sampleRate*1.9),ir=targetAc.createBuffer(2,len,targetAc.sampleRate);
+        for(let c=0;c<2;c++){
+          const d=ir.getChannelData(c);
+          for(let i=0;i<len;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/len,2.6)*(i<320?i/320:1);
+        }
+        try{targetVerb.buffer=ir;}catch{}
+      };
+      if(typeof requestIdleCallback==='function')requestIdleCallback(buildIr,{timeout:160});
+      else setTimeout(buildIr,24);
     }
     resumeAudioContext();
     return AC;
@@ -223,12 +231,14 @@ export function sfx(kind: string, tier = 0, cue: SoundCue | null = null, options
   try {
     if (
       (kind === 'reveal' && tier >= 2) ||
-      (kind === 'spreadReveal' && tier >= 3) ||
+      ((kind === 'spreadFlip' || kind === 'spreadFinale') && tier % 10 >= 3) ||
+      kind === 'giftOpen' ||
       kind === 'levelUp' ||
       (kind === 'trophyUnlock' && tier >= 2) ||
       kind === 'chestFinale'
     ) {
-      bgmHooks?.onDuck(tier >= 4 ? 0.24 : 0.36, tier >= 4 ? 2.8 : 1.5);
+      const effectiveTier = kind === 'spreadFlip' ? tier % 10 : tier;
+      bgmHooks?.onDuck(effectiveTier >= 4 ? 0.24 : 0.36, effectiveTier >= 4 ? 2.8 : 1.5);
     }
     playSoundEffect(kind, tier);
   } catch (e) {

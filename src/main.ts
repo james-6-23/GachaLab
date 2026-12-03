@@ -1,7 +1,7 @@
 import { detectLang, ensureLocaleLoaded } from '@/core/i18n';
-import { syncPrefsClasses } from '@/core/prefs';
+import { prefs, syncPrefsClasses } from '@/core/prefs';
 import { packKind } from '@/data/packs';
-import { save, storeSave, trophyFirstRun } from '@/core/store';
+import { save, trophyFirstRun } from '@/core/store';
 import { mountStaticIcons } from '@/render/icons';
 import { paperTexture } from '@/render/pixelPortrait';
 import {
@@ -10,6 +10,10 @@ import {
   invalidatePackMetrics,
   kickMini,
   labelWarmTimer,
+  miniCache,
+  miniPack,
+  packLabels,
+  packThumbs,
   paintPackTextures,
   showPackFallback,
   swap3d,
@@ -82,30 +86,71 @@ async function bootstrap(): Promise<void> {
   initOpenStockBadge();
   initBgmHooks();
 
-  // Initialize 3D pack surface, procedural paper textures, and FX canvas
-  if (!initPack3d()) showPackFallback();
+  let pack3dBooted = false;
+  let fontsReady = false;
+
+  const refreshPackFontTextures = () => {
+    packLabels.clear();
+    packThumbs.clear();
+    miniCache.clear();
+    if (miniPack.gl) {
+      for (const pair of miniPack.tex.values()) {
+        for (const t of pair) miniPack.gl.deleteTexture(t);
+      }
+    }
+    miniPack.tex.clear();
+    if (swap3d.layers) {
+      for (const layer of swap3d.layers) layer.key = null;
+    }
+    for (const item of miniPack.items) item.drawnAt = 0;
+    if (pack3dBooted) {
+      try {
+        paintPackTextures();
+        wakePack();
+      } catch {}
+    }
+    kickMini();
+  };
+
+  const ensurePack3dReady = () => {
+    if (pack3dBooted) {
+      if (app.screen === 'home') wakePack();
+      return;
+    }
+    pack3dBooted = true;
+    if (!initPack3d()) showPackFallback();
+    document.documentElement.style.setProperty('--paper-tex', `url(${paperTexture(1)})`);
+    if (fontsReady) refreshPackFontTextures();
+    sizeFx();
+    fx.hidden = true;
+    invalidatePackMetrics();
+    if (app.screen === 'home') wakePack();
+  };
+  app.hooks.ensurePack3dReady = ensurePack3dReady;
+
   document.fonts
     ?.load('750 16px Archive', '1000亿分之一')
     .then(() => {
-      paintPackTextures();
-      wakePack();
+      fontsReady = true;
+      refreshPackFontTextures();
     })
     .catch(() => {});
 
-  document.documentElement.style.setProperty('--paper-tex', `url(${paperTexture(1)})`);
-  document.documentElement.style.setProperty('--desk-tex', `url(${paperTexture(0.55)})`);
-  sizeFx();
-  fx.hidden = true;
-
   addEventListener('resize', () => {
-    invalidatePackMetrics();
+    if (pack3dBooted) invalidatePackMetrics();
     sizeFx();
-    wakePack();
+    if (pack3dBooted && app.screen === 'home' && !document.body.classList.contains('auth-gated')) wakePack();
   });
 
   const stage = byId('stage');
   stage.addEventListener('pointerdown', wakePack, { capture: true });
   stage.addEventListener('pointerenter', wakePack);
+
+  document.addEventListener('dialogclosed', () => {
+    if (pack3dBooted && app.screen === 'home' && !document.body.classList.contains('auth-gated')) {
+      wakePack();
+    }
+  });
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -129,10 +174,13 @@ async function bootstrap(): Promise<void> {
     } else {
       sizeFx();
       resumeFx();
-      if (app.screen === 'home') wakePack();
+      if (pack3dBooted && app.screen === 'home' && !document.body.classList.contains('auth-gated')) wakePack();
       kickMini();
     }
   });
+
+  // Sync device-local sound preference before painting controls (never force-unmute!)
+  save.sound = prefs.sound;
 
   // Initial UI render
   byId('packWrap').classList.toggle('has-interacted', save.guideSeen);
@@ -154,10 +202,6 @@ async function bootstrap(): Promise<void> {
     save.pending = null;
     createPending();
   }
-  if (!save.sound) {
-    save.sound = true;
-    storeSave();
-  }
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Tab') document.body.classList.add('kbd');
@@ -167,16 +211,20 @@ async function bootstrap(): Promise<void> {
   paintAboutButton();
   updateSharedDock(app.screen);
   const initialLang = detectLang();
-  await ensureLocaleLoaded(initialLang);
+  await Promise.all([ensureLocaleLoaded(initialLang), initCloudFeature()]);
   await setLang(initialLang, false);
   paintLangButton();
   fitTitle();
   fitDock();
 
-  await initCloudFeature();
-  window.requestIdleCallback?.(prepareCardBackArt);
+  // Only initialize WebGL 3D pack when entering the game (skip while sitting on full-screen auth gate)
+  if (!document.body.classList.contains('auth-gated')) {
+    ensurePack3dReady();
+    window.requestIdleCallback?.(prepareCardBackArt);
+  }
 }
 
 bootstrap().finally(() => {
   document.documentElement.classList.remove('booting');
+  document.getElementById('bootSplash')?.remove();
 });

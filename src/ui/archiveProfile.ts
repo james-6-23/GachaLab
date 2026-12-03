@@ -27,6 +27,7 @@ function formatPlainAge(months: number): string {
 }
 
 export function showArchiveProfile(): void {
+  if (app.opening || app.batchOpening || app.chestBusy) return;
   const stats = computePersonalArchiveStats(save);
   const auth = getAuthState();
   const cfg = getCachedRuntimeConfig();

@@ -2,15 +2,12 @@ import type { AttributeValue, Person } from '@/types/game';
 import {
   birthLabel,
   calendar,
-  formatAge,
-  formatRemaining,
   loadPerson,
   nameOf,
   safe,
-  serial,
+  scorePlacement,
   validKey,
 } from '@/core/person';
-import { exceededPercent } from '@/core/scoring';
 import { ABILITIES, RARITIES } from '@/data/abilities';
 import { applyWish } from '@/data/wishes';
 import { portrait, syncPortraitLoop } from '@/render/pixelPortrait';
@@ -159,12 +156,34 @@ function renderRadarSvg(attributes: AttributeValue[]): string {
   </svg>`;
 }
 
+function plainSerial(id: number): string {
+  return `NO. ${String(id).padStart(11, '0')}`;
+}
+
+function plainAge(months: number): string {
+  if (months < 12) return `${months}个月`;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  return `${years}岁${rest ? `${rest}个月` : ''}`;
+}
+
+function plainRemaining(months: number): string {
+  if (months < 12) return `${months}个月`;
+  const years = Math.floor(months / 12);
+  const rest = months % 12;
+  return `${years}年${rest ? `${rest}个月` : ''}`;
+}
+
 export function renderCardInspectorHtml(entry: HydratedAdminCard): string {
   const p = entry.person;
   const rarity = RARITIES[Math.max(0, Math.min(4, p.tier))] ?? RARITIES[0];
-  const pct = exceededPercent(p.x);
-  const ageText = formatAge(p.age);
-  const remText = p.remaining === null ? '仍在世' : formatRemaining(p.remaining);
+  const placement = scorePlacement(p.score);
+  const beatPct = ((placement.below * 100) / placement.total).toFixed(2);
+  const ageText = plainAge(p.age);
+  const remText =
+    p.remaining === null || p.life === null
+      ? '仍在世'
+      : `余生 ${plainRemaining(p.remaining)} / 寿数 ${plainAge(p.life)}`;
   const birthText = birthLabel(p);
   const renamed = entry.displayName !== entry.originalName;
 
@@ -188,7 +207,7 @@ export function renderCardInspectorHtml(entry: HydratedAdminCard): string {
   return `<div class="adm-card-inspector">
     <div class="adm-ci-topbar">
       <button type="button" class="adm-btn adm-btn--sm" data-adm-ci-back>← 返回玩家图鉴</button>
-      <span class="adm-ci-serial">编号 #${safe(serial(p.id))} · Key ${safe(entry.key)}</span>
+      <span class="adm-ci-serial">编号 ${safe(plainSerial(p.id))} · Key ${safe(entry.key)}</span>
     </div>
 
     <div class="adm-ci-hero rarity-frame ${entry.grade}">
@@ -201,17 +220,16 @@ export function renderCardInspectorHtml(entry: HydratedAdminCard): string {
           ${p.historical ? `<span class="adm-tag adm-tag--famous">历史名人 · ${safe(p.historical.category)}</span>` : ''}
           ${entry.isFavorite ? `<span class="adm-tag adm-tag--fav">♥ 玩家已收藏</span>` : ''}
           ${entry.isGifted ? `<span class="adm-tag adm-tag--gift">🎁 获赠拓片</span>` : ''}
-          ${p.wish ? `<span class="adm-tag adm-tag--wish">✦ 许愿池加成</span>` : ''}
         </div>
         <h3>${safe(entry.displayName)}${renamed ? `<small class="adm-ci-orig">原名：${safe(entry.originalName)}</small>` : ''}</h3>
         <p class="adm-ci-sub">${safe(p.role || p.historical?.occupation || '时代行者')} · ${safe(p.nation || p.place)}（${safe(p.region)}）</p>
         <div class="adm-ci-meta-grid">
           <div><span>所处年代</span><b>${safe(entry.yearLabel)} · ${safe(p.era)}</b></div>
-          <div><span>综合评分</span><b>${p.score} 分（超越 ${safe(pct)}）</b></div>
-          <div><span>当时年龄</span><b>${safe(ageText)}（${safe(birthText)}）</b></div>
+          <div><span>综合评分</span><b>${p.score} 分（超越 ${beatPct}%）</b></div>
+          <div><span>当时年龄</span><b>${safe(ageText)}（${safe(birthText)}生）</b></div>
           <div><span>余生 / 寿数</span><b>${safe(remText)}</b></div>
         </div>
-        ${p.wish ? `<div class="adm-ci-wish">愿望词条：${safe(p.wish)}</div>` : ''}
+        ${p.wish ? `<div class="adm-ci-wish">人生愿望：「${safe(p.wish)}」</div>` : ''}
       </div>
     </div>
 

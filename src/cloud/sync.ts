@@ -12,7 +12,7 @@ import { clearCardMetaCache } from '@/core/collections';
 import { getAccessToken, getAuthState, getSupabaseClient } from '@/cloud/client';
 import { getCachedRuntimeConfig } from '@/cloud/runtimeConfig';
 
-export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'banned';
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error' | 'banned' | 'expired';
 export type RealtimeConnectionStatus = 'disconnected' | 'connecting' | 'connected';
 export type RealtimeTransport = 'none' | 'sse' | 'supabase';
 
@@ -117,14 +117,17 @@ export function resetSyncSessionState(): void {
   syncState.realtimeStatus = 'disconnected';
   syncState.realtimeTransport = 'none';
   pendingRemotePull = false;
+  conflictPending = false;
   emitSyncState();
 }
+
+let conflictPending = false;
 
 export function attachCloudSaveListener(): void {
   if (saveUnsub) return;
   saveUnsub = subscribeSave(() => {
     const auth = getAuthState();
-    if (!auth.user || auth.profile?.isBanned) return;
+    if (!auth.user || auth.profile?.isBanned || conflictPending) return;
     syncState.pendingChanges = true;
     emitSyncState();
     scheduleDebouncedSync(500);
@@ -163,7 +166,7 @@ export function scheduleDebouncedSync(delayMs = 500): void {
 export async function pushCloudStateNow(): Promise<boolean> {
   const cfg = getCachedRuntimeConfig();
   const auth = getAuthState();
-  if (cfg.backend === 'none' || !auth.user) return false;
+  if (cfg.backend === 'none' || !auth.user || conflictPending) return false;
 
   if (auth.profile?.isBanned) {
     syncState.status = 'banned';
@@ -214,8 +217,16 @@ export async function pushCloudStateNow(): Promise<boolean> {
       });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
-        syncState.status = res.status === 401 || res.status === 403 ? 'banned' : 'error';
-        syncState.error = payload.error || '同步失败';
+        if (res.status === 401) {
+          syncState.status = 'expired';
+          syncState.error = payload.error || '登录会话已失效，请重新登录';
+        } else if (res.status === 403) {
+          syncState.status = 'banned';
+          syncState.error = payload.error || '账号受限，无法同步';
+        } else {
+          syncState.status = 'error';
+          syncState.error = payload.error || '同步失败';
+        }
         emitSyncState();
         return false;
       }
@@ -441,7 +452,10 @@ export async function reconcileOnSignIn(opts?: { autoMergeIfSilent?: boolean }):
 
     if (parsedCloud && localEmpty) {
       applyLoadedSave(parsedCloud);
-      await pushCloudStateNow();
+      syncState.status = 'synced';
+      syncState.lastSyncedAt = remote.updatedAt ?? new Date().toISOString();
+      syncState.pendingChanges = false;
+      emitSyncState();
       return;
     }
 
@@ -450,7 +464,6 @@ export async function reconcileOnSignIn(opts?: { autoMergeIfSilent?: boolean }):
       syncState.lastSyncedAt = remote.updatedAt ?? new Date().toISOString();
       syncState.pendingChanges = false;
       emitSyncState();
-      await pushCloudStateNow();
       return;
     }
 
@@ -464,6 +477,7 @@ export async function reconcileOnSignIn(opts?: { autoMergeIfSilent?: boolean }):
 
       const localSnap = structuredClone(save);
       const cloudSnap = parsedCloud;
+      conflictPending = true;
       syncState.status = 'idle';
       emitSyncState();
 
@@ -472,6 +486,7 @@ export async function reconcileOnSignIn(opts?: { autoMergeIfSilent?: boolean }):
         cloudSummary: summarizeSave(cloudSnap),
         cloudUpdatedAt: remote.updatedAt,
         resolve: async (choice) => {
+          conflictPending = false;
           if (choice === 'cloud') {
             applyLoadedSave(cloudSnap);
             await pushCloudStateNow();

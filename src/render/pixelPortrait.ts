@@ -616,30 +616,38 @@ function stopPortraitLoop(){
   if(pxTimer){clearInterval(pxTimer);pxTimer=0;}
 }
 export function syncPortraitLoop(){
-  if(document.hidden||motion.matches||(app.screen!=='result'&&app.screen!=='binder')){
+  const dialogOpen=(document.getElementById('dialog') as HTMLDialogElement|null)?.open===true;
+  if(document.hidden||motion.matches||(!dialogOpen&&app.screen!=='result'&&app.screen!=='binder')){
     stopPortraitLoop();
     return;
   }
   let anyActive=false;
   for(const [canvas,live] of pxLive){
     if(!canvas.isConnected){pxLive.delete(canvas);pxSeen?.unobserve(canvas);continue;}
+    const inDialog=Boolean(canvas.closest('#dialog'));
+    if(dialogOpen&&!inDialog)continue;
     if(live.visible&&!canvas.closest('[hidden]')){anyActive=true;break;}
   }
   if(anyActive&&!pxTimer)pxTimer=setInterval(pxTick,110);
   else if(!anyActive)stopPortraitLoop();
 }
 function pxTick(){
-  if(document.hidden||(app.screen!=='result'&&app.screen!=='binder')){stopPortraitLoop();return;}
+  const dialogOpen=(document.getElementById('dialog') as HTMLDialogElement|null)?.open===true;
+  if(document.hidden||motion.matches||(!dialogOpen&&app.screen!=='result'&&app.screen!=='binder')){stopPortraitLoop();return;}
   const t=performance.now()/1000;
   let anyActive=false;
   for(const [canvas,live] of pxLive){
     if(!canvas.isConnected){pxLive.delete(canvas);pxSeen?.unobserve(canvas);continue;}
+    const inDialog=Boolean(canvas.closest('#dialog'));
+    if(dialogOpen&&!inDialog)continue;
     live.gone=0;
     if(live.visible&&!canvas.closest('[hidden]')){anyActive=true;pxPaint(canvas,live.scene,t);}
   }
   if(!anyActive)stopPortraitLoop();
 }
 document.addEventListener('visibilitychange',syncPortraitLoop);
+document.addEventListener('dialogclosed',syncPortraitLoop);
+if(typeof motion.addEventListener==='function')motion.addEventListener('change',syncPortraitLoop);
 export function portrait(canvas,p){
   const key=`${p.id}:${p.age}`;let scene=portraitCache.get(key);
   if(!scene){scene=pxBuild(p);cachePut(portraitCache,key,scene,mobileRender?48:120);}

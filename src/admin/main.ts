@@ -249,10 +249,7 @@ function renderStandaloneNotice(): void {
           <small>当前为本地单机模式，未启用数据库服务</small>
         </div>
       </div>
-      <p>如需启用玩家管理、实时在线监控与流量统计，请以内置 SQLite 或 Supabase 模式启动服务端容器，并通过 <code>ADMIN_USERNAMES</code> 指定管理员用户名。</p>
-      <div class="admin-code">DB_DRIVER=sqlite
-SQLITE_PATH=/app/data/gachalab.sqlite
-ADMIN_USERNAMES=admin</div>
+      <p>当前实例未启用后台管理服务。请使用数据库模式启动服务端并配置管理员账号后访问本页面。</p>
     </div>
   </div>`;
 }
@@ -276,19 +273,37 @@ function renderLoginScreen(errorMsg = ''): void {
         </label>
         <label class="admin-field">
           <span>密码</span>
-          <input id="admPass" class="admin-input" type="password" required autocomplete="current-password" placeholder="请输入密码">
+          <div class="adm-pw-wrap">
+            <input id="admPass" class="admin-input" type="password" required autocomplete="current-password" placeholder="请输入密码">
+            <button type="button" id="admPassToggle" class="adm-pw-toggle" aria-pressed="false" aria-label="显示密码">显示</button>
+          </div>
         </label>
         <p id="admLoginMsg" class="admin-msg${errorMsg ? ' is-error' : ''}">${esc(errorMsg)}</p>
         <div class="admin-auth-footer">
-          <button type="submit" class="adm-btn adm-btn--primary adm-btn--full">登录管理后台</button>
+          <button type="submit" id="admLoginSubmit" class="adm-btn adm-btn--primary adm-btn--full">登录管理后台</button>
         </div>
       </form>
     </div>
   </div>`;
 
+  const passInput = document.getElementById('admPass') as HTMLInputElement | null;
+  const passToggle = document.getElementById('admPassToggle') as HTMLButtonElement | null;
+  passToggle?.addEventListener('click', () => {
+    if (!passInput) return;
+    const nextShow = passInput.type === 'password';
+    passInput.type = nextShow ? 'text' : 'password';
+    passToggle.textContent = nextShow ? '隐藏' : '显示';
+    passToggle.setAttribute('aria-pressed', String(nextShow));
+    passToggle.setAttribute('aria-label', nextShow ? '隐藏密码' : '显示密码');
+    passInput.focus();
+  });
+
   const form = document.getElementById('adminLoginForm') as HTMLFormElement | null;
+  const submitBtn = document.getElementById('admLoginSubmit') as HTMLButtonElement | null;
+  let loggingIn = false;
   form?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (loggingIn) return;
     const msgEl = document.getElementById('admLoginMsg')!;
     const uRaw = (document.getElementById('admUser') as HTMLInputElement).value;
     const pRaw = (document.getElementById('admPass') as HTMLInputElement).value;
@@ -299,8 +314,17 @@ function renderLoginScreen(errorMsg = ''): void {
       return;
     }
 
+    loggingIn = true;
+    if (submitBtn) submitBtn.disabled = true;
     msgEl.textContent = '正在验证管理员身份…';
     msgEl.className = 'admin-msg';
+
+    const finishError = (msg: string) => {
+      loggingIn = false;
+      if (submitBtn) submitBtn.disabled = false;
+      msgEl.textContent = msg;
+      msgEl.className = 'admin-msg is-error';
+    };
 
     if (runtimeCfg?.backend === 'sqlite') {
       try {
@@ -311,22 +335,19 @@ function renderLoginScreen(errorMsg = ''): void {
         });
         const payload = await res.json().catch(() => ({}));
         if (!res.ok || !payload.token) {
-          msgEl.textContent = payload.error || '用户名或密码不正确';
-          msgEl.className = 'admin-msg is-error';
+          finishError(payload.error || '用户名或密码不正确');
           return;
         }
         writeLocalToken(payload.token);
       } catch {
-        msgEl.textContent = '网络错误，请检查服务是否运行';
-        msgEl.className = 'admin-msg is-error';
+        finishError('网络错误，请检查服务是否运行');
         return;
       }
     } else if (sb && runtimeCfg) {
       const email = usernameToSyntheticEmail(uCheck.username, runtimeCfg.authEmailDomain);
       const { error } = await sb.auth.signInWithPassword({ email, password: pRaw });
       if (error) {
-        msgEl.textContent = '用户名或密码不正确';
-        msgEl.className = 'admin-msg is-error';
+        finishError('用户名或密码不正确');
         return;
       }
     }
@@ -335,8 +356,7 @@ function renderLoginScreen(errorMsg = ''): void {
     if (!meRes.ok) {
       if (runtimeCfg?.backend === 'sqlite') writeLocalToken(null);
       else await sb?.auth.signOut();
-      msgEl.textContent = meRes.error;
-      msgEl.className = 'admin-msg is-error';
+      finishError(meRes.error);
       return;
     }
 
@@ -392,12 +412,15 @@ function openResetPasswordModal(user: AdminUserSummary): void {
       const manualWrap = dlg.querySelector<HTMLElement>('#admManualPwWrap')!;
       const manualInput = dlg.querySelector<HTMLInputElement>('#admManualPw')!;
       const msgEl = dlg.querySelector<HTMLElement>('#admFormMsg')!;
+      const submitBtn = dlg.querySelector<HTMLButtonElement>('button[type="submit"]');
+      let submitting = false;
       dlg.querySelector('[data-cancel]')?.addEventListener('click', () => dlg.close());
       genCb.addEventListener('change', () => {
         manualWrap.style.display = genCb.checked ? 'none' : 'flex';
       });
       dlg.querySelector('#admResetPwForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (submitting) return;
         const generate = genCb.checked;
         const password = manualInput.value;
         if (!generate && password.length < 6) {
@@ -405,10 +428,14 @@ function openResetPasswordModal(user: AdminUserSummary): void {
           msgEl.className = 'admin-msg is-error';
           return;
         }
+        submitting = true;
+        if (submitBtn) submitBtn.disabled = true;
         msgEl.textContent = '正在重置密码…';
         msgEl.className = 'admin-msg';
         const res = await api!.resetPassword(user.id, generate ? { generate: true } : { password });
         if (!res.ok) {
+          submitting = false;
+          if (submitBtn) submitBtn.disabled = false;
           msgEl.textContent = res.error;
           msgEl.className = 'admin-msg is-error';
           return;
@@ -452,12 +479,17 @@ function openEditUserModal(user: AdminUserSummary): void {
     </form>`,
     (dlg) => {
       const msgEl = dlg.querySelector<HTMLElement>('#admFormMsg')!;
+      const submitBtn = dlg.querySelector<HTMLButtonElement>('button[type="submit"]');
+      let submitting = false;
       dlg.querySelector('[data-cancel]')?.addEventListener('click', () => dlg.close());
       dlg.querySelector('#admEditUserForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (submitting) return;
         const displayName = (dlg.querySelector('#admEditDisplay') as HTMLInputElement).value.trim();
         const role = (dlg.querySelector('#admEditRole') as HTMLSelectElement).value as 'admin' | 'player';
         const leaderboardHidden = (dlg.querySelector('#admEditHidden') as HTMLInputElement).checked;
+        submitting = true;
+        if (submitBtn) submitBtn.disabled = true;
         msgEl.textContent = '正在保存…';
         msgEl.className = 'admin-msg';
         const body: { displayName?: string; leaderboardHidden?: boolean; role?: 'admin' | 'player' } = {
@@ -467,6 +499,8 @@ function openEditUserModal(user: AdminUserSummary): void {
         if (!isSelf) body.role = role;
         const res = await api!.updateUser(user.id, body);
         if (!res.ok) {
+          submitting = false;
+          if (submitBtn) submitBtn.disabled = false;
           msgEl.textContent = res.error;
           msgEl.className = 'admin-msg is-error';
           return;
@@ -505,13 +539,21 @@ function openBanModal(user: AdminUserSummary): void {
     </form>`,
     (dlg) => {
       const msgEl = dlg.querySelector<HTMLElement>('#admFormMsg')!;
+      const submitBtn = dlg.querySelector<HTMLButtonElement>('button[type="submit"]');
+      let submitting = false;
       dlg.querySelector('[data-cancel]')?.addEventListener('click', () => dlg.close());
       dlg.querySelector('#admBanForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (submitting) return;
         const reason = (dlg.querySelector('#admBanReason') as HTMLInputElement).value.trim();
+        submitting = true;
+        if (submitBtn) submitBtn.disabled = true;
         msgEl.textContent = '正在执行…';
+        msgEl.className = 'admin-msg';
         const res = await api!.setBan(user.id, { banned: nextBanned, reason });
         if (!res.ok) {
+          submitting = false;
+          if (submitBtn) submitBtn.disabled = false;
           msgEl.textContent = res.error;
           msgEl.className = 'admin-msg is-error';
           return;
@@ -545,9 +587,12 @@ function openResetProgressModal(user: AdminUserSummary): void {
     </form>`,
     (dlg) => {
       const msgEl = dlg.querySelector<HTMLElement>('#admFormMsg')!;
+      const submitBtn = dlg.querySelector<HTMLButtonElement>('button[type="submit"]');
+      let submitting = false;
       dlg.querySelector('[data-cancel]')?.addEventListener('click', () => dlg.close());
       dlg.querySelector('#admResetProgForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (submitting) return;
         const clearLeaderboard = (dlg.querySelector('#admClearLb') as HTMLInputElement).checked;
         const clearSave = (dlg.querySelector('#admClearSave') as HTMLInputElement).checked;
         if (!clearLeaderboard && !clearSave) {
@@ -555,9 +600,14 @@ function openResetProgressModal(user: AdminUserSummary): void {
           msgEl.className = 'admin-msg is-error';
           return;
         }
+        submitting = true;
+        if (submitBtn) submitBtn.disabled = true;
         msgEl.textContent = '正在清理…';
+        msgEl.className = 'admin-msg';
         const res = await api!.resetProgress(user.id, { clearLeaderboard, clearSave });
         if (!res.ok) {
+          submitting = false;
+          if (submitBtn) submitBtn.disabled = false;
           msgEl.textContent = res.error;
           msgEl.className = 'admin-msg is-error';
           return;
@@ -587,23 +637,33 @@ function openDeleteModal(user: AdminUserSummary): void {
     </form>`,
     (dlg) => {
       const msgEl = dlg.querySelector<HTMLElement>('#admFormMsg')!;
+      const submitBtn = dlg.querySelector<HTMLButtonElement>('button[type="submit"]');
+      let submitting = false;
       dlg.querySelector('[data-cancel]')?.addEventListener('click', () => dlg.close());
       dlg.querySelector('#admDeleteForm')?.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (submitting) return;
         const typed = (dlg.querySelector('#admDeleteConfirm') as HTMLInputElement).value.trim().toLowerCase();
         if (typed !== user.username.toLowerCase()) {
           msgEl.textContent = '输入的用户名不匹配';
           msgEl.className = 'admin-msg is-error';
           return;
         }
+        submitting = true;
+        if (submitBtn) submitBtn.disabled = true;
         msgEl.textContent = '正在删除账号…';
+        msgEl.className = 'admin-msg';
         const res = await api!.deleteUser(user.id);
         if (!res.ok) {
+          submitting = false;
+          if (submitBtn) submitBtn.disabled = false;
           msgEl.textContent = res.error;
           msgEl.className = 'admin-msg is-error';
           return;
         }
         dlg.close();
+        const maxPageAfter = Math.max(1, Math.ceil(Math.max(0, usersTotal - 1) / userPageSize));
+        userPage = Math.max(1, Math.min(userPage, maxPageAfter));
         banner = { text: `已永久删除玩家账号 @${user.username}。` };
         await reloadAllData();
       });
@@ -1304,11 +1364,31 @@ function bindDashboardEvents(): void {
 
   document.getElementById('admCopyTempPw')?.addEventListener('click', async () => {
     if (!banner?.tempPassword) return;
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(banner.tempPassword);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(banner.tempPassword);
+        copied = true;
+      }
+    } catch {}
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = banner.tempPassword;
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        ta.style.pointerEvents = 'none';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch {}
+    }
+    if (copied && !banner.text.includes('（已复制到剪贴板）')) {
       banner = { ...banner, text: `${banner.text}（已复制到剪贴板）` };
       renderDashboard();
-    } catch {}
+    }
   });
 
   root.querySelectorAll<HTMLButtonElement>('[data-nav]').forEach((btn) => {

@@ -10,6 +10,7 @@ import { icon } from '@/render/icons';
 import { sfx } from '@/render/audio';
 import { portrait } from '@/render/pixelPortrait';
 import { app, byId } from '@/ui/appContext';
+import { trNode } from '@/ui/i18nDom';
 import { renderEmptyState, renderStatPill, setRegionHtml } from '@/ui/components';
 import { mainViewport, show, tabScroll, toggleFavorite, updateFavoriteButton } from '@/ui/views';
 import { cardScoreDetails } from '@/ui/dialog';
@@ -177,19 +178,22 @@ export function renderBinder(): void {
   pager.hidden = pages <= 1;
   pager.innerHTML = `<button type="button" data-page-to="0" aria-label="首页" title="首页" ${app.binderPage ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11 3 6 8l5 5M4 3v10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-page="-1" aria-label="上一页" ${app.binderPage ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3 5 8l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><span><b>${app.binderPage + 1}</b> / ${pages}</span><button type="button" data-page="1" aria-label="下一页" ${app.binderPage < pages - 1 ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 3 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" data-page-to="${pages - 1}" aria-label="末页" title="末页" ${app.binderPage < pages - 1 ? '' : 'disabled'}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3 5 5-5 5M12 3v10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
   if (keys.length === 0) {
+    const onlyFavEmpty = app.binderFilter && !query && !app.binderFamousOnly && !app.binderRegion && app.binderTier === null;
     list.innerHTML = hasFilters && save.keys.length > 0
       ? renderEmptyState({
           icon: app.binderFilter ? 'emptyHeart' : 'emptyPack',
-          title: app.binderFilter && !query && !app.binderFamousOnly && !app.binderRegion && app.binderTier === null ? '暂无收藏' : '没有匹配的卡片',
-          subtitle: app.binderFilter && !query && !app.binderFamousOnly && !app.binderRegion && app.binderTier === null
+          title: onlyFavEmpty ? '暂无收藏' : '没有匹配的卡片',
+          subtitle: onlyFavEmpty
             ? '点击卡片上的爱心即可加入收藏'
             : '试试清空关键词或放宽筛选条件',
+          action: onlyFavEmpty ? undefined : { label: '重置筛选', attr: 'data-binder-reset' },
         })
       : renderEmptyState({
           icon: 'emptyPack',
           title: '暂无卡片',
           subtitle: '拆开你的第一包，收集历史人物吧！',
         });
+    if (getLang() !== 'zh') trNode(list);
     return;
   }
   const start = app.binderPage * BINDER_PAGE;
@@ -198,7 +202,7 @@ export function renderBinder(): void {
     .map((p, i) => {
       const key = personKey(p);
       const active = favored.has(key);
-      const label = active ? '取消收藏' : '收藏档案';
+      const label = active ? '取消收藏' : '收藏此卡';
       return `<article class="binder-card rarity-frame ${RARITIES[p.tier].key}" style="--i:${Math.min(i, 12)}">
       <button type="button" class="binder-open" data-person="${key}">
         <span class="thumb"><canvas width="336" height="176" aria-hidden="true"></canvas></span>
@@ -331,6 +335,7 @@ export function bindBinderEvents(): void {
     tabScroll.binder = 0;
   });
   byId('binderPager').addEventListener('click', (event) => {
+    const pager = byId('binderPager');
     const jump = (event.target as Element).closest<HTMLButtonElement>('[data-page-to]');
     if (jump && !jump.disabled) {
       sfx('tick');
@@ -338,18 +343,42 @@ export function bindBinderEvents(): void {
       renderBinder();
       mainViewport.scrollTop = 0;
       tabScroll.binder = 0;
+      const nextFocus = pager.querySelector<HTMLButtonElement>('button:not([disabled])');
+      nextFocus?.focus({ preventScroll: true });
       return;
     }
     const b = (event.target as Element).closest<HTMLButtonElement>('[data-page]');
     if (!b || b.disabled) return;
+    const dir = b.dataset.page!;
     sfx('tick');
-    app.binderPage += Number(b.dataset.page);
+    app.binderPage += Number(dir);
     renderBinder();
     mainViewport.scrollTop = 0;
     tabScroll.binder = 0;
+    const nextBtn =
+      pager.querySelector<HTMLButtonElement>(`button[data-page="${dir}"]:not([disabled])`) ??
+      pager.querySelector<HTMLButtonElement>('button:not([disabled])');
+    nextBtn?.focus({ preventScroll: true });
   });
   byId('binderList').addEventListener('click', (event) => {
-    const scoreBtn = (event.target as Element).closest<HTMLElement>('[data-score-rank]');
+    const target = event.target as Element;
+    if (target.closest('[data-binder-reset]')) {
+      sfx('tick');
+      app.binderFilter = false;
+      app.binderTier = null;
+      app.binderSearch = '';
+      app.binderFamousOnly = false;
+      app.binderRegion = '';
+      app.binderPage = 0;
+      const searchEl = document.getElementById('binderSearch') as HTMLInputElement | null;
+      if (searchEl) searchEl.value = '';
+      const clearBtn = document.getElementById('binderSearchClear');
+      if (clearBtn) clearBtn.hidden = true;
+      binderRegionSelect.value = '';
+      renderBinder();
+      return;
+    }
+    const scoreBtn = target.closest<HTMLElement>('[data-score-rank]');
     if (scoreBtn) {
       const key = scoreBtn.dataset.scoreRank;
       if (key) cardScoreDetails(loadCollectedPerson(key));

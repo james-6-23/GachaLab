@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { loadServerConfig, parseDotEnv, toPublicConfig } from '../server/config.js';
@@ -477,5 +478,65 @@ describe('HTTP Server Routes (Standalone, Built-in SQLite, and Supabase Admin)',
     expect(updatedPasswords[0].password).toBe(resetJson.temporaryPassword);
     expect(rpcCalls.some((c) => c.fn === 'admin_revoke_user_sessions')).toBe(true);
     expect(JSON.stringify(auditCalls)).not.toContain(resetJson.temporaryPassword);
+  });
+});
+
+describe('Server Hardening, Compression, Caching & Security Headers', () => {
+  it('returns 400 on malformed Host header without crashing and serves compressed static assets with ETag/304 & CSP', async () => {
+    const staticDir = makeTempDir();
+    const bigHtml = `<!doctype html><html><body><h1>GachaLab</h1><p>${'历史档案 '.repeat(300)}</p></body></html>`;
+    fs.writeFileSync(path.join(staticDir, 'index.html'), bigHtml);
+    fs.mkdirSync(path.join(staticDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(staticDir, 'assets', 'app-abc123.js'), `console.log(${JSON.stringify('x'.repeat(2048))});`);
+
+    const cfg = loadServerConfig({
+      staticDir,
+      envPath: null,
+      configPath: null,
+      env: { DB_DRIVER: 'none' },
+    });
+    const { server } = await startServer(createRequestHandler(cfg));
+    const port = (server.address() as AddressInfo).port;
+
+    const rawReq = (reqPath: string, headers: Record<string, string> = {}) =>
+      new Promise<{ status: number; headers: http.IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+        const req = http.request({ host: '127.0.0.1', port, path: reqPath, method: 'GET', headers }, (res) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c) => chunks.push(c));
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+        });
+        req.on('error', reject);
+        req.end();
+      });
+
+    // 1. Malformed Host header should cleanly return 400 with security headers and not crash server
+    const badHost = await rawReq('/healthz', { Host: 'bad host:invalid:port' });
+    expect(badHost.status).toBe(400);
+    expect(badHost.headers['cache-control']).toBe('no-store');
+    expect(badHost.headers['content-security-policy']).toContain("default-src 'self'");
+
+    // 2. Brotli compression + ETag + Security headers on index.html
+    const htmlBr = await rawReq('/', { 'Accept-Encoding': 'br, gzip' });
+    expect(htmlBr.status).toBe(200);
+    expect(htmlBr.headers['content-encoding']).toBe('br');
+    expect(String(htmlBr.headers['vary'] ?? '')).toContain('Accept-Encoding');
+    expect(htmlBr.headers['etag']).toBeTruthy();
+    expect(htmlBr.headers['last-modified']).toBeTruthy();
+    expect(htmlBr.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(htmlBr.headers['permissions-policy']).toContain('camera=()');
+    expect(htmlBr.headers['cross-origin-opener-policy']).toBe('same-origin');
+    expect(zlib.brotliDecompressSync(htmlBr.body).toString('utf8')).toBe(bigHtml);
+
+    // 3. Conditional 304 Not Modified on matching ETag
+    const html304 = await rawReq('/', { 'Accept-Encoding': 'br, gzip', 'If-None-Match': String(htmlBr.headers['etag']) });
+    expect(html304.status).toBe(304);
+    expect(html304.body.length).toBe(0);
+
+    // 4. Gzip compression + immutable caching on hashed assets
+    const jsGz = await rawReq('/assets/app-abc123.js', { 'Accept-Encoding': 'gzip' });
+    expect(jsGz.status).toBe(200);
+    expect(jsGz.headers['content-encoding']).toBe('gzip');
+    expect(jsGz.headers['cache-control']).toContain('immutable');
+    expect(zlib.gunzipSync(jsGz.body).toString('utf8')).toContain('console.log');
   });
 });

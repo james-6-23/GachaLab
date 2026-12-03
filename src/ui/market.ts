@@ -291,6 +291,7 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
   fxQueue.forEach(({ button, tier, kind }, idx) => {
     const delay = idx * 45;
     setTimeout(() => {
+      if (!button.isConnected || app.screen !== 'market') return;
       const offer = animateMarketClaim(button, tier);
       const rect = offer.querySelector('.offer-pack')?.getBoundingClientRect();
       if (rect && rect.width) {
@@ -306,6 +307,7 @@ function claimAllMarket(trigger: HTMLButtonElement): void {
         );
       }
       setTimeout(() => {
+        if (!offer.isConnected || app.screen !== 'market') return;
         if (kind === 'gold') {
           offer.classList.remove('claiming');
           const locked = goldTaken(state, save.level.lv);
@@ -343,7 +345,7 @@ export function bindMarketEvents(): void {
   app.hooks.marketFreeCount = marketFreeCount;
 
   setInterval(() => {
-    if (app.screen === 'home') updateMarketDot();
+    if (!document.hidden && !document.body.classList.contains('auth-gated')) updateMarketDot();
   }, 60000);
 
   byId('marketButton').addEventListener('click', showMarket);
@@ -377,7 +379,7 @@ export function bindMarketEvents(): void {
       });
       updateMarketDot();
       setTimeout(() => {
-        renderMarketExtras();
+        if (app.screen === 'market') renderMarketExtras();
       }, 360);
       return;
     }

@@ -1,4 +1,5 @@
 import type { LocaleCode } from '@/types/game';
+import { clearCardMetaCache } from '@/core/collections';
 import { HAN, LANG_KEY, ensureLocaleLoaded, getLang, setLangCode, tr } from '@/core/i18n';
 import { byId } from '@/ui/appContext';
 
@@ -104,6 +105,7 @@ export function i18nRestore(): void {
 
 export async function setLang(code: LocaleCode, persist = true): Promise<void> {
   await ensureLocaleLoaded(code);
+  clearCardMetaCache();
   i18nObserver?.disconnect();
   i18nRestore();
   setLangCode(code);

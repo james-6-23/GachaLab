@@ -27,7 +27,7 @@ import {
 import { app, byId } from '@/ui/appContext';
 import { setLang, trNode } from '@/ui/i18nDom';
 import { tabIds, updateMusic, updateSound } from '@/ui/views';
-import { getDialog, openDialog } from '@/ui/dialog';
+import { getDialog, openDialog, setDialogHeaderExtra } from '@/ui/dialog';
 import { renderPerson } from '@/ui/cardView';
 import { renderTray } from '@/ui/tray';
 import { renderBinder } from '@/ui/binder';
@@ -74,10 +74,10 @@ function settingsBodyHtml(): string {
           <button type="button" class="backup-btn backup-btn--danger" data-save-action="reset">清空重来</button>
         </div>
         <div class="backup-import-box" id="backupImportBox" hidden>
-          <textarea id="backupImportInput" class="backup-textarea" rows="3" placeholder="粘贴 100B2:... 存档码或 JSON 内容，或点击下方选择备份文件"></textarea>
+          <textarea id="backupImportInput" class="backup-textarea" rows="3" aria-label="粘贴存档码或 JSON 内容" placeholder="粘贴 100B2:... 存档码或 JSON 内容，或点击下方选择备份文件"></textarea>
           <div class="backup-import-row">
             <label class="backup-file-label">
-              <input type="file" id="backupFileInput" accept=".json,.txt,application/json,text/plain" hidden>
+              <input type="file" id="backupFileInput" class="sr-only" accept=".json,.txt,application/json,text/plain">
               <span>选择备份文件</span>
             </label>
             <button type="button" class="backup-btn backup-btn--primary" data-save-action="parse-import">校验并导入</button>
@@ -114,7 +114,7 @@ function settingsBodyHtml(): string {
         </div>
       </div>
 
-      <div class="setting-row${prefs.fastMode ? '' : ' is-subtle'}">
+      <div class="setting-row${prefs.fastMode ? '' : ' is-subtle'}" id="settingHighCeremonyRow">
         <div class="setting-head">
           <strong>快速模式保留高稀有度演出</strong>
           <p>抽到 SSR / UR 时仍呈现闪耀庆典</p>
@@ -172,16 +172,26 @@ function settingsBodyHtml(): string {
   </div>`;
 }
 
+let resetSettingsStateHook: (() => void) | null = null;
+
 export function showSettings(): void {
+  if (app.opening || app.batchOpening || app.chestBusy) return;
+  resetSettingsStateHook?.();
   openDialog('设置', settingsBodyHtml(), null, {
     size: 'wide',
     kind: 'settings',
     headerExtra: `<span class="dialog-head-pill">Lv.${save.level.lv} · ${save.keys.length} 张收录</span>`,
   });
-  if (getLang() !== 'zh') trNode(byId('dialogBody'));
+  if (getLang() !== 'zh') {
+    trNode(byId('dialogBody'));
+    const extra = document.getElementById('dialogHeadExtra');
+    if (extra) trNode(extra);
+  }
 }
 
 export function showAbout(): void {
+  if (app.opening || app.batchOpening || app.chestBusy) return;
+  const isCloudDb = getCachedRuntimeConfig().features.cloudSave;
   openDialog(
     '关于',
     `<div class="about-brand-hero">
@@ -191,11 +201,22 @@ export function showAbout(): void {
         <p><span>人类历史卡册</span><span aria-hidden="true"> · </span><span>从地球历史上的所有人类中抽一个！</span></p>
       </div>
     </div>
-    <nav class="about-links">
-    <a class="about-nav" href="/privacy" target="_blank" rel="noopener"><span class="about-nav-icon">${icon('shield')}</span><span>隐私政策</span><span class="about-chevron" aria-hidden="true">›</span></a>
-    <a class="about-nav" href="/contact" target="_blank" rel="noopener"><span class="about-nav-icon">${icon('mail')}</span><span>联系</span><span class="about-chevron" aria-hidden="true">›</span></a>
-  </nav>`,
+    <div class="about-info-cards">
+      <section class="about-info-card">
+        <h3>${icon('shield')}<span>隐私与存档说明</span></h3>
+        <p>${
+          isCloudDb
+            ? '本服采用纯用户名与密码体系，不收集真实邮箱或手机号；你的图鉴、奖杯与设置会自动同步至当前服务器云端，并可在账号页自由控制是否公开图鉴或接收好友赠卡。'
+            : '单机模式下全部收藏与偏好仅保存在当前浏览器本地存储，不向任何外部服务器上传个人数据；建议在设置中定期导出备份。'
+        }</p>
+      </section>
+      <section class="about-info-card">
+        <h3>${icon('info')}<span>灵感致敬与说明</span></h3>
+        <p>核心创意与世界观致敬原网站 <a href="https://100bcards.com" target="_blank" rel="noopener noreferrer">100bcards.com</a>，在此基础上扩展了史料工坊、文明地图、云端同步与好友火漆赠卡体验。</p>
+      </section>
+    </div>`,
   );
+  if (getLang() !== 'zh') trNode(byId('dialogBody'));
 }
 
 export function fitTitle(): void {
@@ -234,9 +255,15 @@ export function bindSettingsEvents(): void {
   const dialog = getDialog();
   const levelDialog = byId('levelDialog');
 
-  // Batch lock active only during chest collection sequence.
+  // Batch lock active only during chest collection sequence (allow Skip button & audio toggles).
   const stop = (e: Event) => {
     if (app.chestBusy && e.isTrusted) {
+      const el = e.target instanceof Element ? e.target : null;
+      if (el?.closest('#chestSkipBtn, #soundButton, #musicButton, #fastModePill')) return;
+      if (e.type === 'keydown' && (e as KeyboardEvent).key === 'Escape') {
+        document.getElementById('chestSkipBtn')?.click();
+        return;
+      }
       if (e.cancelable) e.preventDefault();
       e.stopImmediatePropagation();
     }
@@ -345,24 +372,7 @@ export function bindSettingsEvents(): void {
     );
   }
 
-  // Multi-touch gesture guard.
-  {
-    const stopDefault = (e: Event) => {
-      if (e.cancelable) e.preventDefault();
-    };
-    for (const event of ['gesturestart', 'gesturechange', 'gestureend']) {
-      document.addEventListener(event, stopDefault, { capture: true, passive: false });
-    }
-    for (const event of ['touchstart', 'touchmove']) {
-      document.addEventListener(
-        event,
-        (e: Event) => {
-          if ((e as TouchEvent).touches.length > 1) stopDefault(e);
-        },
-        { capture: true, passive: false },
-      );
-    }
-  }
+  // Pinch-to-zoom is preserved for WCAG 1.4.4 accessibility (individual interactive controls use touch-action: manipulation).
 
   document.addEventListener('langchange', paintLangButton);
   document.addEventListener('langchange', paintAboutButton);
@@ -403,6 +413,7 @@ export function bindSettingsEvents(): void {
 
   document.querySelectorAll<HTMLElement>('[data-open-settings]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (app.opening || app.batchOpening || app.chestBusy) return;
       sfx('nav');
       showSettings();
     });
@@ -413,11 +424,13 @@ export function bindSettingsEvents(): void {
   });
 
   byId('aboutButton').addEventListener('click', () => {
+    if (app.opening || app.batchOpening || app.chestBusy) return;
     sfx('nav');
     showAbout();
   });
 
   byId('langButton').addEventListener('click', () => {
+    if (app.opening || app.batchOpening || app.chestBusy) return;
     const lang = getLang();
     sfx('nav');
     openDialog(
@@ -429,12 +442,64 @@ export function bindSettingsEvents(): void {
   let pendingImportSave: SaveData | null = null;
   let resetArmed = false;
 
-  const rerenderSettingsDialog = () => {
+  const resetSettingsState = () => {
     pendingImportSave = null;
     resetArmed = false;
+  };
+  resetSettingsStateHook = resetSettingsState;
+  dialog.addEventListener('close', resetSettingsState);
+
+  const copyTextSafe = async (text: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.setAttribute('readonly', '');
+    area.style.cssText = 'position:fixed;left:-9999px;opacity:0';
+    dialog.appendChild(area);
+    area.select();
+    let ok = false;
+    try {
+      ok = document.execCommand('copy');
+    } catch {}
+    area.remove();
+    return ok;
+  };
+
+  const patchSettingsControlsInPlace = () => {
+    const body = byId('dialogBody');
+    body.querySelectorAll<HTMLElement>('[data-pref-speed]').forEach((el) => {
+      el.setAttribute('aria-pressed', String((el.dataset.prefSpeed === 'fast') === prefs.fastMode));
+    });
+    body.querySelectorAll<HTMLElement>('[data-pref-spread]').forEach((el) => {
+      el.setAttribute('aria-pressed', String((el.dataset.prefSpread === 'true') === prefs.multiCardSpread));
+    });
+    const highRow = document.getElementById('settingHighCeremonyRow');
+    if (highRow) highRow.classList.toggle('is-subtle', !prefs.fastMode);
+    const setSwitch = (name: string, val: boolean) => {
+      const btn = body.querySelector<HTMLElement>(`[data-pref-toggle="${name}"]`);
+      if (btn) btn.setAttribute('aria-checked', String(val));
+    };
+    setSwitch('keepHighCeremony', prefs.keepHighCeremony);
+    setSwitch('confirmBatch', !prefs.skipBatchConfirm);
+    setSwitch('sound', save.sound);
+    setSwitch('music', prefs.music);
+  };
+
+  const rerenderSettingsDialog = () => {
+    resetSettingsState();
     const body = byId('dialogBody');
     body.innerHTML = settingsBodyHtml();
-    if (getLang() !== 'zh') trNode(body);
+    setDialogHeaderExtra(`<span class="dialog-head-pill">Lv.${save.level.lv} · ${save.keys.length} 张收录</span>`);
+    if (getLang() !== 'zh') {
+      trNode(body);
+      const extra = document.getElementById('dialogHeadExtra');
+      if (extra) trNode(extra);
+    }
   };
 
   const setBackupStatus = (msg: string, isError = false) => {
@@ -454,7 +519,14 @@ export function bindSettingsEvents(): void {
   byId('dialogBody').addEventListener('change', (event) => {
     const fileInput = (event.target as Element).closest<HTMLInputElement>('#backupFileInput');
     if (!fileInput || !fileInput.files?.[0]) return;
+    const file = fileInput.files[0];
+    fileInput.value = '';
     const reader = new FileReader();
+    reader.onerror = () => {
+      pendingImportSave = null;
+      sfx('softDeny');
+      setBackupStatus('读取备份文件失败，请重试', true);
+    };
     reader.onload = () => {
       const text = typeof reader.result === 'string' ? reader.result : '';
       const area = document.getElementById('backupImportInput') as HTMLTextAreaElement | null;
@@ -477,7 +549,7 @@ export function bindSettingsEvents(): void {
       }
       setBackupStatus('校验通过，点击确认即可恢复存档');
     };
-    reader.readAsText(fileInput.files[0]);
+    reader.readAsText(file);
   });
 
   byId('dialogBody').addEventListener('click', (event) => {
@@ -498,16 +570,15 @@ export function bindSettingsEvents(): void {
         setBackupStatus('已导出存档 JSON 文件 ✓');
       } else if (saveAction === 'copy') {
         const code = encodeSaveCode(save);
-        navigator.clipboard?.writeText(code).then(
-          () => {
+        void copyTextSafe(code).then((ok) => {
+          if (ok) {
             sfx('tick');
             setBackupStatus('已复制存档码到剪贴板 ✓');
-          },
-          () => {
+          } else {
             sfx('softDeny');
             setBackupStatus('复制失败，请使用「导出 JSON 文件」', true);
-          },
-        );
+          }
+        });
       } else if (saveAction === 'toggle-import') {
         sfx('tick');
         const box = document.getElementById('backupImportBox');
@@ -554,7 +625,7 @@ export function bindSettingsEvents(): void {
       if (prefs.fastMode !== fast) {
         savePrefs({ fastMode: fast });
         sfx('speedToggle', fast ? 1 : 0);
-        rerenderSettingsDialog();
+        patchSettingsControlsInPlace();
       }
       return;
     }
@@ -564,7 +635,7 @@ export function bindSettingsEvents(): void {
       if (prefs.multiCardSpread !== spread) {
         savePrefs({ multiCardSpread: spread });
         sfx('tick');
-        rerenderSettingsDialog();
+        patchSettingsControlsInPlace();
       }
       return;
     }
@@ -574,25 +645,27 @@ export function bindSettingsEvents(): void {
       if (key === 'keepHighCeremony') {
         savePrefs({ keepHighCeremony: !prefs.keepHighCeremony });
         sfx('tick');
-        rerenderSettingsDialog();
+        patchSettingsControlsInPlace();
       } else if (key === 'confirmBatch') {
         savePrefs({ skipBatchConfirm: !prefs.skipBatchConfirm });
         sfx('tick');
-        rerenderSettingsDialog();
+        patchSettingsControlsInPlace();
       } else if (key === 'sound') {
-        save.sound = !save.sound;
+        const next = !save.sound;
+        save.sound = next;
+        savePrefs({ sound: next });
         storeSave();
         updateSound();
-        if (save.sound) sfx('tick');
+        if (next) sfx('tick');
         else suspendAudio();
-        rerenderSettingsDialog();
+        patchSettingsControlsInPlace();
       } else if (key === 'music') {
         const next = !prefs.music;
         savePrefs({ music: next });
         updateMusic();
         syncBgmState();
         if (next && save.sound) sfx('tick');
-        rerenderSettingsDialog();
+        patchSettingsControlsInPlace();
       }
       return;
     }
@@ -645,9 +718,13 @@ export function bindSettingsEvents(): void {
     if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
     if (app.screen === 'trophy') renderTrophies();
     if (app.screen === 'binder') renderBinder();
-    if (app.screen === 'result' && app.viewed && !app.hooks.isSpreadActive()) {
-      if (app.resultSource === 'batch' && app.batchOpening) app.hooks.presentBatchCard(app.viewed);
-      else renderPerson(app.viewed, app.resultSource);
+    if (app.screen === 'result') {
+      if (app.hooks.isSpreadActive()) {
+        app.hooks.rerenderSpreadForLang();
+      } else if (app.viewed) {
+        if (app.resultSource === 'batch' && app.batchOpening) app.hooks.presentBatchCard(app.viewed);
+        else renderPerson(app.viewed, app.resultSource, false, null, true);
+      }
     }
   });
 

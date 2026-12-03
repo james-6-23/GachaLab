@@ -38,7 +38,6 @@ interface BgmBus {
   out: GainNode;
   duck: GainNode;
   dry: GainNode;
-  wetSend: GainNode;
 }
 
 let bus: BgmBus | null = null;
@@ -52,8 +51,6 @@ function ensureBus(handles: MusicAudioHandles): BgmBus {
   duck.gain.value = 1;
   const dry = ctx.createGain();
   dry.gain.value = 1;
-  const wetSend = ctx.createGain();
-  wetSend.gain.value = 0.28;
 
   // Gentle air shelf taming high frequencies so the music stays cozy behind UI SFX.
   const warmth = ctx.createBiquadFilter();
@@ -66,7 +63,6 @@ function ensureBus(handles: MusicAudioHandles): BgmBus {
   duck.connect(out);
   out.connect(master);
 
-  wetSend.connect(duck);
   if (verbIn) {
     const revGain = ctx.createGain();
     revGain.gain.value = 0.34;
@@ -74,7 +70,7 @@ function ensureBus(handles: MusicAudioHandles): BgmBus {
     revGain.connect(verbIn);
   }
 
-  bus = { ctx, out, duck, dry, wetSend };
+  bus = { ctx, out, duck, dry };
   return bus;
 }
 
@@ -325,7 +321,7 @@ function schedulerTick(): void {
 export function startBgm(): void {
   if (!prefs.music || document.hidden) return;
   const handles = musicAudioContext();
-  if (!handles) return;
+  if (!handles || handles.ctx.state !== 'running') return;
   if (stopTimer) {
     clearTimeout(stopTimer);
     stopTimer = null;

@@ -63,6 +63,7 @@ export function playGiftClaimCeremony(params: GiftCeremonyParams): void {
   const finishAt = fast ? 620 : 1280;
 
   overlay.className = `gift-ceremony tier-${grade} is-entering`;
+  document.body.classList.add('gift-ceremony-active');
   overlay.innerHTML = `
     <div class="gc-backdrop" aria-hidden="true"></div>
     <div class="gc-beam" aria-hidden="true"></div>
@@ -73,12 +74,12 @@ export function playGiftClaimCeremony(params: GiftCeremonyParams): void {
       </div>
 
       <div class="gc-envelope-wrap">
-        <div class="gc-card-peek rarity-frame ${grade}">
-          <span class="rarity ${grade}">${grade}</span>
-          <strong>${safe(cardDisplayName)}</strong>
-        </div>
         <div class="gc-envelope">
           <div class="gc-env-back"></div>
+          <div class="gc-card-peek rarity-frame ${grade}">
+            <span class="rarity ${grade}">${grade}</span>
+            <strong>${safe(cardDisplayName)}</strong>
+          </div>
           <div class="gc-env-flap"></div>
           <div class="gc-env-front"></div>
           <div class="gc-wax-seal" aria-hidden="true">
@@ -88,7 +89,7 @@ export function playGiftClaimCeremony(params: GiftCeremonyParams): void {
       </div>
 
       ${message ? `<p class="gc-note">「${safe(message)}」</p>` : ''}
-      <span class="gc-skip-hint">点击任意位置加速揭晓</span>
+      <span class="gc-skip-hint">点击任意位置或按 Space 加速揭晓</span>
     </div>
   `;
   if (getLang() !== 'zh') trNode(overlay);
@@ -97,32 +98,40 @@ export function playGiftClaimCeremony(params: GiftCeremonyParams): void {
   const timers: Array<ReturnType<typeof setTimeout>> = [];
   let finished = false;
 
-  const finish = () => {
-    if (finished) return;
-    finished = true;
-    for (const t of timers) clearTimeout(t);
+  const teardown = () => {
     overlay.hidden = true;
     overlay.innerHTML = '';
     overlay.className = 'gift-ceremony';
     overlay.removeEventListener('click', onSkip);
+    document.body.classList.remove('gift-ceremony-active');
     activeCleanup = null;
+  };
+
+  const finish = (immediate = false) => {
+    if (finished) return;
+    finished = true;
+    for (const t of timers) clearTimeout(t);
     app.revealQueue = [];
+    if (immediate) {
+      teardown();
+      renderPerson(person, 'gift', true);
+      return;
+    }
+    overlay.classList.add('is-exiting');
     renderPerson(person, 'gift', true);
+    setTimeout(teardown, 180);
   };
 
   const onSkip = () => {
     sfx('tick');
-    finish();
+    finish(true);
   };
   overlay.addEventListener('click', onSkip);
 
   activeCleanup = () => {
     finished = true;
     for (const t of timers) clearTimeout(t);
-    overlay.hidden = true;
-    overlay.innerHTML = '';
-    overlay.className = 'gift-ceremony';
-    overlay.removeEventListener('click', onSkip);
+    teardown();
   };
 
   // Stage 1: sound prelude

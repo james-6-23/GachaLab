@@ -28,6 +28,7 @@ export const EARTH_LAND=[
  [[173,-35],[178,-38],[175,-41],[171,-44],[167,-46],[170,-42],[173,-40]],[[120,18],[124,14],[126,8],[122,7],[120,14]],[[80,9],[82,7],[81,6],[80,7]],[[-84,22],[-75,20],[-78,22]],[[-74,19],[-68,18],[-71,20]],
 ];
 let earthCanvas: HTMLCanvasElement | null = null;
+let earthPixels: Uint8ClampedArray | null = null;
 export function paintEarth(): HTMLCanvasElement {
   if(earthCanvas)return earthCanvas;
   const c=document.createElement('canvas');c.width=1024;c.height=512;
@@ -54,7 +55,8 @@ export function paintEarth(): HTMLCanvasElement {
   return earthCanvas=c;
 }
 export function drawGlobe2D(ctx,cx,cy,R,spin=1.9){
-  const src=paintEarth().getContext('2d')!.getImageData(0,0,1024,512).data,size=Math.ceil(R*2),img=ctx.createImageData(size,size);
+  if(!earthPixels)earthPixels=paintEarth().getContext('2d')!.getImageData(0,0,1024,512).data;
+  const src=earthPixels,size=Math.ceil(R*2),img=ctx.createImageData(size,size);
   const L=[-.5,-.62,.6],ct=Math.cos(.41),st=Math.sin(.41),ca=Math.cos(spin),sa=Math.sin(spin);
   for(let py=0;py<size;py++)for(let px=0;px<size;px++){
     const x=(px+.5-R)/R,y=-(py+.5-R)/R,r2=x*x+y*y;

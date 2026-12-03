@@ -39,8 +39,21 @@ async function copyText(text: string): Promise<boolean> {
   return ok;
 }
 
-function savePicture(canvas: HTMLCanvasElement, button: HTMLElement): void {
+function savePicture(canvas: HTMLCanvasElement, button: HTMLButtonElement): void {
+  if (button.disabled) return;
+  button.disabled = true;
+  const origText = button.textContent || '保存图片';
+  const restore = (label: string, ms = 1800) => {
+    button.textContent = label;
+    setTimeout(() => {
+      if (button.isConnected) {
+        button.textContent = origText;
+        button.disabled = false;
+      }
+    }, ms);
+  };
   const failed = () => {
+    button.disabled = false;
     button.textContent = '长按图片保存';
   };
   canvas.toBlob(async (blob) => {
@@ -52,9 +65,13 @@ function savePicture(canvas: HTMLCanvasElement, button: HTMLElement): void {
       for (const data of [blob, canvas.toDataURL('image/png')]) {
         try {
           await hostDownloads.save({ filename: 'card.png', data });
+          restore('已保存 ✓');
           return;
         } catch (e: any) {
-          if (/declin|cancel|abort/i.test(String(e?.code ?? e?.name ?? e?.message))) return;
+          if (/declin|cancel|abort/i.test(String(e?.code ?? e?.name ?? e?.message))) {
+            button.disabled = false;
+            return;
+          }
         }
       }
     }
@@ -62,10 +79,14 @@ function savePicture(canvas: HTMLCanvasElement, button: HTMLElement): void {
     try {
       if (navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file] });
+        restore('已分享 ✓');
         return;
       }
     } catch (e: any) {
-      if (e?.name === 'AbortError') return;
+      if (e?.name === 'AbortError') {
+        button.disabled = false;
+        return;
+      }
     }
     if (hostDownloads || window.self !== window.top) {
       failed();
@@ -79,6 +100,7 @@ function savePicture(canvas: HTMLCanvasElement, button: HTMLElement): void {
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      restore('已保存 ✓');
     } catch {
       failed();
     }
@@ -153,6 +175,7 @@ function confirmGift(button: HTMLButtonElement): void {
   app.hooks.addCharge([person.tier]);
   storeSave();
   counters();
+  app.hooks.renderLevel();
   getDialog().close();
   app.revealQueue = [];
   renderPerson(loadCollectedPerson(key), 'gift', true);
@@ -182,18 +205,24 @@ export function bindShareGiftEvents(): void {
   });
 
   byId('giftButton').addEventListener('click', () => {
+    if (app.opening || app.batchOpening || app.chestBusy) return;
     sfx('nav');
     openGift();
   });
 
   const dialog = getDialog();
   dialog.addEventListener('click', (event) => {
-    const share = (event.target as Element).closest<HTMLElement>('[data-share]');
+    const share = (event.target as Element).closest<HTMLButtonElement>('[data-share]');
     const gift = (event.target as Element).closest<HTMLButtonElement>('[data-gift]');
     if (share?.dataset.share === 'copy') {
       sfx('tick');
+      const orig = share.dataset.origLabel ?? share.textContent ?? '复制代码';
+      share.dataset.origLabel = orig;
       copyText(share.dataset.code ?? '').then((ok) => {
-        share.textContent = ok ? '已复制' : '复制失败';
+        share.textContent = ok ? '已复制 ✓' : '复制失败';
+        setTimeout(() => {
+          if (share.isConnected) share.textContent = orig;
+        }, 2000);
       });
     }
     if (share?.dataset.share === 'save' && sharePicture) {

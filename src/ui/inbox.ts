@@ -87,9 +87,22 @@ export function renderInboxButton(): void {
   btn.setAttribute('aria-label', pending > 0 ? `收件箱（${pending} 份待领取赠卡）` : '收件箱');
 }
 
-function showGiftArrivalToast(ev: RealtimeGiftEvent): void {
+function hideGiftToast(): void {
+  const wrap = document.getElementById('giftToastWrap');
   const toast = document.getElementById('giftToast');
-  if (!toast) return;
+  if (toastTimer) {
+    clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  wrap?.classList.remove('is-show');
+  toast?.classList.remove('is-show');
+  if (wrap) wrap.hidden = true;
+}
+
+function showGiftArrivalToast(ev: RealtimeGiftEvent): void {
+  const wrap = document.getElementById('giftToastWrap');
+  const toast = document.getElementById('giftToast');
+  if (!wrap || !toast) return;
   if (toastTimer) clearTimeout(toastTimer);
 
   const tier = Math.max(0, Math.min(4, ev.cardTier ?? 0));
@@ -97,6 +110,7 @@ function showGiftArrivalToast(ev: RealtimeGiftEvent): void {
   const senderLabel = ev.senderName || '好友';
   const cardLabel = ev.cardName || '新图鉴卡片';
 
+  wrap.className = `gift-toast-wrap tier-${grade} is-show`;
   toast.className = `gift-toast tier-${grade} is-show`;
   toast.innerHTML = `
     <span class="px-avatar-frame px-avatar-frame--sm">${renderPixelAvatarSvg(ev.senderAvatarCardKey ?? null, senderLabel, { alt: senderLabel })}</span>
@@ -106,14 +120,15 @@ function showGiftArrivalToast(ev: RealtimeGiftEvent): void {
     </span>
     <span class="gt-cta">前往 ›</span>
   `;
-  if (getLang() !== 'zh') trNode(toast);
-  toast.hidden = false;
+  if (getLang() !== 'zh') trNode(wrap);
+  wrap.hidden = false;
   sfx('giftArrive');
 
   toastTimer = setTimeout(() => {
+    wrap.classList.remove('is-show');
     toast.classList.remove('is-show');
     setTimeout(() => {
-      if (!toast.classList.contains('is-show')) toast.hidden = true;
+      if (!wrap.classList.contains('is-show')) wrap.hidden = true;
     }, 260);
   }, 6500);
 }
@@ -274,7 +289,7 @@ function renderInboxDialog(): void {
         inboxLoading && !inboxData
           ? `<div class="pp-loading"><div class="lb-skel-card"></div><p>正在加载收件箱…</p></div>`
           : inboxError
-            ? `<div class="pp-empty-box is-error">${safe(inboxError)}</div>`
+            ? `<div class="pp-empty-box is-error"><p>${safe(inboxError)}</p><button type="button" class="cloud-btn cloud-btn--primary" data-ib-refresh>重新加载</button></div>`
             : activeList.length === 0
               ? `<div class="ib-empty-state">
                   <div class="ib-empty-ico">${icon('mail')}</div>
@@ -334,15 +349,48 @@ export async function refreshInboxState(opts?: { silent?: boolean }): Promise<vo
 export async function openInbox(initialTab: InboxTab = 'pending'): Promise<void> {
   const cfg = getCachedRuntimeConfig();
   if (!cfg.features.social || !getAuthState().user) return;
+  if (app.opening || app.batchOpening || app.chestBusy) return;
   inboxTab = initialTab;
   inboxActionMsg = '';
   inboxActionErr = false;
+  if (!inboxData) inboxLoading = true;
   sfx('nav');
   renderInboxDialog();
   await refreshInboxState({ silent: true });
 }
 
 /* ---------- Send specific card from Card Detail to any player ---------- */
+
+let sendPlayersLoading = false;
+let sendSearchError = '';
+let sendSearchSeq = 0;
+
+function renderSendPlayerListInner(): string {
+  if (sendPlayersLoading) {
+    return `<div class="pp-loading"><div class="lb-skel-card"></div><p>正在搜索史官列表…</p></div>`;
+  }
+  if (sendSearchError) {
+    return `<div class="pp-empty-box is-error">${safe(sendSearchError)}</div>`;
+  }
+  const auth = getAuthState();
+  const visiblePlayers = sendPlayers.filter((p) => p.userId !== auth.user?.id);
+  if (visiblePlayers.length === 0) {
+    return `<div class="pp-empty-box">未找到其他玩家</div>`;
+  }
+  return visiblePlayers
+    .map((p) => {
+      const isSel = p.userId === sendSelectedUserId;
+      return `<button type="button" class="sf-player-row${isSel ? ' is-selected' : ''}${!p.acceptGifts ? ' is-locked' : ''}" data-sf-pick-user="${safe(p.userId)}" data-sf-user-name="${safe(p.displayName)}" ${!p.acceptGifts ? 'disabled' : ''}>
+        <span class="px-avatar-frame px-avatar-frame--sm">${renderPixelAvatarSvg(p.avatarCardKey, p.username, { alt: p.displayName })}</span>
+        <span class="sf-player-copy">
+          <strong>${safe(p.displayName)} <small>@${safe(p.username)}</small></strong>
+          <span>Lv.${number(p.level)} · ${number(p.totalCards)} 卡${p.bio ? ` · ${safe(p.bio)}` : ''}</span>
+        </span>
+        ${!p.acceptGifts ? '<span class="pp-tag-owned">拒收赠卡</span>' : isSel ? '<span class="pp-tag-selected">✓ 已选</span>' : '<span class="sf-pick-hint">选择</span>'}
+      </button>`;
+    })
+    .join('');
+}
 
 function renderSendCardModal(): void {
   if (!sendCardKey || !validKey(sendCardKey)) return;
@@ -375,37 +423,21 @@ function renderSendCardModal(): void {
     <section class="sf-col sf-col--right">
       <div class="pp-search-box">
         ${icon('search')}
-        <input type="search" id="sfPlayerSearch" value="${safe(sendSearch)}" placeholder="输入好友昵称或 @用户名 搜索…" autocomplete="off">
+        <input type="search" id="sfPlayerSearch" value="${safe(sendSearch)}" aria-label="搜索好友" placeholder="输入好友昵称或 @用户名 搜索…" autocomplete="off">
       </div>
 
-      <div class="sf-player-list">
-        ${
-          visiblePlayers.length === 0
-            ? `<div class="pp-empty-box">未找到其他玩家</div>`
-            : visiblePlayers
-                .map((p) => {
-                  const isSel = p.userId === sendSelectedUserId;
-                  return `<button type="button" class="sf-player-row${isSel ? ' is-selected' : ''}${!p.acceptGifts ? ' is-locked' : ''}" data-sf-pick-user="${safe(p.userId)}" ${!p.acceptGifts ? 'disabled' : ''}>
-                    <span class="px-avatar-frame px-avatar-frame--sm">${renderPixelAvatarSvg(p.avatarCardKey, p.username, { alt: p.displayName })}</span>
-                    <span class="sf-player-copy">
-                      <strong>${safe(p.displayName)} <small>@${safe(p.username)}</small></strong>
-                      <span>Lv.${number(p.level)} · ${number(p.totalCards)} 卡${p.bio ? ` · ${safe(p.bio)}` : ''}</span>
-                    </span>
-                    ${!p.acceptGifts ? '<span class="pp-tag-owned">拒收赠卡</span>' : isSel ? '<span class="pp-tag-selected">✓ 已选</span>' : '<span class="sf-pick-hint">选择</span>'}
-                  </button>`;
-                })
-                .join('')
-        }
+      <div class="sf-player-list" id="sfPlayerList">
+        ${renderSendPlayerListInner()}
       </div>
 
       <div class="pp-gift-compose">
         <div class="pp-compose-row">
-          <input type="text" id="sfGiftMsg" maxlength="80" value="${safe(sendMsg)}" placeholder="可选：给好友留一句寄语（最多 80 字）">
-          <button type="button" class="cloud-submit-btn pp-send-btn" data-sf-submit ${!selectedPlayer || remaining === 0 || sendBusy ? 'disabled' : ''}>
+          <input type="text" id="sfGiftMsg" maxlength="80" value="${safe(sendMsg)}" aria-label="给好友的寄语" placeholder="可选：给好友留一句寄语（最多 80 字）">
+          <button type="button" class="cloud-submit-btn pp-send-btn" id="sfSubmitBtn" data-sf-submit ${!selectedPlayer || remaining === 0 || sendBusy ? 'disabled' : ''}>
             ${icon('send')}<span>${sendBusy ? '发送中…' : selectedPlayer ? `送给 ${safe(selectedPlayer.displayName)}` : '请选择好友'}</span>
           </button>
         </div>
-        ${sendStatus ? `<p class="cloud-msg${sendStatusErr ? ' is-error' : ' is-ok'}" role="status">${safe(sendStatus)}</p>` : ''}
+        ${sendStatus ? `<p class="cloud-msg${sendStatusErr ? ' is-error' : ' is-ok'}" id="sfStatusMsg" role="status">${safe(sendStatus)}</p>` : '<p class="cloud-msg" id="sfStatusMsg" role="status" hidden></p>'}
       </div>
     </section>
   </div>`;
@@ -427,8 +459,12 @@ export async function openSendCardToFriend(cardKey: string): Promise<void> {
   if (!cfg.features.social || !getAuthState().user) return;
   if (!validKey(cardKey) || isGifted(cardKey) || isNamesakeCard(cardKey)) return;
 
+  const seq = ++sendSearchSeq;
   sendCardKey = cardKey;
   sendSearch = '';
+  sendPlayers = [];
+  sendPlayersLoading = true;
+  sendSearchError = '';
   sendSelectedUserId = null;
   sendMsg = '';
   sendBusy = false;
@@ -439,13 +475,20 @@ export async function openSendCardToFriend(cardKey: string): Promise<void> {
   renderSendCardModal();
 
   const [playersRes, inboxRes] = await Promise.all([searchPlayers('', 24), fetchGiftInbox()]);
+  if (seq !== sendSearchSeq) return;
+  sendPlayersLoading = false;
   sendPlayers = playersRes.players;
+  sendSearchError = playersRes.error ?? '';
   if (inboxRes.data) {
     inboxData = inboxRes.data;
     renderInboxButton();
   }
   if (getDialog().open && document.querySelector('[data-send-friend-modal]')) {
-    renderSendCardModal();
+    const listEl = document.getElementById('sfPlayerList');
+    if (listEl) {
+      listEl.innerHTML = renderSendPlayerListInner();
+      if (getLang() !== 'zh') trNode(listEl);
+    }
   }
 }
 
@@ -466,13 +509,18 @@ export function bindInboxEvents(): void {
   });
 
   document.getElementById('giftToast')?.addEventListener('click', () => {
-    const toast = document.getElementById('giftToast');
-    if (toast) {
-      toast.classList.remove('is-show');
-      toast.hidden = true;
-    }
+    if (app.opening || app.batchOpening || app.chestBusy) return;
+    hideGiftToast();
     void openInbox('pending');
   });
+
+  document.getElementById('giftToastClose')?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    sfx('tick');
+    hideGiftToast();
+  });
+
+  document.addEventListener('langchange', renderInboxButton);
 
   subscribeRealtimeGifts((ev) => {
     if (ev.type === 'received') {
@@ -630,7 +678,33 @@ export function bindInboxEvents(): void {
         sfx('tick');
         sendSelectedUserId = pickUser.dataset.sfPickUser ?? null;
         sendStatus = '';
-        renderSendCardModal();
+        const listEl = document.getElementById('sfPlayerList');
+        listEl?.querySelectorAll<HTMLButtonElement>('[data-sf-pick-user]').forEach((btn) => {
+          if (btn.disabled) return;
+          const isSel = btn.dataset.sfPickUser === sendSelectedUserId;
+          btn.classList.toggle('is-selected', isSel);
+          const tag = btn.querySelector('.pp-tag-selected, .sf-pick-hint');
+          if (tag) {
+            tag.className = isSel ? 'pp-tag-selected' : 'sf-pick-hint';
+            tag.textContent = tr(isSel ? '✓ 已选' : '选择');
+          }
+        });
+        const submitBtn = document.getElementById('sfSubmitBtn') as HTMLButtonElement | null;
+        if (submitBtn) {
+          const cfg = getCachedRuntimeConfig();
+          const sendLimit = inboxData?.quota.sendLimit ?? cfg.social.dailySendLimit;
+          const sentToday = inboxData?.quota.sentToday ?? 0;
+          const remaining = Math.max(0, sendLimit - sentToday);
+          submitBtn.disabled = !sendSelectedUserId || remaining === 0 || sendBusy;
+          const span = submitBtn.querySelector('span');
+          const pickedName = pickUser.dataset.sfUserName ?? '';
+          if (span) span.textContent = pickedName ? tr(`送给 ${pickedName}`) : tr('请选择好友');
+        }
+        const statusEl = document.getElementById('sfStatusMsg');
+        if (statusEl) {
+          statusEl.hidden = true;
+          statusEl.textContent = '';
+        }
         return;
       }
 
@@ -674,23 +748,50 @@ export function bindInboxEvents(): void {
   });
 
   let searchTimer: ReturnType<typeof setTimeout> | null = null;
+  let sfComposing = false;
+
+  const runFriendSearch = async () => {
+    const seq = ++sendSearchSeq;
+    sendPlayersLoading = true;
+    sendSearchError = '';
+    const listEl = document.getElementById('sfPlayerList');
+    if (listEl) {
+      listEl.innerHTML = renderSendPlayerListInner();
+      if (getLang() !== 'zh') trNode(listEl);
+    }
+    const res = await searchPlayers(sendSearch, 24);
+    if (seq !== sendSearchSeq) return;
+    sendPlayersLoading = false;
+    sendPlayers = res.players;
+    sendSearchError = res.error ?? '';
+    if (getDialog().open && document.querySelector('[data-send-friend-modal]')) {
+      const targetList = document.getElementById('sfPlayerList');
+      if (targetList) {
+        targetList.innerHTML = renderSendPlayerListInner();
+        if (getLang() !== 'zh') trNode(targetList);
+      }
+    }
+  };
+
+  dialogBody.addEventListener('compositionstart', (event) => {
+    if ((event.target as HTMLElement)?.id === 'sfPlayerSearch') sfComposing = true;
+  });
+  dialogBody.addEventListener('compositionend', (event) => {
+    if ((event.target as HTMLElement)?.id === 'sfPlayerSearch') {
+      sfComposing = false;
+      sendSearch = (event.target as HTMLInputElement).value;
+      if (searchTimer) clearTimeout(searchTimer);
+      void runFriendSearch();
+    }
+  });
+
   dialogBody.addEventListener('input', (event) => {
     const target = event.target as HTMLElement;
     if (target.id === 'sfPlayerSearch') {
+      if (sfComposing) return;
       sendSearch = (target as HTMLInputElement).value;
       if (searchTimer) clearTimeout(searchTimer);
-      searchTimer = setTimeout(async () => {
-        const res = await searchPlayers(sendSearch, 24);
-        sendPlayers = res.players;
-        if (getDialog().open && document.querySelector('[data-send-friend-modal]')) {
-          renderSendCardModal();
-          const ref = document.getElementById('sfPlayerSearch') as HTMLInputElement | null;
-          if (ref) {
-            ref.focus();
-            ref.setSelectionRange(ref.value.length, ref.value.length);
-          }
-        }
-      }, 220);
+      searchTimer = setTimeout(() => void runFriendSearch(), 220);
     } else if (target.id === 'sfGiftMsg') {
       sendMsg = (target as HTMLInputElement).value;
     }

@@ -2,23 +2,36 @@
 <html lang="en" class="tab-layout booting">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2d1f59">
-<meta name="description" content="Open card packs and discover people from across human history.">
-<title>1 in 100 Billion</title>
+<meta name="description" content="从地球历史上的 1000 亿人类中拆包抽卡，收藏跨越纪元与大洲的人类档案。Open card packs and discover people from across human history.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="1000亿分之一 · 1 in 100 Billion">
+<meta property="og:description" content="从地球历史上的 1000 亿人类中拆包抽卡，收集跨越纪元与大洲的人类历史卡册。">
+<meta property="og:image" content="/og-cover.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="1000亿分之一 · 1 in 100 Billion">
+<meta name="twitter:description" content="Open card packs and discover people from across human history.">
+<meta name="twitter:image" content="/og-cover.png">
+<title>1000亿分之一 · 1 in 100 Billion</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
-<link rel="apple-touch-icon" href="/favicon.svg">
-<link rel="preload" href="/fonts/archive-750.woff" as="font" type="font/woff" crossorigin>
-<style>html.booting{background:#fdf5e6}html.booting #frame{opacity:0}</style>
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="preload" href="/fonts/archive-750.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/archive-400.woff2" as="font" type="font/woff2" crossorigin>
+<style>html.booting{background:#fdf5e6}html.booting #frame{opacity:0}#bootSplash{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 35%,#fffaf0,#f6e9ce);color:#312144;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}html.booting #bootSplash{display:flex}#bootSplash img{width:64px;height:64px;border-radius:18px;box-shadow:0 8px 20px -6px #31214440;animation:bootPulse 1.4s ease-in-out infinite}#bootSplash b{font-size:17px;letter-spacing:.08em}#bootSplash i{display:block;width:120px;height:5px;border-radius:99px;background:#e4d3b0;overflow:hidden;position:relative}#bootSplash i:after{content:"";position:absolute;inset:0;width:46%;border-radius:99px;background:#4e399e;animation:bootSlide 1.1s ease-in-out infinite}@keyframes bootPulse{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-4px) scale(1.03)}}@keyframes bootSlide{0%{transform:translateX(-110%)}100%{transform:translateX(240%)}}@media(prefers-reduced-motion:reduce){#bootSplash img,#bootSplash i:after{animation:none}}</style>
 <link rel="stylesheet" href="/src/styles/index.css">
 </head>
 <body>
+<div id="bootSplash" aria-live="polite" role="status"><img src="/favicon.svg" alt="" width="64" height="64"><b>1000亿分之一</b><i></i></div>
 <canvas id="sky" aria-hidden="true"></canvas>
 <div class="dim" id="dim" aria-hidden="true"></div>
 <div class="ur-rays" id="rays" aria-hidden="true"><i></i></div>
 <div class="beat-pulse" id="beat" aria-hidden="true"></div>
-<button type="button" class="trophy-banner" id="trophyBanner" hidden></button>
-<button type="button" class="gift-toast" id="giftToast" hidden aria-label="收到新赠卡"></button>
+<button type="button" class="trophy-banner" id="trophyBanner" hidden aria-live="polite"></button>
+<div class="gift-toast-wrap" id="giftToastWrap" hidden aria-live="polite"><button type="button" class="gift-toast" id="giftToast"></button><button type="button" class="gift-toast-close" id="giftToastClose" aria-label="关闭提醒">×</button></div>
 <div class="level-splash" id="levelSplash" aria-hidden="true"></div>
 <div class="level-block" id="levelBlock" hidden></div>
 <div class="level-dialog" id="levelDialog" role="dialog" aria-modal="true" aria-label="升级" hidden><div class="lu-panel" id="levelDialogBody"></div></div>
@@ -97,7 +110,7 @@
     </aside>
   </section>
   <section class="result" id="resultView" hidden aria-label="抽到的人生档案">
-    <div class="result-bar"><button class="back" id="resultBack"><span data-icon="back"></span><span id="resultBackLabel">返回开包</span></button><span class="result-progress" id="resultProgress" hidden></span><button type="button" class="batch-stop" id="batchStopButton" hidden>停止连抽</button><button class="icon-button favorite" id="favoriteButton" data-icon="heart" aria-label="收藏档案" aria-pressed="false"></button></div>
+    <div class="result-bar"><button class="back" id="resultBack"><span data-icon="back"></span><span id="resultBackLabel">返回开包</span></button><span class="result-progress" id="resultProgress" hidden></span><button type="button" class="batch-stop" id="batchStopButton" hidden>停止连抽</button><button class="icon-button favorite" id="favoriteButton" data-icon="heart" aria-label="收藏此卡" aria-pressed="false"></button></div>
     <p class="past-line" id="pastLine" hidden></p>
     <div class="gift-from-banner" id="giftFromBanner" hidden></div>
     <div class="card-stage" id="cardStage"><div class="pool" aria-hidden="true"><i></i><i></i><i></i></div><div class="aura" aria-hidden="true"></div><div class="card-stack" id="cardStack" aria-hidden="true"></div><article class="card" id="personCard"></article></div>
@@ -241,7 +254,7 @@
       <div class="desk-hud-stat"><span>已收藏</span><b id="deskFavCount">0</b></div>
       <span class="desk-hud-more" aria-hidden="true">我的档案 ›</span>
     </button>
-    <div class="home-foot"><div class="foot-left"><button type="button" class="about-button dock-settings-btn" id="dockSettingsButton" data-open-settings data-icon="settings" aria-label="设置" title="设置"></button><button type="button" class="about-button" id="aboutButton" aria-label="About"></button><button type="button" class="lang-button" id="langButton" aria-label="语言"></button></div><p class="counter" id="homeCount"></p><button type="button" class="lang-button gift-button" id="giftButton" aria-label="礼物"><span class="gift-color-icon" data-entry="gift"></span><span>礼物</span></button></div>
+    <div class="home-foot"><div class="foot-left"><button type="button" class="about-button dock-settings-btn" id="dockSettingsButton" data-open-settings data-icon="settings" aria-label="设置" title="设置"></button><button type="button" class="about-button" id="aboutButton" aria-label="About"></button><button type="button" class="lang-button" id="langButton" aria-label="语言"></button></div><button type="button" class="counter" id="homeCount" aria-label="查看我的历史档案"></button><button type="button" class="lang-button gift-button" id="giftButton" aria-label="礼物"><span class="gift-color-icon" data-entry="gift"></span><span>礼物</span></button></div>
   </footer>
 </div>
 <div class="flash" id="flash" aria-hidden="true"></div>

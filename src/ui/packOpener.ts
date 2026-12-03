@@ -1,4 +1,5 @@
 import type { Person } from '@/types/game';
+import { tr } from '@/core/i18n';
 import { clamp } from '@/core/rng';
 import { isFastMode, prefs, savePrefs } from '@/core/prefs';
 import { loadPerson, personKey, safe } from '@/core/person';
@@ -178,7 +179,9 @@ function needsPastName(): boolean {
   if (app.pastName && !app.pending) return false;
   openDialog(
     NAME_PACKS[kind][0],
-    `<p class="gift-lead">${NAME_PACKS[kind][1]}</p><input class="gift-input" id="pastInput" maxlength="20" autocomplete="off" placeholder="你的名字"><div class="share-actions"><button type="button" class="claim" data-past>确定</button></div>`,
+    `<form id="pastForm" novalidate><p class="gift-lead">${NAME_PACKS[kind][1]}</p><input class="gift-input" id="pastInput" maxlength="20" autocomplete="off" aria-label="你的名字" placeholder="你的名字" required><p class="gift-message" id="pastError" role="status"></p><div class="share-actions"><button type="submit" class="claim" data-past>确定</button></div></form>`,
+    null,
+    { focusSelector: '#pastInput' },
   );
   return true;
 }
@@ -982,12 +985,27 @@ export function bindPackOpenerEvents(playChargeFn: () => void): void {
       return;
     }
     if (!target.closest('[data-past]')) return;
-    const name = (byId('pastInput') as HTMLInputElement).value.trim();
-    if (!name) return;
+  });
+
+  byId('dialogBody').addEventListener('submit', (event) => {
+    const form = (event.target as Element).closest<HTMLFormElement>('#pastForm');
+    if (!form) return;
+    event.preventDefault();
+    const input = document.getElementById('pastInput') as HTMLInputElement | null;
+    const name = input?.value.trim() ?? '';
+    if (!name) {
+      sfx('softDeny');
+      const err = document.getElementById('pastError');
+      if (err) err.textContent = tr('请先输入名字');
+      input?.setAttribute('aria-invalid', 'true');
+      input?.focus();
+      return;
+    }
     app.pastName = name;
     app.pending = null;
     save.pending = null;
     getDialog().close();
+    requestAnimationFrame(() => pouch.click());
   });
 
   pouch.addEventListener('click', autoTear);

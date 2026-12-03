@@ -1,8 +1,10 @@
 import type { Person } from '@/types/game';
+import { I18N, tr } from '@/core/i18n';
 import { PRESENT_MONTH } from '@/core/rng';
 import { loadPerson, personKey } from '@/core/person';
 import { RARITIES, ATTRIBUTES } from '@/data/abilities';
 import { HISTORICAL_ROWS, historicalById, retiredHistoricalIds } from '@/data/historical/rows';
+import { NAME_LATIN } from '@/data/names';
 import { packKind } from '@/data/packs';
 
 export interface CelebrityEntry {
@@ -161,9 +163,21 @@ export function getCardMeta(key: string): CardMeta | null {
     const era = p.era || '';
     const wish = p.wish || '';
     const wishKind = p.wishKind || '';
+    const latinName = NAME_LATIN.get(p.name) ?? '';
+    const enTerms = I18N.en?.ready
+      ? [
+          tr(nation, 'en'),
+          tr(p.place, 'en'),
+          tr(p.region, 'en'),
+          tr(era, 'en'),
+          tr(role, 'en'),
+          tr(wish, 'en'),
+        ]
+      : [];
     const searchText = [
       p.name,
       originalName,
+      latinName,
       nation,
       p.place,
       p.region,
@@ -171,6 +185,7 @@ export function getCardMeta(key: string): CardMeta | null {
       role,
       wish,
       p.historical?.title ?? '',
+      ...enTerms,
     ]
       .filter(Boolean)
       .join(' ')

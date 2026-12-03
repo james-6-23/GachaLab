@@ -20,6 +20,7 @@ export interface EmptyStateOptions {
   icon: string;
   title: string;
   subtitle: string;
+  action?: { label: string; attr: string };
 }
 
 /**
@@ -64,8 +65,11 @@ export function renderProgressMeter(
 /**
  * Illustrated toybox empty-state card (replaces plain dashed text boxes).
  */
-export function renderEmptyState({ icon: iconName, title, subtitle }: EmptyStateOptions): string {
-  return `<div class="empty toy-empty" role="status"><span class="toy-empty-badge" aria-hidden="true">${icon(iconName)}</span><strong class="toy-empty-title">${title}</strong><span class="toy-empty-sub">${subtitle}</span></div>`;
+export function renderEmptyState({ icon: iconName, title, subtitle, action }: EmptyStateOptions): string {
+  const actHtml = action
+    ? `<button type="button" class="toy-empty-action" ${action.attr}>${action.label}</button>`
+    : '';
+  return `<div class="empty toy-empty" role="status"><span class="toy-empty-badge" aria-hidden="true">${icon(iconName)}</span><strong class="toy-empty-title">${title}</strong><span class="toy-empty-sub">${subtitle}</span>${actHtml}</div>`;
 }
 
 /**
