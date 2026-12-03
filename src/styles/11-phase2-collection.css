@@ -1830,3 +1830,1018 @@
   font-weight: 750;
   color: #b07a26;
 }
+
+/* ---------- 史料祝福精灵 (3D Floating Blessing Sprite & Shrine) ---------- */
+#homeView {
+  position: relative;
+}
+
+.blessing-anchor[hidden],
+body.fresh .blessing-anchor {
+  display: none !important;
+}
+
+.blessing-anchor {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 6px;
+  z-index: 6;
+}
+
+/* Free-floating 3D character button: NO flat card box wrapping the figurine! */
+.blessing-sprite {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #2b1d42;
+  cursor: pointer;
+  perspective: 420px;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.18s var(--toy-spring, ease-out);
+}
+
+.blessing-sprite:focus-visible {
+  outline: 2.5px solid #6b4ce6;
+  outline-offset: 4px;
+}
+
+.blessing-sprite-art {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 50px;
+  flex: none;
+}
+
+/* True 3D layered figurine stage (back ring -> figure -> front ring -> levitation shadow) */
+.blessing-3d-stage {
+  --ring-color: #ffd44d;
+  --ring-glow: #6ebeff88;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.2s ease-out;
+}
+
+.blessing-3d-stage.tier-1 {
+  --ring-color: #60a5fa;
+  --ring-glow: #3b82f699;
+}
+
+.blessing-3d-stage.tier-2 {
+  --ring-color: #c084fc;
+  --ring-glow: #9333ea99;
+}
+
+.blessing-3d-stage.tier-3 {
+  --ring-color: #fbbf24;
+  --ring-glow: #f59e0baa;
+}
+
+.blessing-3d-stage.tier-4 {
+  --ring-color: #ff66c4;
+  --ring-glow: #ec4899bb;
+}
+
+.blessing-sprite:hover .blessing-3d-stage {
+  transform: translateY(-4px) rotateY(var(--bs-ry, 0deg)) rotateX(var(--bs-rx, 0deg)) scale(1.07);
+}
+
+.blessing-sprite:active .blessing-3d-stage {
+  transform: translateY(1px) scale(0.95, 1.03);
+}
+
+.bs-figure {
+  position: relative;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  animation: blessing-float 3.2s ease-in-out infinite;
+}
+
+.blessing-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.bs-wing {
+  transform-origin: 56px 60px;
+}
+
+.bs-wing--l {
+  animation: bs-flap-l 2.2s ease-in-out infinite;
+}
+
+.bs-wing--r {
+  animation: bs-flap-r 2.2s ease-in-out infinite;
+}
+
+.blessing-sprite:hover .bs-wing--l,
+.blessing-sprite:hover .bs-wing--r {
+  animation-duration: 0.72s;
+}
+
+.bs-crown {
+  transform-origin: 56px 16px;
+  animation: bs-crown-bob 2.6s ease-in-out infinite;
+}
+
+.bs-eyes {
+  transform-origin: 56px 56px;
+  animation: bs-blink 5.4s ease-in-out infinite;
+}
+
+.bs-spark {
+  transform-origin: center;
+  animation: bs-twinkle 2.4s ease-in-out infinite;
+}
+
+.bs-spark--2 {
+  animation-delay: -1.1s;
+}
+
+/* Split front/back 3D elliptical orbital halo wrapping AROUND the figurine's waist */
+.bs-ring {
+  position: absolute;
+  left: -8%;
+  right: -8%;
+  top: 42%;
+  height: 44%;
+  border-radius: 50%;
+  border: 2.2px solid var(--ring-color);
+  box-shadow:
+    0 0 10px var(--ring-glow),
+    inset 0 0 6px var(--ring-glow);
+  pointer-events: none;
+  transform: rotateX(70deg) rotateZ(-14deg);
+  animation: bs-ring-sway 4.4s ease-in-out infinite;
+}
+
+.bs-ring--back {
+  z-index: 1;
+  clip-path: inset(0 0 50% 0);
+  opacity: 0.72;
+}
+
+.bs-ring--front {
+  z-index: 3;
+  clip-path: inset(50% 0 0 0);
+  opacity: 0.96;
+}
+
+/* Tiny 3D orbiting stardust satellites */
+.bs-orb {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  width: 7px;
+  height: 7px;
+  margin: -3.5px 0 0 -3.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 30% 30%, #ffffff 0%, var(--ring-color) 65%, #2b1d42 100%);
+  box-shadow: 0 0 8px var(--ring-color);
+  pointer-events: none;
+  z-index: 4;
+  animation: bs-orbit-1 3.8s linear infinite;
+}
+
+.bs-orb--2 {
+  width: 5.5px;
+  height: 5.5px;
+  margin: -2.75px 0 0 -2.75px;
+  animation: bs-orbit-2 5.2s linear infinite;
+}
+
+/* Grounded levitation shadow breathing in inverse sync with vertical bob */
+.bs-shadow {
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  bottom: -4px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at center, #2b1d424a 0%, #2b1d4218 55%, transparent 78%);
+  filter: blur(1.5px);
+  pointer-events: none;
+  z-index: 0;
+  animation: bs-shadow-pulse 3.2s ease-in-out infinite;
+}
+
+/* Floating compact ribbon pill detached cleanly beneath the 3D figurine */
+.blessing-sprite-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px 4px 9px;
+  border: 2px solid #2b1d42;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fffffff5 0%, #f5f0ffeb 100%);
+  color: #2b1d42;
+  font-size: 11.5px;
+  font-weight: 850;
+  line-height: 1.2;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1.5px 0 #ffffff,
+    0 2.5px 0 #2b1d42,
+    0 8px 16px -8px #2b1d4252;
+  transition: transform 0.16s var(--toy-spring, ease-out), box-shadow 0.16s, border-color 0.2s, background 0.2s;
+}
+
+.blessing-sprite:hover .blessing-sprite-pill {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1.5px 0 #ffffff,
+    0 3.5px 0 #2b1d42,
+    0 10px 20px -8px #2b1d4262;
+}
+
+.blessing-sprite:active .blessing-sprite-pill {
+  transform: translateY(1.5px);
+  box-shadow: 0 1px 0 #2b1d42;
+}
+
+.blessing-sprite-pill .rarity {
+  font-size: 9.5px;
+  padding: 1px 5px;
+}
+
+.blessing-sprite-pill em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #2b1d4214;
+  color: #4f3d68;
+}
+
+.blessing-sprite.tier-1 .blessing-sprite-pill {
+  background: linear-gradient(180deg, #f5fbff 0%, #d8ecff 100%);
+  border-color: #1d5fe0;
+}
+
+.blessing-sprite.tier-2 .blessing-sprite-pill {
+  background: linear-gradient(180deg, #fbf5ff 0%, #e9d5ff 100%);
+  border-color: #7c3aed;
+}
+
+.blessing-sprite.tier-3 .blessing-sprite-pill {
+  background: linear-gradient(180deg, #fffdf0 0%, #ffe388 100%);
+  border-color: #b45309;
+  box-shadow:
+    inset 0 1.5px 0 #ffffffd8,
+    0 2.5px 0 #7c4200,
+    0 0 16px -3px #f59e0b99;
+}
+
+.blessing-sprite.tier-4 .blessing-sprite-pill {
+  border-color: #9333ea;
+  background: linear-gradient(155deg, #fff0f8 0%, #fff7d4 48%, #dff8ff 100%);
+  box-shadow:
+    inset 0 1.5px 0 #ffffff,
+    0 2.5px 0 #3a1a66,
+    0 0 20px -3px #ec4899aa;
+}
+
+@media (min-width: 960px) {
+  .blessing-anchor {
+    position: absolute;
+    left: 12px;
+    top: 10px;
+    margin: 0;
+  }
+
+  /* When the pack tray is hidden (centered hero), float freely in the left open space */
+  #homeView:has(.tray-wrap.tray-none) .blessing-anchor {
+    left: 4px;
+    top: 72px;
+  }
+
+  .blessing-sprite {
+    flex-direction: column;
+    gap: 8px;
+    padding: 4px;
+  }
+
+  .blessing-sprite-art {
+    width: 96px;
+    height: 100px;
+  }
+
+  .blessing-sprite-pill {
+    font-size: 11.5px;
+    padding: 4px 11px;
+  }
+}
+
+@keyframes blessing-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-1.2deg);
+  }
+  50% {
+    transform: translateY(-7px) rotate(1.4deg);
+  }
+}
+
+@keyframes bs-shadow-pulse {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scaleX(0.76);
+    opacity: 0.42;
+  }
+}
+
+@keyframes bs-flap-l {
+  0%,
+  100% {
+    transform: rotate(0deg) scaleX(1);
+  }
+  50% {
+    transform: rotate(-10deg) scaleX(0.88);
+  }
+}
+
+@keyframes bs-flap-r {
+  0%,
+  100% {
+    transform: rotate(0deg) scaleX(1);
+  }
+  50% {
+    transform: rotate(10deg) scaleX(0.88);
+  }
+}
+
+@keyframes bs-crown-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-3.5px) rotate(2deg);
+  }
+}
+
+@keyframes bs-blink {
+  0%,
+  44%,
+  48%,
+  100% {
+    transform: scaleY(1);
+  }
+  46% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes bs-twinkle {
+  0%,
+  100% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes bs-ring-sway {
+  0%,
+  100% {
+    transform: rotateX(70deg) rotateZ(-14deg) translateY(0);
+  }
+  50% {
+    transform: rotateX(67deg) rotateZ(-9deg) translateY(-4px);
+  }
+}
+
+@keyframes bs-orbit-1 {
+  0% {
+    transform: translate(42px, -4px) scale(0.85);
+    z-index: 4;
+    opacity: 0.95;
+  }
+  25% {
+    transform: translate(0px, 12px) scale(1.15);
+    z-index: 4;
+    opacity: 1;
+  }
+  50% {
+    transform: translate(-42px, 2px) scale(0.85);
+    z-index: 1;
+    opacity: 0.85;
+  }
+  75% {
+    transform: translate(0px, -11px) scale(0.62);
+    z-index: 1;
+    opacity: 0.55;
+  }
+  100% {
+    transform: translate(42px, -4px) scale(0.85);
+    z-index: 4;
+    opacity: 0.95;
+  }
+}
+
+@keyframes bs-orbit-2 {
+  0% {
+    transform: translate(-38px, 6px) scale(0.8);
+    z-index: 1;
+    opacity: 0.65;
+  }
+  25% {
+    transform: translate(4px, -12px) scale(0.6);
+    z-index: 1;
+    opacity: 0.5;
+  }
+  50% {
+    transform: translate(38px, -2px) scale(0.95);
+    z-index: 4;
+    opacity: 1;
+  }
+  75% {
+    transform: translate(-4px, 11px) scale(1.1);
+    z-index: 4;
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate(-38px, 6px) scale(0.8);
+    z-index: 1;
+    opacity: 0.65;
+  }
+}
+
+@media (max-width: 959px) {
+  .bs-orb {
+    display: none;
+  }
+  .bs-shadow {
+    bottom: -2px;
+    height: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bs-figure,
+  .bs-shadow,
+  .bs-wing--l,
+  .bs-wing--r,
+  .bs-crown,
+  .bs-eyes,
+  .bs-spark,
+  .bs-ring,
+  .bs-orb {
+    animation: none;
+  }
+}
+
+/* Spread header blessing feedback badge */
+.spread-blessing-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border: 1.5px solid #2b1d4233;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 850;
+  background: #f5f0ff;
+  color: #4a2d8f;
+  white-space: nowrap;
+}
+
+.spread-blessing-pill.tier-1 {
+  background: #e6f3ff;
+  border-color: #3b82f666;
+  color: #1648a8;
+}
+
+.spread-blessing-pill.tier-2 {
+  background: #f3e8ff;
+  border-color: #9333ea66;
+  color: #5b21b6;
+}
+
+.spread-blessing-pill.tier-3 {
+  background: linear-gradient(180deg, #fff8d6, #ffe388);
+  border-color: #d9770688;
+  color: #6b3400;
+}
+
+.spread-blessing-pill.tier-4 {
+  background: linear-gradient(120deg, #ffe3f3, #fff4cc, #dff7ff);
+  border-color: #c026d388;
+  color: #581c87;
+}
+
+/* Shrine Wide 2-Column Dialog */
+.blessing-head-pill {
+  background: linear-gradient(180deg, #fff7d6, #ffe38e) !important;
+  color: #5c3400 !important;
+}
+
+.blessing-dialog--wide {
+  display: grid;
+  gap: 16px;
+  color: #2b1d42;
+}
+
+@media (min-width: 820px) {
+  .blessing-dialog--wide {
+    grid-template-columns: minmax(0, 0.84fr) minmax(0, 1.16fr);
+    height: 100%;
+    min-height: 0;
+  }
+}
+
+.blessing-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+
+.blessing-col--altar {
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.blessing-col--pool {
+  gap: 10px;
+}
+
+/* Left Column: Glowing Shrine Altar Showcase Card */
+.blessing-altar-card {
+  position: relative;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  padding: 16px 18px 15px;
+  border: 2.5px solid #2b1d42;
+  border-radius: 22px;
+  background:
+    radial-gradient(110% 80% at 50% 24%, #ffffffdd 0%, transparent 62%),
+    linear-gradient(170deg, #fffdf8 0%, #f5ecdc 100%);
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    0 4px 0 #2b1d4224,
+    0 14px 28px -18px #2b1d4245;
+  overflow: hidden;
+}
+
+.blessing-altar-card.tier-1 {
+  border-color: #2563eb;
+  background:
+    radial-gradient(100% 70% at 50% 22%, #ffffffeb 0%, transparent 60%),
+    linear-gradient(165deg, #f2f9ff 0%, #d8ecff 100%);
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    0 4px 0 #1d5fe038,
+    0 14px 28px -16px #2563eb48;
+}
+
+.blessing-altar-card.tier-2 {
+  border-color: #7c3aed;
+  background:
+    radial-gradient(100% 70% at 50% 22%, #ffffffeb 0%, transparent 60%),
+    linear-gradient(165deg, #faf4ff 0%, #e7d4ff 100%);
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    0 4px 0 #7c3aed38,
+    0 14px 28px -16px #7c3aed52;
+}
+
+.blessing-altar-card.tier-3 {
+  border-color: #d97706;
+  background:
+    radial-gradient(100% 70% at 50% 22%, #ffffffeb 0%, transparent 60%),
+    linear-gradient(165deg, #fffdf0 0%, #ffe28a 100%);
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    0 4px 0 #b4530940,
+    0 16px 32px -14px #f59e0b66;
+}
+
+.blessing-altar-card.tier-4 {
+  border-color: #a21caf;
+  background:
+    radial-gradient(100% 70% at 50% 22%, #ffffffeb 0%, transparent 58%),
+    linear-gradient(140deg, #ffe9f6 0%, #fff4c9 48%, #daf6ff 100%);
+  box-shadow:
+    inset 0 2px 0 #ffffff,
+    0 4px 0 #86198f40,
+    0 16px 34px -12px #ec489966;
+}
+
+.blessing-altar-card.is-fresh {
+  animation: blessing-card-pop 0.38s var(--toy-spring, cubic-bezier(0.2, 0.85, 0.3, 1.15)) both;
+}
+
+@keyframes blessing-card-pop {
+  0% {
+    opacity: 0.45;
+    transform: scale(0.93) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blessing-altar-card.is-fresh {
+    animation: none;
+  }
+}
+
+.blessing-altar-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.blessing-altar-card--empty .blessing-altar-top {
+  justify-content: flex-end;
+}
+
+.bac-art--altar {
+  width: 112px;
+  height: 116px;
+  flex: none;
+  margin: 2px 0;
+}
+
+.bac-name {
+  font-size: 20px;
+  font-weight: 950;
+  color: #2b1d42;
+  letter-spacing: 0.02em;
+}
+
+.bac-short-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: #2b1d42;
+  color: #fff9e6;
+  font-size: 11.5px;
+  font-weight: 850;
+  letter-spacing: 0.02em;
+}
+
+.bac-rem {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ffffffbf;
+  border: 1.5px solid #2b1d4224;
+  color: #3a2954;
+  font-size: 11.5px;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bac-desc {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #3f2f57;
+  font-weight: 650;
+  max-width: 31ch;
+}
+
+.bac-bar {
+  width: 100%;
+  margin-top: 4px;
+  height: 7px;
+  border-radius: 999px;
+  background: #2b1d421c;
+  overflow: hidden;
+}
+
+.bac-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #6b4ce6, #f59e0b);
+  transition: width 0.25s ease;
+}
+
+.bac-tip {
+  margin-top: 2px;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: #ffffff9e;
+  font-size: 11px;
+  color: #5b4973;
+  font-weight: 750;
+}
+
+.blessing-action-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  flex: none;
+}
+
+.blessing-roll-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.blessing-roll-btn.is-armed {
+  background: linear-gradient(180deg, #ffe08a 0%, #ffad33 100%) !important;
+  color: #472000 !important;
+}
+
+.blessing-rule-note {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #6d5c82;
+  text-align: center;
+}
+
+/* Right Column: Filterable Rarity-Tinted Pool */
+.blessing-pool-head {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex: none;
+}
+
+.blessing-pool-head strong {
+  font-size: 13px;
+  font-weight: 900;
+  color: #312144;
+}
+
+.blessing-filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.bo-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 2px solid #31214424;
+  border-radius: 999px;
+  background: #fffdf8;
+  color: #4c3b62;
+  font-size: 11.5px;
+  font-weight: 850;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.14s, background 0.14s, box-shadow 0.14s;
+}
+
+.bo-filter em {
+  font-style: normal;
+  font-size: 10.5px;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+.bo-filter:hover {
+  border-color: #31214466;
+  transform: translateY(-1px);
+}
+
+.bo-filter.is-on {
+  border-color: #2b1d42;
+  background: #2b1d42;
+  color: #fffdf6;
+  box-shadow: 0 2px 0 #2b1d4240;
+}
+
+.bo-filter.R {
+  background: #eef6ff;
+  color: #164db8;
+  border-color: #3b82f644;
+}
+.bo-filter.R.is-on {
+  background: #2563eb;
+  color: #ffffff;
+  border-color: #1e3a8a;
+}
+
+.bo-filter.SR {
+  background: #f5ecff;
+  color: #6b21a8;
+  border-color: #9333ea44;
+}
+.bo-filter.SR.is-on {
+  background: #7c3aed;
+  color: #ffffff;
+  border-color: #4c1d95;
+}
+
+.bo-filter.SSR {
+  background: #fff6d6;
+  color: #9a4d00;
+  border-color: #f59e0b66;
+}
+.bo-filter.SSR.is-on {
+  background: linear-gradient(180deg, #ffce4d, #e08600);
+  color: #3b1c00;
+  border-color: #7c3b00;
+}
+
+.bo-filter.UR {
+  background: linear-gradient(120deg, #ffe8f5, #fff5cc, #ddf6ff);
+  color: #6c1a8a;
+  border-color: #c026d355;
+}
+.bo-filter.UR.is-on {
+  background: linear-gradient(120deg, #ff4da6, #ffae19, #3b82f6);
+  color: #ffffff;
+  border-color: #3b1464;
+  text-shadow: 0 1px 2px #2b1d4266;
+}
+
+.blessing-pool-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #2b1d4230 transparent;
+}
+
+.blessing-pool-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 2px 2px 8px;
+  list-style: none;
+}
+
+@media (max-width: 560px) {
+  .blessing-pool-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.blessing-pool-item {
+  position: relative;
+  padding: 9px 11px 9px 12px;
+  border: 1.5px solid #3121441f;
+  border-left-width: 4px;
+  border-radius: 14px;
+  background: #fffdf9;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.blessing-pool-item.tier-1 {
+  border-left-color: #3b82f6;
+  background: linear-gradient(180deg, #ffffff 0%, #f4f9ff 100%);
+}
+
+.blessing-pool-item.tier-2 {
+  border-left-color: #8b5cf6;
+  background: linear-gradient(180deg, #ffffff 0%, #f8f2ff 100%);
+}
+
+.blessing-pool-item.tier-3 {
+  border-left-color: #f59e0b;
+  background: linear-gradient(180deg, #fffef8 0%, #fff4cf 100%);
+}
+
+.blessing-pool-item.tier-4 {
+  border-left-color: #d946ef;
+  background: linear-gradient(135deg, #fff5fb 0%, #fff9dc 55%, #ebfbff 100%);
+}
+
+.blessing-pool-item.is-current {
+  border-color: #6b4ce6;
+  border-left-width: 4px;
+  box-shadow:
+    0 0 0 2px #6b4ce638,
+    0 6px 14px -8px #6b4ce670;
+}
+
+.bpi-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.bpi-head .rarity {
+  flex: none;
+  font-size: 9.5px;
+  padding: 1px 5px;
+}
+
+.bpi-head strong {
+  font-size: 13px;
+  font-weight: 900;
+  color: #2b1d42;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bpi-head small {
+  margin-left: auto;
+  flex: none;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #2b1d420f;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #5f4f73;
+  font-variant-numeric: tabular-nums;
+}
+
+.bpi-effect-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.bpi-effect {
+  font-size: 11.5px;
+  font-weight: 850;
+  color: #3d2864;
+}
+
+.blessing-pool-item.tier-3 .bpi-effect {
+  color: #8c4600;
+}
+
+.blessing-pool-item.tier-4 .bpi-effect {
+  color: #7c1c8f;
+}
+
+.bpi-now {
+  font-style: normal;
+  flex: none;
+  white-space: nowrap;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #6b4ce6;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 850;
+}
+
+.bpi-desc {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #6b5b7e;
+  font-weight: 600;
+}
+
+@media (max-width: 819px) {
+  .bac-art--altar {
+    width: 92px;
+    height: 96px;
+  }
+  .blessing-altar-card {
+    padding: 13px 14px;
+  }
+  .blessing-pool-scroll {
+    overflow: visible;
+    padding-right: 0;
+  }
+}

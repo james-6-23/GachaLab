@@ -32,6 +32,7 @@ import {
 } from '@/core/progression';
 import { readDailyState } from '@/core/dailyQuestState';
 import { readRubbings } from '@/core/rubbings';
+import { readBlessing } from '@/core/blessings';
 
 export const STORE = 'human-archive-pixel-2';
 
@@ -81,6 +82,7 @@ export function createFreshSave(): SaveData {
     marketChoice: null,
     daily: null,
     rubbings: {},
+    blessing: null,
     currentPack: 'base:1',
     market: null,
     gifted: [],
@@ -234,7 +236,7 @@ export function normalizeSave(raw: any): { save: SaveData; trophyFirstRun: boole
             pack: validPackKey(p.pack) ? p.pack : 'base:1',
             rest:
               Array.isArray(p.rest) &&
-              p.rest.length < 10 &&
+              p.rest.length <= 12 &&
               p.rest.every((c: any) => c && validPack([c.key]) && Number.isInteger(c.tier))
                 ? p.rest.map((c: any) => ({
                     key: c.key,
@@ -302,6 +304,7 @@ export function normalizeSave(raw: any): { save: SaveData; trophyFirstRun: boole
         marketChoice,
         daily: readDailyState(raw.daily),
         rubbings: readRubbings(raw.rubbings),
+        blessing: readBlessing(raw.blessing),
       },
     };
   } catch {

@@ -171,7 +171,7 @@ function onClaimBonus(btn: HTMLButtonElement): void {
 
 export function bindDailyQuestEvents(): void {
   document.getElementById('dailyStrip')?.addEventListener('click', () => {
-    if (app.opening || app.batchOpening || getDialog().open) return;
+    if (app.opening || app.batchOpening || app.chestBusy || getDialog().open) return;
     sfx('tick');
     showDailyQuests();
   });

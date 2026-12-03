@@ -20,6 +20,15 @@ import {
   validKey,
 } from '@/core/person';
 import { advanceDrama, dramaScore, requiredDrama, reserveLevel } from '@/core/drama';
+import {
+  applyBlessingWeights,
+  blessingAppliesToPack,
+  blessingBirthdayRateUp,
+  blessingExtraCards,
+  blessingFamousMultiplier,
+  blessingFamousUrChance,
+  blessingPityStepBonus,
+} from '@/core/blessings';
 import { matchesWishTheme } from '@/core/gameplay';
 import { BIRTHDAY_RATE_UP, todaysBirthdayIds } from '@/core/todayInHistory';
 import { save } from '@/core/store';
@@ -102,10 +111,12 @@ export function drawFamousPack(
     });
   }
   const { ur, regular } = FAMOUS_PACK_POOLS.get(kind)!;
-  let pool = rng() < kind.famous!.urChance ? ur : regular;
+  const urChance = blessingFamousUrChance(kind.famous!.urChance, save.blessing);
+  let pool = rng() < urChance ? ur : regular;
   if (birthdayIds.size) {
     const birthday = pool.filter((entry) => birthdayIds.has(entry.identity.id));
-    if (birthday.length && rng() < BIRTHDAY_RATE_UP) pool = birthday;
+    const bdayRate = blessingBirthdayRateUp(BIRTHDAY_RATE_UP, save.blessing);
+    if (birthday.length && rng() < bdayRate) pool = birthday;
   }
   const { identity, ages, months } = pool[Math.floor(rng() * pool.length)];
   let offset = Math.floor(rng() * months);
@@ -128,7 +139,10 @@ export function drawNamedCandidate(
   groups: number[] | null = null,
 ): Person | null {
   if (!weights[tier] || !HISTORICAL_TIER_MASS[tier]) return null;
-  if (Math.random() >= (tier < 4 ? [0, 0.00002, 0.002, 0.05][tier] : Math.min(1, FAMOUS_UR_SHARE * 10))) return null;
+  const baseChance = tier < 4 ? [0, 0.00002, 0.002, 0.05][tier] : Math.min(1, FAMOUS_UR_SHARE * 10);
+  const mult = blessingFamousMultiplier(save.blessing);
+  const effectiveChance = tier < 4 ? Math.min(0.65, baseChance * mult) : Math.min(1, baseChance * mult);
+  if (Math.random() >= effectiveChance) return null;
   const pool = HISTORICAL_TIERS[tier].filter(([, entry]) => !groups || groups.includes(birthGroup(entry.identity)));
   if (!pool.length) return null;
   for (let n = 0; n < 60; n++) {
@@ -488,10 +502,13 @@ export function drawFromPack(
   key: string,
   state: DramaState = save.drama,
   lv = save.level.lv,
+  slotIndex = 0,
 ): { person: Person; queue: string[] } {
   const kind = packKind(key);
   if (kind.famous) return { person: drawFamousPack(kind), queue: state.queue.slice() };
-  const baseWeights = applyRecurringPityWeights(pityWeights(kind.weights!), save.pityCycle);
+  const activeBlessing = blessingAppliesToPack(key) ? save.blessing : null;
+  const pityBase = applyRecurringPityWeights(pityWeights(kind.weights!), save.pityCycle);
+  const baseWeights = applyBlessingWeights(pityBase, activeBlessing, slotIndex);
   const weights = urPityWeights(baseWeights, lv);
   const keepUR = weights !== baseWeights;
   if (kind.filter) {
@@ -530,7 +547,7 @@ export function drawFromPack(
   return got;
 }
 
-export function collectCard(who: Person, queue: string[]): void {
+export function collectCard(who: Person, queue: string[], pityBonus = 0): void {
   const key = personKey(who);
   if (!save.keys.includes(key)) save.keys.push(key);
   save.wishHistory = rememberWish(save.wishHistory, who.wishId);
@@ -538,10 +555,15 @@ export function collectCard(who: Person, queue: string[]): void {
   else delete save.cardWishes[key];
   save.drama = advanceDrama(save.drama, who, queue);
   advanceRecurringPity(save.pityCycle, who.tier);
+  if (pityBonus > 0) {
+    if (who.tier < 2) save.pityCycle.sinceSR = Math.min(SR_PITY_HARD, save.pityCycle.sinceSR + pityBonus);
+    if (who.tier < 3) save.pityCycle.sinceSSR = Math.min(SSR_PITY_HARD, save.pityCycle.sinceSSR + pityBonus);
+  }
 }
 
 export function drawPackRest(first: Person, queue: string[], packKey: string): PendingCardRef[] {
-  const total = packCards(packKey);
+  const activeBlessing = blessingAppliesToPack(packKey) ? save.blessing : null;
+  const total = packCards(packKey) + blessingExtraCards(activeBlessing);
   if (total <= 1) return [];
   const keep = {
     keys: save.keys.slice(),
@@ -553,13 +575,14 @@ export function drawPackRest(first: Person, queue: string[], packKey: string): P
   };
   const rest: PendingCardRef[] = [];
   const progress = packPityProgress();
+  const pityBonus = blessingPityStepBonus(activeBlessing);
   try {
-    collectCard(first, queue);
+    collectCard(first, queue, pityBonus);
     advancePackPity(progress, first.tier);
     for (let n = 1; n < total; n++) {
-      const next = drawFromPack(packKey, save.drama, progress.lv);
+      const next = drawFromPack(packKey, save.drama, progress.lv, n);
       const who = availableWish(next.person, new Set(save.wishHistory));
-      collectCard(who, next.queue);
+      collectCard(who, next.queue, pityBonus);
       advancePackPity(progress, who.tier);
       rest.push({ key: personKey(who), wishId: who.wishId, queue: next.queue, tier: who.tier });
     }

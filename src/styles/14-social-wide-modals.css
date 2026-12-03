@@ -3,9 +3,65 @@
    Card Gifting, Inbox & Full-Screen Wax-Seal Claim Ceremony
    ========================================================================== */
 
-/* ---------- 1. Unified Compact Topbar Tools, Inbox Trigger & Gift Arrival Toast ---------- */
+/* ---------- 1. Unified Compact Topbar Tools, Task Pills, Inbox Trigger & Gift Arrival Toast ---------- */
 body.fresh .topbar #inboxButton:not([hidden]) {
   visibility: visible;
+}
+
+.topbar-tasks {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+body.fresh .topbar-tasks,
+body[data-screen='result'] .topbar-tasks {
+  display: none !important;
+}
+
+@media (min-width: 960px) {
+  html.tab-layout .topbar {
+    justify-content: space-between;
+  }
+
+  html.tab-layout .topbar-lead {
+    margin-right: auto;
+    gap: 8px;
+  }
+}
+
+.topbar .today-strip,
+.topbar .daily-strip {
+  margin-top: 0;
+  height: 34px;
+  padding: 0 12px 0 9px;
+  border-width: 2px;
+  font-size: 12px;
+  font-weight: 850;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1.5px 0 #ffffffd8,
+    0 2.5px 0 #2b1d422e,
+    0 6px 14px -8px #2b1d4238;
+  transition: transform 0.13s var(--toy-spring, ease-out), box-shadow 0.13s, border-color 0.15s, background 0.16s;
+}
+
+@media (hover: hover) {
+  .topbar .today-strip:hover,
+  .topbar .daily-strip:hover {
+    transform: translateY(-1px);
+    box-shadow:
+      inset 0 1.5px 0 #ffffff,
+      0 3.5px 0 #2b1d4238,
+      0 8px 16px -8px #2b1d4248;
+  }
+}
+
+.topbar .today-strip:active,
+.topbar .daily-strip:active {
+  transform: translateY(2px);
+  box-shadow: 0 0.5px 0 #2b1d4230;
 }
 
 .topbar .tools {

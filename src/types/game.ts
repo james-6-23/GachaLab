@@ -1,3 +1,5 @@
+import type { ActiveBlessing } from '@/core/blessings';
+
 export type LocaleCode = 'en' | 'zh' | 'zh-Hant';
 
 export type RarityKey = 'N' | 'R' | 'SR' | 'SSR' | 'UR';
@@ -228,6 +230,8 @@ export interface SaveData {
   daily: DailyQuestSave | null;
   /** Duplicate rubbings per historical figure id (拓片升星). */
   rubbings: Record<string, number>;
+  /** Active non-stacking Chronicle blessing rolled from the Blessing Sprite. */
+  blessing: ActiveBlessing | null;
 }
 
 export interface DailyQuestSave {

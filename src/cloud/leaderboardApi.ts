@@ -1,4 +1,11 @@
-import { LUCK_MIN_CARDS, type LeaderboardBoardId } from '@/core/leaderboardMetrics';
+import { questsForDay } from '@/core/dailyQuests';
+import {
+  LUCK_MIN_CARDS,
+  type LeaderboardBoardId,
+  type LeaderboardTaskProgress,
+} from '@/core/leaderboardMetrics';
+import { dayKey } from '@/core/progression';
+import { todaysBirthdayIds } from '@/core/todayInHistory';
 import { getAccessToken, getSupabaseClient } from '@/cloud/client';
 import { getCachedRuntimeConfig } from '@/cloud/runtimeConfig';
 
@@ -26,6 +33,14 @@ export interface LeaderboardRow {
   luckTitle: string;
   compositeScore: number;
   updatedAt: string;
+  tasks?: LeaderboardTaskProgress;
+}
+
+function appendTaskQueryParams(sp: URLSearchParams): void {
+  const day = dayKey();
+  sp.set('day', day);
+  sp.set('birthdayIds', [...todaysBirthdayIds()].join(','));
+  sp.set('dailyGoals', questsForDay(day).map((q) => q.goal).join(','));
 }
 
 export interface MyRankResult {
@@ -85,6 +100,7 @@ export async function fetchLeaderboard(
         limit: String(limit),
         offset: String(offset),
       });
+      appendTaskQueryParams(sp);
       const res = await fetch(`/api/leaderboard?${sp.toString()}`, { cache: 'no-store' });
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -156,7 +172,9 @@ export async function fetchMyRank(
     const token = await getAccessToken();
     if (!token) return { rank: null, eligible: false, entry: null };
     try {
-      const res = await fetch(`/api/leaderboard/me?board=${encodeURIComponent(board)}`, {
+      const sp = new URLSearchParams({ board });
+      appendTaskQueryParams(sp);
+      const res = await fetch(`/api/leaderboard/me?${sp.toString()}`, {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });

@@ -38,7 +38,13 @@
 <section class="auth-gate" id="authGate" hidden aria-label="玩家登录与注册"></section>
 <div class="frame" id="frame">
 <header class="topbar">
-  <span class="topbar-lead"><button type="button" class="back spread-top-back" id="spreadTopBack" hidden><span data-icon="back"></span><span>返回开包</span></button></span>
+  <span class="topbar-lead">
+    <button type="button" class="back spread-top-back" id="spreadTopBack" hidden><span data-icon="back"></span><span>返回开包</span></button>
+    <div class="topbar-tasks" id="topbarTasks">
+      <button type="button" class="today-strip" id="todayStrip" hidden aria-label="历史上的今天"></button>
+      <button type="button" class="daily-strip" id="dailyStrip" hidden aria-label="每日委托"></button>
+    </div>
+  </span>
   <nav class="tools" aria-label="游戏菜单">
     <div class="speed-pill-wrap">
       <button type="button" class="speed-pill" id="fastModePill" aria-pressed="false" title="切换快速模式"><span class="speed-pill-icon" data-icon="bolt" aria-hidden="true"></span><span id="fastModePillLabel">快速模式</span></button>
@@ -57,6 +63,9 @@
 </header>
 <main>
   <section id="homeView" aria-labelledby="gameTitle">
+    <div class="blessing-anchor" id="blessingAnchor" hidden>
+      <button type="button" class="blessing-sprite" id="blessingSprite" aria-label="祝福精灵 · 史料购买抽卡祝福"></button>
+    </div>
     <div class="home-hero">
       <div class="intro">
         <h1 id="gameTitle"><span class="number">1 in&nbsp;</span>100 Billion</h1>
@@ -86,8 +95,6 @@
 </svg><i class="chest-badge" id="chestBadge" hidden></i></button></div>
       <div class="home-strips">
         <button type="button" class="pity-strip" id="pityStrip" aria-label="查看保底进度与抽卡几率"></button>
-        <button type="button" class="today-strip" id="todayStrip" hidden aria-label="历史上的今天"></button>
-        <button type="button" class="daily-strip" id="dailyStrip" hidden aria-label="每日委托"></button>
       </div>
       <div class="stage" id="stage">
         <canvas id="ribbons" aria-hidden="true"></canvas>

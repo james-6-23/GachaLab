@@ -1,4 +1,5 @@
 import type { SaveData } from '@/types/game';
+import { DAILY_QUEST_COUNT, questsForDay } from '@/core/dailyQuests';
 import { computePersonalArchiveStats } from '@/core/gameplay';
 import {
   LUCK_MIN_CARDS,
@@ -7,9 +8,65 @@ import {
   type CompositeScoreInput,
   type LeaderboardBoardId,
 } from '@/core/leaderboardFormula';
+import { dayKey } from '@/core/progression';
+import { todaysBirthdayFigures } from '@/core/todayInHistory';
 
 export { LUCK_MIN_CARDS, computeCompositeScore, formatLuckBp };
 export type { CompositeScoreInput, LeaderboardBoardId };
+
+export interface LeaderboardTaskProgress {
+  /** Calendar day evaluated (YYYY-MM-DD). */
+  day: string;
+  /** Number of today's birthday figures owned by the player. */
+  birthdayDone: number;
+  /** Total birthday figures on `day` (0 if none recorded for that date). */
+  birthdayTotal: number;
+  /** True when birthdayTotal > 0 and birthdayDone >= birthdayTotal. */
+  birthdayComplete: boolean;
+  /** Number of daily quests completed on `day` (0..3). */
+  dailyDone: number;
+  /** Total daily quests per day (3). */
+  dailyTotal: number;
+  /** True when the daily bonus pack has been claimed on `day`. */
+  dailyBonus: boolean;
+  /** True when dailyBonus is claimed or dailyDone >= dailyTotal. */
+  dailyComplete: boolean;
+}
+
+export function computeDailyTaskProgress(data: SaveData, date: Date = new Date()): LeaderboardTaskProgress {
+  const day = dayKey(date);
+  const figures = todaysBirthdayFigures(date);
+  const ownedIds = new Set<number>();
+  for (const key of data.keys) {
+    const id = Number(key.split(':')[0]);
+    if (Number.isFinite(id)) ownedIds.add(id);
+  }
+  const birthdayTotal = figures.length;
+  const birthdayDone = figures.filter((f) => ownedIds.has(f.id)).length;
+  const birthdayComplete = birthdayTotal > 0 && birthdayDone >= birthdayTotal;
+
+  const quests = questsForDay(day);
+  const dailyTotal = DAILY_QUEST_COUNT;
+  let dailyDone = 0;
+  let dailyBonus = false;
+  if (data.daily && data.daily.day === day) {
+    dailyBonus = Boolean(data.daily.bonus);
+    const completed = quests.filter((q, i) => (data.daily!.progress[i] ?? 0) >= q.goal).length;
+    dailyDone = dailyBonus ? dailyTotal : Math.min(dailyTotal, completed);
+  }
+  const dailyComplete = dailyBonus || dailyDone >= dailyTotal;
+
+  return {
+    day,
+    birthdayDone,
+    birthdayTotal,
+    birthdayComplete,
+    dailyDone,
+    dailyTotal,
+    dailyBonus,
+    dailyComplete,
+  };
+}
 
 export interface LeaderboardSnapshot {
   level: number;

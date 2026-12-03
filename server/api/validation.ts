@@ -6,6 +6,50 @@ export const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 const TEMP_PASSWORD_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%';
 const VALID_BOARDS = new Set<LeaderboardBoardId>(['composite', 'cards', 'famous', 'topCard', 'luck']);
+const DAY_KEY_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+export interface LeaderboardTaskQuery {
+  day: string;
+  birthdayIds: number[] | null;
+  dailyGoals: number[] | null;
+}
+
+function serverTodayKey(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** Parses optional task-evaluation query params (`day`, `birthdayIds`, `dailyGoals`) for leaderboard rows. */
+export function parseLeaderboardTaskQuery(url: URL): LeaderboardTaskQuery {
+  const rawDay = url.searchParams.get('day') ?? '';
+  const day = DAY_KEY_REGEX.test(rawDay) ? rawDay : serverTodayKey();
+
+  let birthdayIds: number[] | null = null;
+  if (url.searchParams.has('birthdayIds')) {
+    const raw = (url.searchParams.get('birthdayIds') ?? '').trim();
+    if (!raw) {
+      birthdayIds = [];
+    } else {
+      const seen = new Set<number>();
+      for (const part of raw.split(',')) {
+        const n = Number.parseInt(part.trim(), 10);
+        if (Number.isSafeInteger(n) && n > 0 && seen.size < 30) seen.add(n);
+      }
+      birthdayIds = [...seen];
+    }
+  }
+
+  let dailyGoals: number[] | null = null;
+  const rawGoals = (url.searchParams.get('dailyGoals') ?? '').trim();
+  if (rawGoals) {
+    const parts = rawGoals
+      .split(',')
+      .map((s) => Number.parseInt(s.trim(), 10))
+      .filter((n) => Number.isSafeInteger(n) && n >= 1 && n <= 1000);
+    if (parts.length === 3) dailyGoals = parts;
+  }
+
+  return { day, birthdayIds, dailyGoals };
+}
 
 export function generateTempPassword(length = 12): string {
   const bytes = crypto.randomBytes(length);

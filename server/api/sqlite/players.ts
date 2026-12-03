@@ -1,5 +1,11 @@
 import type { Route } from '../context.js';
-import { UUID_REGEX, intParam, parseBoardParam, sanitizePlayerQuery } from '../validation.js';
+import {
+  UUID_REGEX,
+  intParam,
+  parseBoardParam,
+  parseLeaderboardTaskQuery,
+  sanitizePlayerQuery,
+} from '../validation.js';
 import { optionalUser, requireUser, touchPlayer, type SqliteDeps } from './shared.js';
 
 /** Public player search, read-only archives and the leaderboards. */
@@ -32,7 +38,11 @@ export function sqlitePlayerRoutes(deps: SqliteDeps): Route[] {
       path: '/api/leaderboard',
       handle(ctx) {
         const board = parseBoardParam(ctx.url.searchParams.get('board'));
-        ctx.json(200, store.getLeaderboard(board, intParam(ctx.url, 'limit', 50), intParam(ctx.url, 'offset', 0)));
+        const taskQuery = parseLeaderboardTaskQuery(ctx.url);
+        ctx.json(
+          200,
+          store.getLeaderboard(board, intParam(ctx.url, 'limit', 50), intParam(ctx.url, 'offset', 0), taskQuery),
+        );
       },
     },
     {
@@ -42,7 +52,8 @@ export function sqlitePlayerRoutes(deps: SqliteDeps): Route[] {
         const user = requireUser(ctx, deps);
         if (!user) return;
         touchPlayer(ctx, deps, user.id);
-        ctx.json(200, store.getMyRank(parseBoardParam(ctx.url.searchParams.get('board')), user.id));
+        const taskQuery = parseLeaderboardTaskQuery(ctx.url);
+        ctx.json(200, store.getMyRank(parseBoardParam(ctx.url.searchParams.get('board')), user.id, taskQuery));
       },
     },
   ];

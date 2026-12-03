@@ -3,6 +3,7 @@ import { createFreshSave, normalizeSave } from '@/core/store';
 import { computeLeaderboardSnapshot } from '@/core/leaderboardMetrics';
 import { mergeDailyState } from '@/core/dailyQuestState';
 import { mergeRubbings } from '@/core/rubbings';
+import { mergeBlessing } from '@/core/blessings';
 
 export interface SaveSummary {
   level: number;
@@ -38,6 +39,8 @@ export function savesDifferMeaningfully(local: SaveData, cloud: SaveData): boole
   if (local.draws !== cloud.draws) return true;
   if (local.level.lv !== cloud.level.lv || local.level.charge !== cloud.level.charge) return true;
   if ((local.chronicles ?? 0) !== (cloud.chronicles ?? 0)) return true;
+  if ((local.blessing?.id ?? null) !== (cloud.blessing?.id ?? null)) return true;
+  if ((local.blessing?.remaining ?? 0) !== (cloud.blessing?.remaining ?? 0)) return true;
   if (local.keys.length !== cloud.keys.length) return true;
   if (local.favorites.length !== cloud.favorites.length) return true;
 
@@ -125,6 +128,7 @@ export function mergeSaveData(local: SaveData, cloud: SaveData): SaveData {
     },
     daily: mergeDailyState(local.daily, cloud.daily),
     rubbings: mergeRubbings(local.rubbings, cloud.rubbings),
+    blessing: mergeBlessing(local.blessing, cloud.blessing),
     pending: primary.pending,
     parked: { ...secondary.parked, ...primary.parked },
   };

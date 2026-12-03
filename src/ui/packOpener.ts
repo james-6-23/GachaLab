@@ -19,6 +19,21 @@ import {
   pityAfterPack,
 } from '@/core/gacha';
 import { chroniclesForCard, matchesWishTheme } from '@/core/gameplay';
+import {
+  blessingAppliesToPack,
+  blessingBonusChestChance,
+  blessingBonusPackChance,
+  blessingChronicleAmount,
+  blessingExpMultiplier,
+  blessingExtraCards,
+  blessingExtraRubbing,
+  blessingPityStepBonus,
+  blessingRefundChance,
+  blessingWishResonanceBonus,
+  consumeBlessingCharge,
+  getBlessingDef,
+  rollBlessingBonusPack,
+} from '@/core/blessings';
 import { BIRTHDAY_CHRONICLE_BONUS, isBirthdayToday } from '@/core/todayInHistory';
 import { addRubbing } from '@/core/rubbings';
 import { addChronicles, gainExp, save, savedPending, storeSave } from '@/core/store';
@@ -215,6 +230,14 @@ export function parkPending(): void {
   (save.parked ??= {})[save.pending.pack ?? BASIC_PACK] = save.pending;
   app.pending = null;
   save.pending = null;
+}
+
+/** Clears pre-rolled pending/parked packs after rolling a new blessing so it takes effect immediately. */
+export function invalidatePendingForBlessing(): void {
+  if (app.opening || app.batchOpening) return;
+  app.pending = null;
+  save.pending = null;
+  save.parked = {};
 }
 
 export function createPending(): void {
@@ -664,6 +687,7 @@ interface CollectedPack {
   people: Person[];
   packKey: string;
   highlights: Map<string, CardHighlight>;
+  blessingNote?: { tier: number; text: string } | null;
 }
 
 const BATCH_SPREAD_WAVE = 5;
@@ -674,11 +698,15 @@ function collectPendingPack(batch = false): CollectedPack {
   let person = app.pending!;
   const queuePeople: Person[] = [];
   const packKey = save.pending?.pack ?? save.currentPack;
-  const total = packCards(packKey);
+  const activeBlessing = blessingAppliesToPack(packKey) ? save.blessing : null;
+  const blessingDef = activeBlessing ? getBlessingDef(activeBlessing.id) : null;
+  const extraCards = blessingExtraCards(activeBlessing);
+  const total = packCards(packKey) + extraCards;
+  const pityBonus = blessingPityStepBonus(activeBlessing);
   const pityProgress = packPityProgress();
   const rest = save.pending?.rest;
   const collect = (who: Person, queue: string[]) => {
-    collectCard(who, queue);
+    collectCard(who, queue, pityBonus);
     advancePackPity(pityProgress, who.tier);
   };
   if (save.pending?.name && packKey.split(':')[0] === 'past') {
@@ -699,9 +727,15 @@ function collectPendingPack(batch = false): CollectedPack {
       collect(who, cardRef.queue);
       queuePeople.push(who);
     }
+    for (let n = 1 + rest.length; n < total; n++) {
+      const next = drawFromPack(packKey, save.drama, pityProgress.lv, n);
+      const who = availableWish(next.person, new Set(save.wishHistory));
+      collect(who, next.queue);
+      queuePeople.push(who);
+    }
   } else {
     for (let n = 1; n < total; n++) {
-      const next = drawFromPack(packKey, save.drama, pityProgress.lv);
+      const next = drawFromPack(packKey, save.drama, pityProgress.lv, n);
       const who = availableWish(next.person, new Set(save.wishHistory));
       collect(who, next.queue);
       queuePeople.push(who);
@@ -709,7 +743,9 @@ function collectPendingPack(batch = false): CollectedPack {
   }
   app.revealQueue = queuePeople;
   app.revealTotal = total;
-  if (save.packs[packKey]) {
+  const refundChance = blessingRefundChance(activeBlessing);
+  const refunded = refundChance > 0 && Math.random() < refundChance;
+  if (!refunded && save.packs[packKey]) {
     save.packs[packKey]--;
     if (!save.packs[packKey]) {
       delete save.packs[packKey];
@@ -723,23 +759,45 @@ function collectPendingPack(batch = false): CollectedPack {
   const people = [person, ...queuePeople];
   const histInPack = new Set<number>();
   const starUps = new Map<string, number>();
+  const extraRubbing = blessingExtraRubbing(activeBlessing);
+  const wishBonus = blessingWishResonanceBonus(activeBlessing);
+  let twinRubbingTriggered = false;
   save.rubbings ??= {};
   for (const drawn of people) {
     // A repeat within the same pack also counts as a duplicate.
     const dupHist = !!drawn.historical && (discoveryCache.histIds.has(drawn.id) || histInPack.has(drawn.id));
     if (drawn.historical) histInPack.add(drawn.id);
-    let earned = chroniclesForCard(drawn.tier, dupHist);
+    let earned = chroniclesForCard(drawn.tier, dupHist) + wishBonus.perCard;
     if (dupHist) {
       const rubbing = addRubbing(save.rubbings, drawn.id);
       earned += rubbing.reward;
-      if (rubbing.after > rubbing.before) starUps.set(personKey(drawn), rubbing.after);
+      let bestStar = rubbing.after > rubbing.before ? rubbing.after : 0;
+      for (let rIdx = 0; rIdx < extraRubbing; rIdx++) {
+        twinRubbingTriggered = true;
+        const extra = addRubbing(save.rubbings, drawn.id);
+        earned += extra.reward;
+        if (extra.after > extra.before) bestStar = extra.after;
+      }
+      if (bestStar > 0) starUps.set(personKey(drawn), bestStar);
     }
     if (isBirthdayToday(drawn)) earned += BIRTHDAY_CHRONICLE_BONUS;
     if (matchesWishTheme(drawn, save.wishFocus)) {
-      earned += 2;
+      earned += wishBonus.wishHit;
       save.wishResonated = (save.wishResonated ?? 0) + 1;
     }
-    addChronicles(earned);
+    addChronicles(blessingChronicleAmount(earned, activeBlessing));
+  }
+  const chestChance = blessingBonusChestChance(activeBlessing);
+  const bonusChest = chestChance > 0 && Math.random() < chestChance;
+  if (bonusChest) {
+    save.chests = (save.chests ?? 0) + 1;
+  }
+  const packChance = blessingBonusPackChance(activeBlessing);
+  let giftedPackName: string | null = null;
+  if (packChance > 0 && Math.random() < packChance) {
+    const giftKey = rollBlessingBonusPack();
+    save.packs[giftKey] = (save.packs[giftKey] ?? 0) + 1;
+    giftedPackName = packKind(giftKey).name;
   }
   recordDailyEvent({ type: 'pack', people, wishFocus: save.wishFocus });
   const highlights = computePackHighlights(people, starUps);
@@ -752,15 +810,35 @@ function collectPendingPack(batch = false): CollectedPack {
   const tiers = people.map((p) => p.tier);
   app.hooks.trophyOnPack(packKey, people);
   pityAfterPack(people);
+  const expMult = blessingExpMultiplier(activeBlessing);
+  const expTiers = expMult > 1 ? Array.from({ length: expMult }, () => tiers).flat() : tiers;
   if (batch) {
-    tiers.forEach(gainExp);
+    expTiers.forEach(gainExp);
     batchNeedsSettle = true;
   } else {
-    app.hooks.addCharge(tiers);
+    app.hooks.addCharge(expTiers);
+  }
+  if (activeBlessing) {
+    save.blessing = consumeBlessingCharge(activeBlessing);
+  }
+  let blessingNote: { tier: number; text: string } | null = null;
+  if (blessingDef) {
+    const tags: string[] = [];
+    if (refunded) tags.push('卡包未消耗');
+    if (extraCards > 0) tags.push(`+${extraCards}张卡`);
+    if (twinRubbingTriggered) tags.push('拓片×2');
+    if (bonusChest) tags.push('宝箱+1');
+    if (giftedPackName) tags.push(`赠${giftedPackName}`);
+    const rem = save.blessing && save.blessing.id === blessingDef.id ? save.blessing.remaining : 0;
+    const suffix = tags.length ? ` · ${tags.join(' / ')}` : rem > 0 ? ` · 剩${rem}包` : ' · 已用完';
+    blessingNote = { tier: blessingDef.tier, text: `${blessingDef.name}${suffix}` };
   }
   storeSave();
   counters();
-  return { person, people, packKey, highlights };
+  if (bonusChest) app.hooks.renderLevel();
+  if (giftedPackName) app.hooks.renderTray();
+  app.hooks.renderBlessing();
+  return { person, people, packKey, highlights, blessingNote };
 }
 
 function collectSpreadWave(batch: boolean): CollectedPack {
@@ -769,6 +847,7 @@ function collectSpreadWave(batch: boolean): CollectedPack {
   const targetPack = first.packKey;
   const people = first.people.slice();
   const highlights = new Map(first.highlights);
+  let blessingNote = first.blessingNote ?? null;
   while (
     people.length < BATCH_SPREAD_WAVE &&
     canContinueBatch(targetPack) &&
@@ -780,6 +859,7 @@ function collectSpreadWave(batch: boolean): CollectedPack {
     const next = collectPendingPack(true);
     app.pending = null;
     people.push(...next.people);
+    if (next.blessingNote) blessingNote = next.blessingNote;
     next.highlights.forEach((v, k) => {
       if (!highlights.has(k)) highlights.set(k, v);
     });
@@ -791,6 +871,7 @@ function collectSpreadWave(batch: boolean): CollectedPack {
     people,
     packKey: targetPack,
     highlights,
+    blessingNote,
   };
 }
 
@@ -800,7 +881,7 @@ function finishPack(): void {
   pouch.setAttribute('aria-busy', 'true');
   const isBatch = app.batchOpening;
   const collected = collectSpreadWave(isBatch);
-  const { person, people, packKey, highlights } = collected;
+  const { person, people, packKey, highlights, blessingNote } = collected;
   const rect = pouch.getBoundingClientRect();
   stage.classList.add('opening');
   pack3d.flyStart = performance.now();
@@ -827,7 +908,7 @@ function finishPack(): void {
           app.batchRemainingLimit = null;
           setBatchEntryDisabled(false);
         }
-        app.hooks.renderSpread(people, packKey, highlights, isBatch);
+        app.hooks.renderSpread(people, packKey, highlights, isBatch, { blessingNote });
       } else if (isBatch) {
         showBatchCard(person, packKey);
       } else {
@@ -971,7 +1052,9 @@ export function openNextFromSpread(batch = false, startFreshBatch = false): void
         app.batchRemainingLimit = null;
         setBatchEntryDisabled(false);
       }
-      app.hooks.renderSpread(collected.people, collected.packKey, collected.highlights, batch);
+      app.hooks.renderSpread(collected.people, collected.packKey, collected.highlights, batch, {
+        blessingNote: collected.blessingNote,
+      });
     } else if (batch) {
       showBatchCard(collected.person, collected.packKey);
     } else {
@@ -1022,6 +1105,7 @@ export function bindPackOpenerEvents(playChargeFn: () => void): void {
   app.hooks.setTear = setTear;
   app.hooks.glowTier = glowTier;
   app.hooks.createPending = createPending;
+  app.hooks.invalidatePendingForBlessing = invalidatePendingForBlessing;
   app.hooks.prepareNext = () => prepareNext(playChargeFn);
   app.hooks.updateBaseBatchButton = updateBaseBatchButton;
   app.hooks.waitForBatchCue = waitForBatchCue;

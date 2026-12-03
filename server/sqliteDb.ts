@@ -201,7 +201,85 @@ function extractSafeCollection(rawSaveData: unknown): {
   return { keys, cardWishes, nameOverrides, favorites, gifted };
 }
 
-function formatLeaderboardRow(raw: Record<string, any>) {
+export interface LeaderboardTaskQueryInput {
+  day: string;
+  birthdayIds: number[] | null;
+  dailyGoals: number[] | null;
+}
+
+export interface LeaderboardTaskProgressDto {
+  day: string;
+  birthdayDone: number;
+  birthdayTotal: number;
+  birthdayComplete: boolean;
+  dailyDone: number;
+  dailyTotal: number;
+  dailyBonus: boolean;
+  dailyComplete: boolean;
+}
+
+function computeTaskProgressFromSave(
+  rawSaveJson: unknown,
+  taskQuery?: LeaderboardTaskQueryInput,
+): LeaderboardTaskProgressDto {
+  const day = taskQuery?.day || utcDayKey();
+  const birthdayIds = taskQuery?.birthdayIds ?? [];
+  const birthdayTotal = birthdayIds.length;
+  const dailyTotal = 3;
+
+  let parsed: Record<string, unknown> | null = null;
+  if (typeof rawSaveJson === 'string' && rawSaveJson) {
+    try {
+      const candidate = JSON.parse(rawSaveJson);
+      if (candidate && typeof candidate === 'object') parsed = candidate as Record<string, unknown>;
+    } catch {}
+  }
+
+  let birthdayDone = 0;
+  if (parsed && birthdayTotal > 0 && Array.isArray(parsed.keys)) {
+    const target = new Set(birthdayIds);
+    const matched = new Set<number>();
+    for (const k of parsed.keys) {
+      if (typeof k !== 'string') continue;
+      const colon = k.indexOf(':');
+      const id = Number.parseInt(colon === -1 ? k : k.slice(0, colon), 10);
+      if (target.has(id)) matched.add(id);
+    }
+    birthdayDone = matched.size;
+  }
+  const birthdayComplete = birthdayTotal > 0 && birthdayDone >= birthdayTotal;
+
+  let dailyDone = 0;
+  let dailyBonus = false;
+  const dailyRaw = parsed?.daily;
+  if (dailyRaw && typeof dailyRaw === 'object') {
+    const d = dailyRaw as Record<string, unknown>;
+    if (d.day === day) {
+      dailyBonus = Boolean(d.bonus);
+      if (dailyBonus) {
+        dailyDone = dailyTotal;
+      } else if (taskQuery?.dailyGoals && taskQuery.dailyGoals.length === dailyTotal && Array.isArray(d.progress)) {
+        dailyDone = taskQuery.dailyGoals.filter((goal, i) => Number(d.progress![i] ?? 0) >= goal).length;
+      } else if (Array.isArray(d.claimed)) {
+        dailyDone = d.claimed.slice(0, dailyTotal).filter(Boolean).length;
+      }
+    }
+  }
+  const dailyComplete = dailyBonus || dailyDone >= dailyTotal;
+
+  return {
+    day,
+    birthdayDone,
+    birthdayTotal,
+    birthdayComplete,
+    dailyDone,
+    dailyTotal,
+    dailyBonus,
+    dailyComplete,
+  };
+}
+
+function formatLeaderboardRow(raw: Record<string, any>, taskQuery?: LeaderboardTaskQueryInput) {
   return {
     userId: String(raw.user_id),
     username: String(raw.username ?? ''),
@@ -226,6 +304,7 @@ function formatLeaderboardRow(raw: Record<string, any>) {
     luckTitle: String(raw.luck_title ?? '初入史册'),
     compositeScore: Number(raw.composite_score ?? 0),
     updatedAt: String(raw.updated_at ?? ''),
+    tasks: computeTaskProgressFromSave(raw.save_data, taskQuery),
   };
 }
 
@@ -786,7 +865,12 @@ export class SqliteStore {
     }
   }
 
-  getLeaderboard(board: LeaderboardBoardId, limit = 50, offset = 0) {
+  getLeaderboard(
+    board: LeaderboardBoardId,
+    limit = 50,
+    offset = 0,
+    taskQuery?: LeaderboardTaskQueryInput,
+  ) {
     const safeLimit = Math.min(100, Math.max(1, Math.trunc(limit)));
     const safeOffset = Math.max(0, Math.trunc(offset));
 
@@ -815,9 +899,10 @@ export class SqliteStore {
 
     const rows = this.db
       .prepare(
-        `SELECT e.*, u.username, u.display_name, u.avatar_card_key
+        `SELECT e.*, u.username, u.display_name, u.avatar_card_key, s.save_data
          FROM leaderboard_entries e
          JOIN users u ON u.id = e.user_id
+         LEFT JOIN player_saves s ON s.user_id = e.user_id
          WHERE u.role <> 'admin' AND u.is_banned = 0 AND u.leaderboard_hidden = 0 ${extraWhere}
          ORDER BY ${orderBy}
          LIMIT ? OFFSET ?`,
@@ -825,24 +910,25 @@ export class SqliteStore {
       .all(safeLimit, safeOffset) as Array<Record<string, any>>;
 
     return {
-      rows: rows.map(formatLeaderboardRow),
+      rows: rows.map((row) => formatLeaderboardRow(row, taskQuery)),
       total: Number(totalRow?.cnt ?? 0),
     };
   }
 
-  getMyRank(board: LeaderboardBoardId, userId: string) {
+  getMyRank(board: LeaderboardBoardId, userId: string, taskQuery?: LeaderboardTaskQueryInput) {
     const own = this.db
       .prepare(
-        `SELECT e.*, u.username, u.display_name, u.avatar_card_key
+        `SELECT e.*, u.username, u.display_name, u.avatar_card_key, s.save_data
          FROM leaderboard_entries e
          JOIN users u ON u.id = e.user_id
+         LEFT JOIN player_saves s ON s.user_id = e.user_id
          WHERE e.user_id = ? AND u.role <> 'admin' AND u.is_banned = 0 AND u.leaderboard_hidden = 0`,
       )
       .get(userId) as Record<string, any> | undefined;
 
     if (!own) return { rank: null, eligible: false, entry: null };
 
-    const entry = formatLeaderboardRow(own);
+    const entry = formatLeaderboardRow(own, taskQuery);
     if (board === 'luck' && entry.totalCards < LUCK_MIN_CARDS) {
       return { rank: null, eligible: false, entry };
     }

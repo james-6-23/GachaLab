@@ -153,6 +153,7 @@ export function counters(): void {
       }, 2000);
     }
   }
+  app.hooks.renderBlessing();
 }
 
 export function updateFavoriteButton(button: Element, active: boolean): void {

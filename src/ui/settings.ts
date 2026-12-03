@@ -298,7 +298,7 @@ export function bindSettingsEvents(): void {
 
   // Mobile home buttons: dispatch one click at touch-end instead of relying on delayed Safari clicks.
   {
-    const selector = '#homeView button:not(#pouch),#soundButton,#musicButton,#settingsButton,#inboxButton,#accountButton,#fastModePill,#sharedDock button';
+    const selector = '#homeView button:not(#pouch),#blessingSprite,#todayStrip,#dailyStrip,#soundButton,#musicButton,#settingsButton,#inboxButton,#accountButton,#fastModePill,#sharedDock button';
     let tap: { b: HTMLButtonElement; id: number; x: number; y: number } | null = null;
     let lastTap: { b: HTMLButtonElement; at: number } | null = null;
     const eligible = (b: Element | null): b is HTMLButtonElement =>

@@ -1376,9 +1376,69 @@ body.fresh .topbar #accountButton:not([hidden]) {
 
 .lb-row-title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+}
+
+.lb-task-badges {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.lb-task-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px 1px 6px;
+  border: 1.5px solid #31214424;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  white-space: nowrap;
+  background: #f4efe6;
+  color: #6b5d7a;
+}
+
+.lb-task-pill svg {
+  width: 11px;
+  height: 11px;
+  flex: none;
+}
+
+.lb-task-pill b {
+  font-variant-numeric: tabular-nums;
+}
+
+.lb-task-pill.is-done {
+  border-color: #34b88499;
+  background: linear-gradient(180deg, #effff7, #d6f7e6);
+  color: #0e5a3d;
+}
+
+.lb-task-pill.is-partial {
+  border-color: #f5a62399;
+  background: linear-gradient(180deg, #fff9e3, #ffebad);
+  color: #6b4104;
+}
+
+.lb-task-pill.is-todo {
+  border-color: #3121441c;
+  background: #f5f1ea;
+  color: #7d6f8c;
+}
+
+.lb-task-ok {
+  font-style: normal;
+  font-weight: 950;
+  color: #138a5b;
+}
+
+.lb-my-copy .lb-task-badges {
+  margin-top: 4px;
 }
 
 .lb-row-title strong {

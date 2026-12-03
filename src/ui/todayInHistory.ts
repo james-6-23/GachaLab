@@ -74,7 +74,7 @@ export function showTodayInHistory(): void {
 
 export function bindTodayInHistoryEvents(): void {
   document.getElementById('todayStrip')?.addEventListener('click', () => {
-    if (app.opening || app.batchOpening || getDialog().open) return;
+    if (app.opening || app.batchOpening || app.chestBusy || getDialog().open) return;
     sfx('tick');
     showTodayInHistory();
   });

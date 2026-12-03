@@ -83,6 +83,8 @@ export interface SpreadSession {
   levelRange?: { from: number; to: number } | null;
   /** Summary of a run that chained every pack kind in stock. */
   allStock?: boolean;
+  /** Optional blessing trigger callout for this spread wave (e.g. refund or +1 card). */
+  blessingNote?: { tier: number; text: string } | null;
 }
 
 /** Shared mutable runtime state across presentation and UI modules (replaces closure globals). */
@@ -149,6 +151,8 @@ export const app = {
     showMarket: (): void => {},
     renderWorkshop: (): void => {},
     showWorkshop: (): void => {},
+    renderBlessing: (): void => {},
+    invalidatePendingForBlessing: (): void => {},
     renderLeaderboard: (): void => {},
     showLeaderboard: (): void => {},
     openAccountDialog: (_tab?: 'login' | 'register'): void => {},
@@ -173,7 +177,11 @@ export const app = {
       _packKey: string,
       _highlights: Map<string, CardHighlight>,
       _batch?: boolean,
-      _opts?: { isSummary?: boolean; levelRange?: { from: number; to: number } | null },
+      _opts?: {
+        isSummary?: boolean;
+        levelRange?: { from: number; to: number } | null;
+        blessingNote?: { tier: number; text: string } | null;
+      },
     ): void => {},
     restoreSpread: (): void => {},
     clearSpread: (): void => {},

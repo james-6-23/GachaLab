@@ -513,7 +513,10 @@ function spreadTitleMarkup(session: NonNullable<typeof app.spread>): string {
   const packName = session.allStock ? '全部库存' : safe(packKind(session.packKey).name);
   const titleLabel = session.isSummary ? `${packName} · 连抽汇总` : packName;
   const left = batchStockLeft(session.packKey);
-  return `<span class="spread-pack-name">${titleLabel}</span><span class="spread-pack-count">${session.people.length}张</span><span class="spread-pack-left"${!app.batchOpening || left < 1 ? ' hidden' : ''}><span>剩余</span><b>×${left}</b></span>`;
+  const blessingPill = session.blessingNote
+    ? `<span class="spread-blessing-pill tier-${session.blessingNote.tier}">✨ ${safe(session.blessingNote.text)}</span>`
+    : '';
+  return `<span class="spread-pack-name">${titleLabel}</span><span class="spread-pack-count">${session.people.length}张</span>${blessingPill}<span class="spread-pack-left"${!app.batchOpening || left < 1 ? ' hidden' : ''}><span>剩余</span><b>×${left}</b></span>`;
 }
 
 function updateSpreadHeader(): void {
@@ -814,7 +817,11 @@ export function renderSpread(
   packKey: string,
   highlights: Map<string, CardHighlight>,
   batch = false,
-  opts?: { isSummary?: boolean; levelRange?: { from: number; to: number } | null },
+  opts?: {
+    isSummary?: boolean;
+    levelRange?: { from: number; to: number } | null;
+    blessingNote?: { tier: number; text: string } | null;
+  },
 ): void {
   clearSpreadTimers();
   endCeremony();
@@ -832,6 +839,7 @@ export function renderSpread(
     summarySort: (isSummary ? 'rarity' : 'order') as 'rarity' | 'order',
     levelRange: opts?.levelRange ?? null,
     allStock: isSummary && app.batchAllStock,
+    blessingNote: opts?.blessingNote ?? null,
   };
   app.spread = session;
   app.viewed = people[0] ?? null;

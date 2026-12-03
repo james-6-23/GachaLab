@@ -45,12 +45,39 @@
     padding: max(6px, env(safe-area-inset-top, 0px)) max(10px, env(safe-area-inset-right, 0px)) 4px
       max(10px, env(safe-area-inset-left, 0px)) !important;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: flex-end;
+    justify-content: space-between;
+    row-gap: 6px;
     flex-shrink: 0;
   }
 
+  .topbar .topbar-lead {
+    order: 2;
+    flex: 1 1 100%;
+    justify-content: flex-start;
+  }
+
+  body.fresh .topbar .topbar-lead,
+  body[data-screen='result']:not([data-result-mode='spread']) .topbar .topbar-lead {
+    display: none;
+  }
+
+  .topbar .topbar-tasks {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .topbar .today-strip,
+  .topbar .daily-strip {
+    height: 28px;
+    padding: 0 10px 0 8px;
+    font-size: 11px;
+  }
+
   .topbar .tools {
+    order: 1;
+    margin-left: auto;
     display: inline-flex;
     flex-wrap: nowrap;
     align-items: center;

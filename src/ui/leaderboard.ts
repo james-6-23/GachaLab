@@ -92,6 +92,36 @@ function formatPrimaryValue(row: LeaderboardRow, board: LeaderboardBoardId): str
   return formatLuckBp(row.luckRateBp);
 }
 
+function renderTaskBadges(row: LeaderboardRow, compact = false): string {
+  const t = row.tasks;
+  if (!t) return '';
+  const pills: string[] = [];
+
+  if (t.birthdayTotal > 0) {
+    const done = t.birthdayComplete;
+    const cls = done ? 'is-done' : t.birthdayDone > 0 ? 'is-partial' : 'is-todo';
+    const tip = done
+      ? `今日寿星已完成（${t.birthdayDone}/${t.birthdayTotal}）`
+      : `今日寿星未完成（${t.birthdayDone}/${t.birthdayTotal}）`;
+    pills.push(
+      `<span class="lb-task-pill lb-task-pill--bday ${cls}" title="${safe(tip)}" aria-label="${safe(tip)}">${icon('calendar')}<span>${compact ? '寿星' : '今日寿星'}</span><b>${t.birthdayDone}/${t.birthdayTotal}</b>${done ? '<i class="lb-task-ok" aria-hidden="true">✓</i>' : ''}</span>`,
+    );
+  }
+
+  const dailyDone = t.dailyComplete;
+  const dailyCls = dailyDone ? 'is-done' : t.dailyDone > 0 ? 'is-partial' : 'is-todo';
+  const dailyTip = dailyDone
+    ? `每日委托已完成（${t.dailyDone}/${t.dailyTotal}）`
+    : t.dailyDone > 0
+      ? `每日委托进行中（${t.dailyDone}/${t.dailyTotal}）`
+      : `每日委托未完成（0/${t.dailyTotal}）`;
+  pills.push(
+    `<span class="lb-task-pill lb-task-pill--daily ${dailyCls}" title="${safe(dailyTip)}" aria-label="${safe(dailyTip)}">${icon('check')}<span>${compact ? '委托' : '每日委托'}</span><b>${t.dailyDone}/${t.dailyTotal}</b>${dailyDone ? '<i class="lb-task-ok" aria-hidden="true">✓</i>' : ''}</span>`,
+  );
+
+  return `<div class="lb-task-badges">${pills.join('')}</div>`;
+}
+
 function renderCardChip(row: LeaderboardRow): string {
   if (!row.topCardName) return '';
   const tier = Math.max(0, Math.min(4, row.topCardTier));
@@ -165,6 +195,7 @@ function renderPodium(topThree: LeaderboardRow[], currentUserId: string | null):
               <small class="lb-podium-handle">@${safe(row.username)}</small>
             </div>
           </div>
+          ${renderTaskBadges(row, true)}
           <div class="lb-podium-foot">
             <div class="lb-podium-sub">${activeBoard === 'topCard' ? renderCardChip(row) : safe(renderSecondaryDetail(row, activeBoard))}</div>
             <div class="lb-podium-actions">
@@ -210,6 +241,7 @@ function renderListRows(list: LeaderboardRow[], startRank: number, currentUserId
                 <strong>${safe(row.displayName)}</strong>
                 <small>@${safe(row.username)}</small>
                 ${isMe ? '<i class="lb-me-tag">我</i>' : ''}
+                ${renderTaskBadges(row, false)}
               </div>
               <div class="lb-row-sub">${detailHtml}</div>
             </div>
@@ -283,6 +315,7 @@ function renderMyBar(): string {
     <div class="lb-my-copy">
       <strong>${safe(myRank.entry.displayName)} <small>@${safe(myRank.entry.username)}</small></strong>
       <span>${activeBoard === 'topCard' ? `${safe(myRank.entry.topCardName ?? '暂无卡牌')}` : safe(renderSecondaryDetail(myRank.entry, activeBoard))}</span>
+      ${renderTaskBadges(myRank.entry, true)}
     </div>
     <div class="lb-my-right">
       <div class="lb-my-score">${safe(formatPrimaryValue(myRank.entry, activeBoard))}</div>

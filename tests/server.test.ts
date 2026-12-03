@@ -246,7 +246,12 @@ describe('HTTP Server Routes (Standalone, Built-in SQLite, and Supabase Admin)',
         Authorization: `Bearer ${aliceToken}`,
       },
       body: JSON.stringify({
-        saveData: { keys: ['1:100'], level: { lv: 10, charge: 0, tints: [] }, draws: 30 },
+        saveData: {
+          keys: ['1:100'],
+          level: { lv: 10, charge: 0, tints: [] },
+          draws: 30,
+          daily: { day: '2026-12-03', progress: [10, 1, 2], claimed: [true, true, true], bonus: true },
+        },
         snapshot: {
           level: 10,
           totalCards: 25,
@@ -279,8 +284,10 @@ describe('HTTP Server Routes (Standalone, Built-in SQLite, and Supabase Admin)',
     const savePayload = await getSave.json();
     expect(savePayload.save.saveData.draws).toBe(30);
 
-    // Query leaderboard & my rank across multiple boards
-    const lbRes = await fetch(`${baseUrl}/api/leaderboard?board=composite`);
+    // Query leaderboard & my rank across multiple boards (including daily task progress)
+    const lbRes = await fetch(
+      `${baseUrl}/api/leaderboard?board=composite&day=2026-12-03&birthdayIds=1&dailyGoals=10,1,2`,
+    );
     expect(lbRes.status).toBe(200);
     const lbData = await lbRes.json();
     expect(lbData.total).toBe(1);
@@ -289,6 +296,31 @@ describe('HTTP Server Routes (Standalone, Built-in SQLite, and Supabase Admin)',
     expect(lbData.rows[0].compositeScore).toBe(
       10 * 120 + 25 * 10 + 4 * 80 + 1 * 300 + 2 * 80 + 5 * 15 + 5 * 60 + 8 * 15 + 168 * 2,
     );
+    expect(lbData.rows[0].tasks).toEqual({
+      day: '2026-12-03',
+      birthdayDone: 1,
+      birthdayTotal: 1,
+      birthdayComplete: true,
+      dailyDone: 3,
+      dailyTotal: 3,
+      dailyBonus: true,
+      dailyComplete: true,
+    });
+
+    // Next day resets daily quests while keeping birthday card ownership accurate
+    const nextDayLb = await (
+      await fetch(`${baseUrl}/api/leaderboard?board=composite&day=2026-12-04&birthdayIds=1,999&dailyGoals=10,1,2`)
+    ).json();
+    expect(nextDayLb.rows[0].tasks).toEqual({
+      day: '2026-12-04',
+      birthdayDone: 1,
+      birthdayTotal: 2,
+      birthdayComplete: false,
+      dailyDone: 0,
+      dailyTotal: 3,
+      dailyBonus: false,
+      dailyComplete: false,
+    });
 
     const myLuckRank = await fetch(`${baseUrl}/api/leaderboard/me?board=luck`, {
       headers: { Authorization: `Bearer ${aliceToken}` },
