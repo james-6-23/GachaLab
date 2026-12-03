@@ -35,7 +35,17 @@ export function cardRubbingButton(p: Person): string {
   return `<button type="button" class="portrait-rubbing stars-${stars}" data-rubbing-info aria-label="拓片 ★${stars}，查看升星进度">${starString(stars)}</button>`;
 }
 
-/** Compact star chip for spread cards and atlas tiles; empty below ★1. */
+/** Compact 5-star badge for binder & atlas preview thumbnails (shown for every historical figure, including ★0). */
+export function binderRubbingStars(
+  p: Pick<Person, 'id' | 'historical'>,
+  className = 'binder-rubbing',
+): string {
+  if (!p.historical) return '';
+  const stars = figureStars(p);
+  return `<span class="${className} stars-${stars}" aria-label="拓片 ★${stars}">${starString(stars)}</span>`;
+}
+
+/** Compact star chip for spread cards; empty below ★1. */
 export function rubbingChip(p: Pick<Person, 'id' | 'historical'>, className: string): string {
   const stars = figureStars(p);
   return stars > 0 ? `<span class="${className} stars-${stars}" aria-label="拓片 ★${stars}">★${stars}</span>` : '';

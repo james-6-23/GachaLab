@@ -1641,8 +1641,7 @@
   }
 }
 
-.spread-rubbing,
-.famous-rubbing {
+.spread-rubbing {
   position: absolute;
   z-index: 2;
   right: 6px;
@@ -1657,7 +1656,36 @@
   text-shadow: 0 0 6px #f1c75e88;
 }
 
+.binder-rubbing,
+.famous-rubbing {
+  position: absolute;
+  z-index: 2;
+  left: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #1a1426b8;
+  color: #f3d27a;
+  font-size: clamp(9.5px, 5.2cqi, 11.5px);
+  letter-spacing: 0.05em;
+  line-height: 1.35;
+  pointer-events: none;
+  text-shadow: 0 0 6px #f1c75e88;
+}
+
+.famous-rubbing {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+.binder-rubbing.stars-0,
+.famous-rubbing.stars-0 {
+  color: #ffffff8c;
+  text-shadow: none;
+}
+
 .spread-rubbing.stars-5,
+.binder-rubbing.stars-5,
 .famous-rubbing.stars-5 {
   color: #ffd6f2;
   text-shadow: 0 0 6px #ff8fc8aa;

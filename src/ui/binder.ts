@@ -16,6 +16,7 @@ import { mainViewport, show, tabScroll, toggleFavorite, updateFavoriteButton } f
 import { cardScoreDetails } from '@/ui/dialog';
 import { showArchiveProfile } from '@/ui/archiveProfile';
 import { renderPerson } from '@/ui/cardView';
+import { binderRubbingStars } from '@/ui/rubbingView';
 import {
   bindBinderAtlasEvents,
   renderBinderAtlas,
@@ -205,7 +206,7 @@ export function renderBinder(): void {
       const label = active ? '取消收藏' : '收藏此卡';
       return `<article class="binder-card rarity-frame ${RARITIES[p.tier].key}" style="--i:${Math.min(i, 12)}">
       <button type="button" class="binder-open" data-person="${key}">
-        <span class="thumb"><canvas width="336" height="176" aria-hidden="true"></canvas></span>
+        <span class="thumb"><canvas width="336" height="176" aria-hidden="true"></canvas>${binderRubbingStars(p)}</span>
         <span class="binder-meta"><strong>${safe(nameOf(p, save.nameOverrides))}</strong><small>${birthplaceMarkup(p)} · <span>${Math.floor(p.age / 12) || p.age}${p.age >= 12 ? '岁' : '个月'}</span></small></span>
       </button>
       <div class="portrait-meta binder-portrait-meta">${serial(p)}${cardGrade(p, key)}</div>
