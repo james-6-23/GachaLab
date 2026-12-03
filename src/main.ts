@@ -169,7 +169,7 @@ async function bootstrap(): Promise<void> {
   fitTitle();
   fitDock();
 
-  void initCloudFeature();
+  await initCloudFeature();
   window.requestIdleCallback?.(prepareCardBackArt);
 }
 

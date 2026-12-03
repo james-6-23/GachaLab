@@ -1,6 +1,8 @@
-import { getLang, tr } from '@/core/i18n';
+import { LANGS, getLang, tr } from '@/core/i18n';
 import { safe } from '@/core/person';
 import { number } from '@/core/rng';
+import { resetSaveData } from '@/core/store';
+import { clearCardMetaCache } from '@/core/collections';
 import {
   changePlayerPassword,
   getAuthState,
@@ -22,15 +24,37 @@ import {
   subscribeSyncState,
   type SyncConflictInfo,
 } from '@/cloud/sync';
-import { icon } from '@/render/icons';
+import { LANG_ICON, brandLogoSvg, icon } from '@/render/icons';
 import { sfx } from '@/render/audio';
+import { sizeFx } from '@/render/effects';
+import { invalidatePackMetrics, wakePack } from '@/render/pack3d';
 import { app, byId } from '@/ui/appContext';
 import { getDialog, openDialog } from '@/ui/dialog';
-import { trNode } from '@/ui/i18nDom';
+import { setLang, trNode } from '@/ui/i18nDom';
+import { fitDock, fitTitle } from '@/ui/settings';
+
+const LAST_UID_KEY = 'gachalab-last-uid';
 
 let authTab: 'login' | 'register' = 'login';
+let gateMode: 'login' | 'register' = 'login';
 let activeConflict: SyncConflictInfo | null = null;
 let cloudInitialized = false;
+
+function readLastUid(): string | null {
+  try {
+    return typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_UID_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastUid(uid: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (uid) localStorage.setItem(LAST_UID_KEY, uid);
+    else localStorage.removeItem(LAST_UID_KEY);
+  } catch {}
+}
 
 function formatShortTime(iso: string | null): string {
   if (!iso) return '尚未同步';
@@ -48,6 +72,154 @@ function syncStatusMeta(): { label: string; tone: string } {
   if (s.lastSyncedAt) return { label: `已同步 · ${formatShortTime(s.lastSyncedAt)}`, tone: 'is-ok' };
   return { label: '云端已就绪', tone: 'is-ok' };
 }
+
+function nextLangCode(): 'zh' | 'zh-Hant' | 'en' {
+  const curr = getLang();
+  const order: Array<'zh' | 'zh-Hant' | 'en'> = ['zh', 'zh-Hant', 'en'];
+  const idx = order.indexOf(curr);
+  return order[(idx + 1) % order.length];
+}
+
+/* ---------- Full-Screen Auth Gate (shown before game when DB is connected & signed out) ---------- */
+
+function authGateHtml(errorMsg = ''): string {
+  const cfg = getCachedRuntimeConfig();
+  const isReg = gateMode === 'register';
+  const langName = LANGS.find(([code]) => code === getLang())?.[1] ?? '简体中文';
+  const backendBadge =
+    cfg.backend === 'sqlite' ? 'SQLite 云端档案服务' : 'Supabase 云端档案服务';
+
+  return `<div class="auth-gate-topbar">
+      <button type="button" class="auth-gate-lang" data-gate-lang aria-label="切换语言">
+        ${LANG_ICON}<span>${safe(langName)}</span>
+      </button>
+    </div>
+    <div class="auth-gate-shell">
+      <aside class="auth-gate-brand">
+        <div class="auth-gate-logo">${brandLogoSvg()}</div>
+        <div class="auth-gate-brand-copy">
+          <span class="auth-gate-pill">1 in 100 Billion</span>
+          <h1>1000亿分之一</h1>
+          <p class="auth-gate-tagline">从地球历史上的所有人类中抽一个，建立你的专属云端人类历史卡册</p>
+        </div>
+        <ul class="auth-gate-highlights">
+          <li><strong>云端存档同步</strong><span>跨设备自动保存图鉴、奖杯、史料与欧气记录</span></li>
+          <li><strong>五维全服排行</strong><span>综合分、总收录、历史名人、单卡欧皇与欧气榜实时角逐</span></li>
+          <li><strong>纯用户名体系</strong><span>无需邮箱验证，3 秒快速注册即可开启第一包</span></li>
+        </ul>
+        <div class="auth-gate-meta">
+          <span class="auth-gate-backend">${safe(backendBadge)}</span>
+          ${
+            cfg.features.admin
+              ? `<a class="auth-gate-admin-link" href="/admin">管理员后台 ›</a>`
+              : ''
+          }
+        </div>
+      </aside>
+
+      <div class="auth-gate-card">
+        <div class="cloud-tabs auth-gate-tabs" role="tablist" aria-label="登录或注册">
+          <button type="button" role="tab" class="cloud-tab" data-gate-tab="login" aria-selected="${!isReg}">登录账号</button>
+          <button type="button" role="tab" class="cloud-tab" data-gate-tab="register" aria-selected="${isReg}">注册新账号</button>
+        </div>
+
+        <div class="auth-gate-head">
+          <h2>${isReg ? '创建你的史官档案' : '欢迎回到人类历史卡册'}</h2>
+          <p>${
+            isReg
+              ? '填写用户名与密码即可完成注册，进入游戏后自动同步云端进度。'
+              : '登录你的玩家账号以继续抽卡、同步云端图鉴并参与全服排行。'
+          }</p>
+        </div>
+
+        <form class="cloud-form auth-gate-form" id="authGateForm" data-gate-mode="${gateMode}" novalidate>
+          <label class="cloud-field">
+            <span>用户名 <small>（3–24 位字母、数字、下划线或连字符）</small></span>
+            <input type="text" name="username" required minlength="3" maxlength="24" autocomplete="username" placeholder="例如：archive_01" spellcheck="false" autocapitalize="off">
+          </label>
+          ${
+            isReg
+              ? `<label class="cloud-field">
+                  <span>玩家昵称 <small>（可选，支持中文，最多 24 字）</small></span>
+                  <input type="text" name="displayName" maxlength="24" autocomplete="nickname" placeholder="留空则默认使用用户名">
+                </label>`
+              : ''
+          }
+          <label class="cloud-field">
+            <span>密码 <small>（至少 6 位）</small></span>
+            <div class="cloud-pw-wrap">
+              <input type="password" name="password" required minlength="6" maxlength="128" autocomplete="${isReg ? 'new-password' : 'current-password'}" placeholder="请输入密码">
+              <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-label="显示密码">显示</button>
+            </div>
+          </label>
+          ${
+            isReg
+              ? `<label class="cloud-field">
+                  <span>确认密码</span>
+                  <div class="cloud-pw-wrap">
+                    <input type="password" name="confirmPassword" required minlength="6" maxlength="128" autocomplete="new-password" placeholder="请再次输入密码">
+                    <button type="button" class="cloud-pw-toggle" data-pw-toggle aria-label="显示密码">显示</button>
+                  </div>
+                </label>`
+              : ''
+          }
+
+          <p class="cloud-msg${errorMsg ? ' is-error' : ''}" id="authGateMsg" role="status">${safe(errorMsg)}</p>
+
+          <button type="submit" class="cloud-submit-btn auth-gate-submit" id="authGateSubmit">
+            ${isReg ? '立即注册并进入游戏' : '登录并进入游戏'}
+          </button>
+        </form>
+
+        <div class="auth-gate-switch">
+          ${
+            isReg
+              ? `<span>已有玩家账号？</span><button type="button" class="auth-gate-link-btn" data-gate-tab="login">直接登录</button>`
+              : `<span>还没有账号？</span><button type="button" class="auth-gate-link-btn" data-gate-tab="register">立即免费注册</button>`
+          }
+        </div>
+        <p class="cloud-footnote">本服采用纯用户名注册登录，无需绑定邮箱；如忘记密码请联系管理员重置。</p>
+      </div>
+    </div>`;
+}
+
+export function renderAuthGate(errorMsg = ''): void {
+  const gate = document.getElementById('authGate');
+  if (!gate) return;
+  gate.innerHTML = authGateHtml(errorMsg);
+  if (getLang() !== 'zh') trNode(gate);
+}
+
+export function showAuthGate(mode: 'login' | 'register' = 'login', errorMsg = ''): void {
+  gateMode = mode;
+  const gate = document.getElementById('authGate');
+  if (!gate) return;
+  document.body.classList.add('auth-gated');
+  gate.hidden = false;
+  renderAuthGate(errorMsg);
+  requestAnimationFrame(() => {
+    gate.querySelector<HTMLInputElement>('input[name="username"]')?.focus({ preventScroll: true });
+  });
+}
+
+export function hideAuthGate(): void {
+  const gate = document.getElementById('authGate');
+  if (gate) gate.hidden = true;
+  const wasGated = document.body.classList.contains('auth-gated');
+  document.body.classList.remove('auth-gated');
+  if (wasGated) {
+    // Recalculate 3D canvas, FX & responsive typography once #frame becomes visible
+    requestAnimationFrame(() => {
+      sizeFx();
+      invalidatePackMetrics();
+      fitTitle();
+      fitDock();
+      wakePack();
+    });
+  }
+}
+
+/* ---------- Topbar Account Pill & Dialogs ---------- */
 
 export function renderAccountButton(): void {
   const btn = document.getElementById('accountButton');
@@ -284,6 +456,23 @@ function refreshGameUiAfterCloudLoad(): void {
   if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
 }
 
+async function completeSignInFlow(): Promise<void> {
+  const uid = getAuthState().user?.id ?? null;
+  const prevUid = readLastUid();
+  // Prevent cross-account save bleed if another user previously played on this browser
+  if (uid && prevUid && prevUid !== uid) {
+    clearCardMetaCache();
+    resetSaveData({ silent: true });
+    refreshGameUiAfterCloudLoad();
+  }
+  if (uid) writeLastUid(uid);
+
+  hideAuthGate();
+  renderAccountButton();
+  await reconcileOnSignIn();
+  refreshGameUiAfterCloudLoad();
+}
+
 export function bindAccountEvents(): void {
   app.hooks.openAccountDialog = showAccountDialog;
 
@@ -291,6 +480,90 @@ export function bindAccountEvents(): void {
     showAccountDialog();
   });
 
+  /* ---------- Full-Screen Auth Gate Events ---------- */
+  const authGate = document.getElementById('authGate');
+  authGate?.addEventListener('click', (event) => {
+    const target = event.target as Element;
+
+    if (target.closest('[data-gate-lang]')) {
+      sfx('tick');
+      void setLang(nextLangCode()).then(() => {
+        if (document.body.classList.contains('auth-gated')) renderAuthGate();
+      });
+      return;
+    }
+
+    const pwToggle = target.closest<HTMLButtonElement>('[data-pw-toggle]');
+    if (pwToggle) {
+      const input = pwToggle.parentElement?.querySelector('input');
+      if (input) {
+        const show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        pwToggle.textContent = tr(show ? '隐藏' : '显示');
+      }
+      return;
+    }
+
+    const tabBtn = target.closest<HTMLElement>('[data-gate-tab]');
+    if (tabBtn) {
+      const next = tabBtn.dataset.gateTab === 'register' ? 'register' : 'login';
+      if (gateMode !== next) {
+        gateMode = next;
+        sfx('tick');
+        renderAuthGate();
+      }
+    }
+  });
+
+  authGate?.addEventListener('submit', async (event) => {
+    const form = event.target as HTMLFormElement;
+    if (form.id !== 'authGateForm') return;
+    event.preventDefault();
+
+    const mode = form.dataset.gateMode === 'register' ? 'register' : 'login';
+    const fd = new FormData(form);
+    const username = String(fd.get('username') ?? '');
+    const password = String(fd.get('password') ?? '');
+    const displayName = String(fd.get('displayName') ?? '');
+    const confirmPassword = String(fd.get('confirmPassword') ?? '');
+    const msgEl = document.getElementById('authGateMsg');
+    const submitBtn = document.getElementById('authGateSubmit') as HTMLButtonElement | null;
+
+    if (mode === 'register' && password !== confirmPassword) {
+      sfx('softDeny');
+      if (msgEl) {
+        msgEl.className = 'cloud-msg is-error';
+        msgEl.textContent = tr('两次输入的密码不一致');
+      }
+      return;
+    }
+
+    if (submitBtn) submitBtn.disabled = true;
+    if (msgEl) {
+      msgEl.className = 'cloud-msg';
+      msgEl.textContent = tr(mode === 'register' ? '正在创建账号…' : '正在登录…');
+    }
+
+    const res =
+      mode === 'register'
+        ? await registerWithUsername(username, password, displayName)
+        : await signInWithUsername(username, password);
+
+    if (!res.ok) {
+      sfx('softDeny');
+      if (submitBtn) submitBtn.disabled = false;
+      if (msgEl) {
+        msgEl.className = 'cloud-msg is-error';
+        msgEl.textContent = tr(res.error);
+      }
+      return;
+    }
+
+    sfx('trophyUnlock', 1);
+    await completeSignInFlow();
+  });
+
+  /* ---------- In-Game Dialog Events ---------- */
   const dialogBody = byId('dialogBody');
 
   dialogBody.addEventListener('click', async (event) => {
@@ -346,10 +619,20 @@ export function bindAccountEvents(): void {
 
     if (accAction === 'sign-out') {
       sfx('nav');
+      // Best-effort push before signing out, then isolate local workspace and return to Login gate
+      try {
+        await pushCloudStateNow();
+      } catch {}
       await signOutAccount();
+      clearCardMetaCache();
+      resetSaveData({ silent: true });
+      writeLastUid(null);
+      refreshGameUiAfterCloudLoad();
       getDialog().close();
       renderAccountButton();
-      if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      if (getCachedRuntimeConfig().features.auth) {
+        showAuthGate('login');
+      }
       return;
     }
 
@@ -418,9 +701,7 @@ export function bindAccountEvents(): void {
 
       sfx('trophyUnlock', 1);
       getDialog().close();
-      renderAccountButton();
-      await reconcileOnSignIn();
-      if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
+      await completeSignInFlow();
       return;
     }
 
@@ -470,12 +751,14 @@ export function bindAccountEvents(): void {
 
   document.addEventListener('langchange', () => {
     renderAccountButton();
+    if (document.body.classList.contains('auth-gated')) renderAuthGate();
   });
 }
 
 /**
- * Bootstraps optional Supabase features cleanly at startup.
- * If server / static config indicates `standalone`, does nothing (100bcards.com mode).
+ * Bootstraps optional database features at startup:
+ * - `standalone` (no DB): enters game directly with zero auth gate (`100bcards.com` mode)
+ * - `sqlite` / `supabase`: restores session if valid; otherwise shows full-screen Login/Register gate
  */
 export async function initCloudFeature(): Promise<void> {
   if (cloudInitialized) return;
@@ -483,10 +766,10 @@ export async function initCloudFeature(): Promise<void> {
 
   const cfg = await loadRuntimeConfig();
   if (cfg.mode === 'standalone' || !cfg.features.auth) {
+    hideAuthGate();
     return;
   }
 
-  // Reveal leaderboard tab & topbar account pill
   const lbBtn = document.getElementById('leaderboardButton');
   if (lbBtn && cfg.features.leaderboard) lbBtn.hidden = false;
   renderAccountButton();
@@ -496,8 +779,13 @@ export async function initCloudFeature(): Promise<void> {
   setSyncReloadUiHandler(refreshGameUiAfterCloudLoad);
   attachCloudSaveListener();
 
-  subscribeAuth(() => {
+  subscribeAuth((state) => {
     renderAccountButton();
+    if (state.ready && !state.user && cfg.features.auth) {
+      if (!document.body.classList.contains('auth-gated')) showAuthGate('login');
+    } else if (state.user) {
+      hideAuthGate();
+    }
     if (app.screen === 'leaderboard') app.hooks.renderLeaderboard();
   });
   subscribeSyncState(() => {
@@ -507,9 +795,14 @@ export async function initCloudFeature(): Promise<void> {
   await initCloudClient(cfg);
   renderAccountButton();
 
-  // If returning with an active saved session, reconcile quietly in background
-  if (getAuthState().user) {
-    await reconcileOnSignIn();
-    renderAccountButton();
+  const auth = getAuthState();
+  if (auth.user) {
+    writeLastUid(auth.user.id);
+    hideAuthGate();
+    void reconcileOnSignIn().then(() => {
+      renderAccountButton();
+    });
+  } else {
+    showAuthGate('login');
   }
 }

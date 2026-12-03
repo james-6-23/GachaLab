@@ -35,6 +35,7 @@ export function bindDesktopInteractions(): void {
   const tray = byId('tray');
 
   document.addEventListener('keydown', (event) => {
+    if (document.body.classList.contains('auth-gated')) return;
     if (event.metaKey || event.ctrlKey || event.altKey || app.chestBusy) return;
     if (isEditableTarget(event.target)) return;
 
