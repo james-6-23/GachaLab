@@ -1698,3 +1698,50 @@ html.fast-mode .card.reveal-4 .card-body {
 .base-batch--all:focus-visible {
   outline-color: #5a3fc0;
 }
+
+/* Pinned "返回开包" for large spreads: lives in the topbar's empty left slot on desktop,
+   floats top-left on mobile once the spread header has scrolled away. */
+.topbar-lead {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.spread-top-back[hidden],
+body:not([data-screen='result']) .spread-top-back,
+body:not([data-result-mode='spread']) .spread-top-back {
+  display: none !important;
+}
+
+@media (min-width: 960px) {
+  body[data-screen='result'][data-result-mode='spread'] .topbar-lead {
+    margin-right: auto;
+  }
+}
+
+@media (max-width: 959px) {
+  .spread-top-back {
+    position: fixed;
+    z-index: 40;
+    top: max(10px, env(safe-area-inset-top));
+    left: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-8px);
+    transition:
+      opacity 0.18s ease,
+      transform 0.18s ease;
+  }
+
+  body.spread-scrolled .spread-top-back {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+
+@media (max-width: 959px) and (prefers-reduced-motion: reduce) {
+  .spread-top-back {
+    transition: none;
+  }
+}

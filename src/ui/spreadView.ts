@@ -46,6 +46,21 @@ const spreadActions = byId('spreadActions');
 const spreadPrimaryBtn = byId<HTMLButtonElement>('spreadPrimaryBtn');
 const spreadBatchBtn = byId<HTMLButtonElement>('spreadBatchBtn');
 const spreadBackBtn = byId<HTMLButtonElement>('spreadBackBtn');
+const spreadTopBack = byId<HTMLButtonElement>('spreadTopBack');
+/** Spreads at least this large get a pinned top-left "back" button (the bottom one scrolls far away). */
+const SPREAD_TOP_BACK_MIN = 6;
+/** Mobile shows the floating button only after scrolling past the spread header. */
+const SPREAD_TOP_BACK_SCROLL = 80;
+
+function updateSpreadTopBack(): void {
+  const session = app.spread;
+  spreadTopBack.hidden = !(
+    session &&
+    isSpreadActive() &&
+    !app.batchOpening &&
+    session.people.length >= SPREAD_TOP_BACK_MIN
+  );
+}
 
 const SPREAD_UR_MOTES = Array.from({ length: 10 }, (_, i) => {
   const r = randomFor(91 + i, 0x67);
@@ -80,6 +95,8 @@ export function clearSpread(): void {
   urSplash.classList.remove('go');
   frame.classList.remove('shake-1', 'shake-2');
   app.spread = null;
+  spreadTopBack.hidden = true;
+  document.body.classList.remove('spread-scrolled');
   spreadStage.hidden = true;
   spreadLevelBanner.hidden = true;
   spreadLevelBanner.innerHTML = '';
@@ -500,6 +517,7 @@ function spreadTitleMarkup(session: NonNullable<typeof app.spread>): string {
 }
 
 function updateSpreadHeader(): void {
+  updateSpreadTopBack();
   const session = app.spread;
   if (!session) return;
   const revealedCount = session.revealed.filter(Boolean).length;
@@ -1018,6 +1036,22 @@ export function bindSpreadEvents(): void {
     sfx('tick');
     app.hooks.openNextFromSpread(true);
   });
+
+  spreadTopBack.addEventListener('click', () => {
+    if (!isSpreadActive()) return;
+    sfx('nav');
+    if (app.batchOpening) app.hooks.stopBaseBatch();
+    app.hooks.prepareNext();
+  });
+
+  mainViewport.addEventListener(
+    'scroll',
+    () => {
+      if (!isSpreadActive()) return;
+      document.body.classList.toggle('spread-scrolled', mainViewport.scrollTop > SPREAD_TOP_BACK_SCROLL);
+    },
+    { passive: true },
+  );
 
   spreadBackBtn.addEventListener('click', () => {
     if (!isSpreadActive()) return;
