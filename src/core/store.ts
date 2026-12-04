@@ -1,3 +1,5 @@
+import { historicalById, retiredHistoricalIds } from '@/data/historical/rows';
+import {readGallery} from './exhibitions';
 import type {
   MarketChoiceState,
   MarketState,
@@ -59,6 +61,7 @@ const readPityCycle = (raw: any): PityCycleState => ({
 
 export function createFreshSave(): SaveData {
   return {
+    gallery: readGallery(undefined, []),
     keys: [],
     favorites: [],
     pending: null,
@@ -268,9 +271,12 @@ export function normalizeSave(raw: any): { save: SaveData; trophyFirstRun: boole
       }
     }
 
+    const gallery = readGallery(raw.gallery, keys);
+    if (gallery.target && (!historicalById.has(gallery.target) || retiredHistoricalIds.has(gallery.target))) gallery.target=null;
     return {
       trophyFirstRun,
       save: {
+        gallery,
         keys,
         favorites,
         wishHistory,
@@ -436,6 +442,7 @@ export function applyLevel(): void {
 applyLevel();
 
 export function storeSave(opts?: { silent?: boolean }): void {
+  if (save.gallery.target && save.keys.some(k => Number(k.split(':')[0]) === save.gallery.target)) { save.gallery.target = null; save.gallery.changed = Date.now(); }
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem(STORE, JSON.stringify(save));

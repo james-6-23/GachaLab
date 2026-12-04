@@ -21,6 +21,7 @@ export interface PublicPlayerSummary {
 }
 
 export interface PublicPlayerArchive {
+  exhibitions?: {week:string; cards:string[]}[];
   profile: {
     id: string;
     username: string;

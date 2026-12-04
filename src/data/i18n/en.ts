@@ -11,6 +11,9 @@ export interface LocalePack {
 
 export function buildEnPack(): LocalePack {
 const enPack: any ={ready:true,words:{
+  '追踪':'Tracking','尚缺':'Still needed','当前仅自己可见':'Currently private','仅看符合条件的藏品':'Show matching cards only','条件已满足':'Ready to exhibit','布展中':'In progress','首次收录名人':'First discovery','已收录追踪人物':'Tracked figure collected','章节里程碑已达成':'Chapter milestone reached','连胜':'Streak','最佳':'Best streak','相隔':'Gap',
+  '展览馆':'Gallery','同一世纪，三种人生':'One Century, Three Lives','跨洲相逢':'Across Continents','时代接力':'Through the Ages','挑战一局':'Play a round','追踪此人':'Track figure','取消追踪':'Stop tracking','展览':'Exhibitions','我的展章':'My exhibition seals','加入展位':'Add to exhibit','完成布展':'Finish exhibit','撤下':'Remove','选择展品':'Choose a card','撤回':'Undo','退出':'Exit','揭晓':'Reveal','再来一局':'Play again','答对了':'Correct','正确顺序':'Correct order','需要收藏三位不同人物':'Collect three different people first','目前藏品出生年份相同':'All your figures share a birth year','按出生时间从早到晚选择':'Select in birth order, earliest first','来自三个不同地区':'Three different regions','来自三个不同时代':'Three different eras','同一世纪 · 至少两个地区 · 至少一位普通人':'One century · Two or more regions · At least one ordinary person','暂无公开展览':'No public exhibitions yet','完成后将随公开图鉴展示':'Completed exhibitions appear with your public collection',
+
   '1000亿':'1 in\u00a0','分之一':'100 Billion','1000亿分之一':'1 in 100 Billion','从地球历史上的所有人类中抽一个！':'Draw one of every human who ever lived!',
   '图鉴':'Collection','奖杯':'Trophies','市场':'Market','礼物':'Gifts','已开启':'Opened','包':'packs',
   '返回':'Back','返回开包':'Back','返回图鉴':'Collection','分享':'Share','下一包':'Next pack','下一张':'Next card','刷新':'Refresh',

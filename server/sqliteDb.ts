@@ -1037,6 +1037,7 @@ export class SqliteStore {
     const archivePublic = u.archive_public === undefined ? true : Boolean(u.archive_public);
     const acceptGifts = u.accept_gifts === undefined ? true : Boolean(u.accept_gifts);
 
+    let exhibitions: {week:string; cards:string[]}[] = [];
     let collection: {
       keys: string[];
       cardWishes: Record<string, number>;
@@ -1050,7 +1051,13 @@ export class SqliteStore {
         | undefined;
       if (saveRow?.save_data) {
         try {
-          collection = extractSafeCollection(JSON.parse(saveRow.save_data));
+          const raw = JSON.parse(saveRow.save_data);
+          collection = extractSafeCollection(raw);
+          const owned = new Set(collection.keys);
+          exhibitions = Object.entries(raw.gallery?.shows ?? {}).flatMap(([week, entry]) => {
+            const cards = (entry as {cards?: unknown})?.cards;
+            return /^\d{4}-\d{2}-\d{2}$/.test(week) && Array.isArray(cards) && cards.length === 3 && cards.every(k => typeof k==='string' && owned.has(k)) && new Set(cards.map(k=>k.split(':')[0])).size===3 ? [{week,cards}] : [];
+          }).sort((a,b)=>b.week.localeCompare(a.week)).slice(0,12);
         } catch {
           collection = { keys: [], cardWishes: {}, nameOverrides: {}, favorites: [] };
         }
@@ -1093,6 +1100,7 @@ export class SqliteStore {
             updatedAt: String(lb.updated_at ?? ''),
           }
         : null,
+      exhibitions,
       collection,
     };
   }

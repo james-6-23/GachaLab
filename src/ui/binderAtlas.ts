@@ -1,3 +1,4 @@
+import {renderGallery, mountQuiz} from './gallery';
 import { getLang } from '@/core/i18n';
 import { number } from '@/core/rng';
 import { calendar, nameOf, safe } from '@/core/person';
@@ -33,7 +34,7 @@ import { renderPerson } from '@/ui/cardView';
 import { mainViewport, tabScroll } from '@/ui/views';
 import { binderRubbingStars } from '@/ui/rubbingView';
 
-export type BinderMode = 'cards' | 'famous' | 'themes' | 'timeline' | 'map';
+export type BinderMode = 'cards' | 'gallery' | 'famous' | 'themes' | 'timeline' | 'map';
 
 const FAMOUS_PAGE_SIZE = 36;
 const TIMELINE_BATCH_SIZE = 40;
@@ -209,6 +210,7 @@ function renderFamousAtlas(container: HTMLElement, epoch: number): void {
                   </button>`;
                 }
                 return `<div class="famous-tile is-locked" role="listitem">
+                  <button type="button" class="tf-pill" data-track="${entry.id}">${save.gallery.target === entry.id ? '取消追踪' : '追踪此人'}</button>
                   <span class="famous-thumb famous-thumb--locked" aria-hidden="true"><span>?</span></span>
                   <span class="famous-meta">
                     ${bday}<strong>${safe(displayName)}</strong>
@@ -493,7 +495,8 @@ export function renderBinderAtlas(mode: Exclude<BinderMode, 'cards'>): void {
   if (mode === 'famous') renderFamousAtlas(container, epoch);
   else if (mode === 'themes') renderThemeAlbums(container);
   else if (mode === 'map') renderWorldMapView(container, epoch);
-  else renderTimelineView(container, epoch);
+  else if (mode === 'gallery') renderGallery(container);
+  else { renderTimelineView(container, epoch); mountQuiz(container); }
 }
 
 function resolveClaimableReward(rewardId: string): CollectionReward | null {
@@ -550,6 +553,13 @@ export function bindBinderAtlasEvents(rerenderBinder: () => void): void {
   container.addEventListener('click', (event) => {
     const target = event.target as Element;
 
+    const track = target.closest<HTMLElement>('[data-track]');
+    if (track) {
+      const id = Number(track.dataset.track);
+      save.gallery.target = save.gallery.target === id ? null : id;
+      save.gallery.changed = Date.now();
+      storeSave(); rerenderBinder(); app.hooks.renderWorkshop(); return;
+    }
     const claimBtn = target.closest<HTMLButtonElement>('[data-claim-reward]');
     if (claimBtn) {
       event.stopPropagation();

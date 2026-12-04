@@ -68,7 +68,7 @@ export interface GiftFromMeta {
 }
 
 export interface CardHighlight {
-  kind: 'rubbing' | 'birthday' | 'famous' | 'tier' | 'nation';
+  kind: 'milestone' | 'tracked' | 'rubbing' | 'birthday' | 'famous' | 'tier' | 'nation';
   label: string;
 }
 
@@ -97,6 +97,7 @@ export const app = {
   socialPreviewReturn: null as (() => void) | null,
   giftFromMeta: null as GiftFromMeta | null,
   opening: false,
+  packMessage: '',
   batchOpening: false,
   batchPackKey: null as string | null,
   /** True while a batch chains through every pack kind in stock instead of a single kind. */
@@ -112,7 +113,7 @@ export const app = {
   spreadTimers: [] as Array<ReturnType<typeof setTimeout>>,
   swapping: false,
   chestBusy: false,
-  binderMode: 'cards' as 'cards' | 'famous' | 'themes' | 'timeline' | 'map',
+  binderMode: 'cards' as 'cards' | 'gallery' | 'famous' | 'themes' | 'timeline' | 'map',
   binderFilter: false,
   binderTier: null as number | null,
   binderSearch: '' as string,

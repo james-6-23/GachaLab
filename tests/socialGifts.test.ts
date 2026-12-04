@@ -113,10 +113,14 @@ describe('Public Player Archives, Privacy Toggles, Card Gifts & Daily Quotas', (
     const bob = await registerPlayer(baseUrl, 'bob_02', '鲍勃');
 
     await savePlayerState(baseUrl, alice.token, {
-      keys: ['100:240', '200:360'],
+      keys: ['100:240', '200:360', '300:12'],
       cardWishes: { '100:240': 7 },
       nameOverrides: {},
       favorites: ['100:240'],
+      gallery: {
+        draft: { week: '2024-01-08', cards: ['100:240'] },
+        shows: { '2024-01-01': { cards: ['100:240', '200:360', '300:12'], updated: 123 } },
+      },
       packs: { 'gold:1': 99 },
       pity: { off: false, boost: 42 },
       chronicles: 777,
@@ -142,8 +146,9 @@ describe('Public Player Archives, Privacy Toggles, Card Gifts & Daily Quotas', (
     });
     const pubJson = await pubRes.json();
     expect(pubRes.status).toBe(200);
+    expect(pubJson.exhibitions).toEqual([{week:'2024-01-01',cards:['100:240','200:360','300:12']}]);
     expect(pubJson.profile.bio).toBe('欢迎互赠缺卡！');
-    expect(pubJson.collection.keys).toEqual(['100:240', '200:360']);
+    expect(pubJson.collection.keys).toEqual(['100:240', '200:360', '300:12']);
     expect(pubJson.collection.favorites).toEqual(['100:240']);
     expect(pubJson.collection.packs).toBeUndefined();
     expect(pubJson.collection.pity).toBeUndefined();
@@ -161,6 +166,7 @@ describe('Public Player Archives, Privacy Toggles, Card Gifts & Daily Quotas', (
       })
     ).json();
     expect(hiddenForBob.profile.archivePublic).toBe(false);
+    expect(hiddenForBob.exhibitions).toEqual([]);
     expect(hiddenForBob.collection).toBeNull();
 
     const visibleForSelf = await (
@@ -168,7 +174,7 @@ describe('Public Player Archives, Privacy Toggles, Card Gifts & Daily Quotas', (
         headers: { Authorization: `Bearer ${alice.token}` },
       })
     ).json();
-    expect(visibleForSelf.collection.keys).toEqual(['100:240', '200:360']);
+    expect(visibleForSelf.collection.keys).toEqual(['100:240', '200:360', '300:12']);
   });
 
   it('enforces ownership, non-regift, namesake, recipient opt-out, duplicate guard, and daily quotas', async () => {

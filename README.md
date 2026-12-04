@@ -19,7 +19,7 @@
 
 ### 可选联机、实时同步、社交赠卡与管理后台
 - **默认内置 SQLite（服务器极速部署）**：基于 Node 24 原生 `node:sqlite`，零 C++ 编译、零外部数据库依赖，启动即自动建表与增量迁移。
-- **兼容 Supabase**：在 `.env` 填入 Supabase 配置并切换 `DB_DRIVER=supabase`（或 `auto`）即可平滑接入，仓库附带完整 RLS 迁移脚本 [`supabase/migrations/0001_gachalab_leaderboard.sql`](supabase/migrations/0001_gachalab_leaderboard.sql) 与 [`supabase/migrations/0002_social_gifts.sql`](supabase/migrations/0002_social_gifts.sql)。
+- **兼容 Supabase**：在 `.env` 填入 Supabase 配置并切换 `DB_DRIVER=supabase`（或 `auto`）即可平滑接入，仓库附带完整 RLS 迁移脚本 [`supabase/migrations/0001_gachalab_leaderboard.sql`](supabase/migrations/0001_gachalab_leaderboard.sql) 与 [`supabase/migrations/0002_social_gifts.sql`](supabase/migrations/0002_social_gifts.sql)、[0003_public_exhibitions.sql](supabase/migrations/0003_public_exhibitions.sql)。
 - **纯单机自动降级**：`DB_DRIVER=none` 或静态托管不填数据库环境变量时，自动隐藏登录与排行入口、零加载数据库 SDK，纯 `localStorage` 本地游玩。
 - **实时双向云同步**：SQLite 模式内置原生 SSE 推送中心，Supabase 模式接入 Realtime Channel；支持跨标签页/跨设备 500ms 秒级推拉合并、随机 16×16 像素史官头像与桌面 4:3 宽屏档案/账号弹窗。
 - **玩家档案互看与社交赠卡 / 收件箱**：点击排行榜或搜索任意玩家可查看其 4:3 史官档案、个性签名与可筛选图鉴（支持「我未收录」高亮筛选与个人隐私开关）；支持好友间**拓片模式送图鉴**（送出不扣己卡、获赠卡不可二次转赠、服务端强制每日送/收次数上限），并在收件箱内提供实时到达提醒与**史官火漆信封拆封仪式动画**。

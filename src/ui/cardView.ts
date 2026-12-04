@@ -350,6 +350,13 @@ export function renderPerson(
     ${radarMarkup(p.attributes)}
     <div class="tags-heading"><strong>天赋</strong></div>${tags ? `<div class="tag-row${shown === 2 ? ' two' : ''}">${tags}</div>` : `<p class="no-rare">无</p>`}</div></div></div></div>`;
   if (getLang() !== 'zh') trNode(card);
+  if (source==='home' && animate && !app.revealQueue.length && app.packMessage) {
+    const message=document.createElement('strong');
+    message.className='pack-discovery';
+    message.textContent=app.packMessage;
+    card.querySelector('.card-inner')?.append(message);
+    app.packMessage='';
+  }
   if (reveal && p.tier) prepareCardBackArt();
   const portraitBox = card.querySelector('.portrait')!;
   const baseCanvas = portraitBox.querySelector('canvas')!;

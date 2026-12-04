@@ -1,3 +1,4 @@
+import {themes, themeOf} from '@/core/exhibitions';
 import type { Person } from '@/types/game';
 import { getLang, tr } from '@/core/i18n';
 import { formatLuckBp } from '@/core/leaderboardMetrics';
@@ -25,7 +26,7 @@ import { renderPerson } from '@/ui/cardView';
 import { getDialog, openDialog } from '@/ui/dialog';
 import { trNode } from '@/ui/i18nDom';
 
-type ProfileTab = 'overview' | 'binder' | 'gift';
+type ProfileTab = 'gallery' | 'overview' | 'binder' | 'gift';
 
 const BINDER_PAGE_SIZE = 12;
 const QUICK_MESSAGES = [
@@ -471,6 +472,7 @@ function renderPlayerProfileBody(): void {
   const isSelf = Boolean(auth.user && auth.user.id === currentArchive.profile.id);
 
   const rightContent =
+    currentTab === 'gallery' ? (currentArchive.exhibitions ?? []).map(show=>`<article><strong>${safe(show.week)} · ${safe(themes[themeOf(show.week)])}</strong><p>${show.cards.filter(validKey).map(k=>safe(nameOf(loadPerson(k)))).join(' ／ ')}</p></article>`).join('') || '暂无公开展览' :
     currentTab === 'binder'
       ? renderBinderTab(currentArchive)
       : currentTab === 'gift' && !isSelf
@@ -481,6 +483,7 @@ function renderPlayerProfileBody(): void {
     ${renderLeftColumn(currentArchive, isSelf)}
     <section class="pp-col pp-col--right">
       <div class="pp-tabs" role="tablist" aria-label="玩家档案栏目">
+        ${currentArchive.collection ? '<button type="button" role="tab" class="pp-tab" data-pp-tab="gallery">展览</button>' : ''}
         <button type="button" role="tab" class="pp-tab" data-pp-tab="overview" aria-selected="${currentTab === 'overview'}">档案概览</button>
         <button type="button" role="tab" class="pp-tab" data-pp-tab="binder" aria-selected="${currentTab === 'binder'}">Ta 的图鉴${currentArchive.collection ? ` (${number(binderCardsCache.length)})` : ''}</button>
         ${

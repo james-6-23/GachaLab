@@ -63,7 +63,7 @@ curl http://localhost:28100/healthz
 只需编辑同目录 `.env` 文件并执行 `docker compose up -d`（无需重新构建镜像）：
 
 #### 1. 切换为 Supabase 完整版
-先在 Supabase 项目的 **SQL Editor** 中依次执行 [supabase/migrations/0001_gachalab_leaderboard.sql](../supabase/migrations/0001_gachalab_leaderboard.sql) 与 [supabase/migrations/0002_social_gifts.sql](../supabase/migrations/0002_social_gifts.sql)，然后在 `.env` 中修改：
+先在 Supabase 项目的 **SQL Editor** 中依次执行 [supabase/migrations/0001_gachalab_leaderboard.sql](../supabase/migrations/0001_gachalab_leaderboard.sql) 与 [supabase/migrations/0002_social_gifts.sql](../supabase/migrations/0002_social_gifts.sql)、[0003_public_exhibitions.sql](../supabase/migrations/0003_public_exhibitions.sql)，然后在 `.env` 中修改：
 
 ```dotenv
 DB_DRIVER=supabase
@@ -109,7 +109,7 @@ Cloudflare 属于边缘无状态静态/无服务器环境，不支持本地持�
 
 ### 2. 带数据库联机部署（Cloudflare Pages + Supabase）
 
-1. 在 [Supabase Dashboard](https://supabase.com/dashboard) 创建免费项目，进入 **SQL Editor** 依次执行 [supabase/migrations/0001_gachalab_leaderboard.sql](../supabase/migrations/0001_gachalab_leaderboard.sql) 和 [supabase/migrations/0002_social_gifts.sql](../supabase/migrations/0002_social_gifts.sql)。
+1. 在 [Supabase Dashboard](https://supabase.com/dashboard) 创建免费项目，进入 **SQL Editor** 依次执行 [supabase/migrations/0001_gachalab_leaderboard.sql](../supabase/migrations/0001_gachalab_leaderboard.sql) 和 [supabase/migrations/0002_social_gifts.sql](../supabase/migrations/0002_social_gifts.sql)、[0003_public_exhibitions.sql](../supabase/migrations/0003_public_exhibitions.sql)。
 2. 进入 Supabase **Authentication → Providers → Email**，**关闭 Confirm email**（因为本应用采用纯用户名免邮箱注册，静态站无后端 `secretKey` 代理确认）。
 3. 在 Cloudflare Pages 项目的 **Settings → Environment variables** 添加：
    - `VITE_SUPABASE_URL` = `https://你的项目ID.supabase.co`
@@ -145,7 +145,7 @@ npx wrangler pages deploy dist --project-name gachalab
 
 ### 2. 带数据库联机部署（Vercel + Supabase）
 
-1. 按上方步骤在 Supabase SQL Editor 依次执行 [supabase/migrations/0001_gachalab_leaderboard.sql](../supabase/migrations/0001_gachalab_leaderboard.sql) 与 [supabase/migrations/0002_social_gifts.sql](../supabase/migrations/0002_social_gifts.sql)，并在 Supabase **Authentication → Providers → Email** 关闭 **Confirm email**。
+1. 按上方步骤在 Supabase SQL Editor 依次执行 [supabase/migrations/0001_gachalab_leaderboard.sql](../supabase/migrations/0001_gachalab_leaderboard.sql) 与 [supabase/migrations/0002_social_gifts.sql](../supabase/migrations/0002_social_gifts.sql)、[0003_public_exhibitions.sql](../supabase/migrations/0003_public_exhibitions.sql)，并在 Supabase **Authentication → Providers → Email** 关闭 **Confirm email**。
 2. 打开 Vercel 项目的 **Settings → Environment Variables**，添加（勾选 Production / Preview）：
    - `VITE_SUPABASE_URL` = `https://你的项目ID.supabase.co`
    - `VITE_SUPABASE_PUBLISHABLE_KEY` = `sb_publishable_...`

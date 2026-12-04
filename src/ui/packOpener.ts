@@ -1,3 +1,5 @@
+import {computeCelebrityAtlas, getChapterMilestones} from '@/core/collections';
+import {bestPackMessage,mergePackHighlight} from './packMessage';
 import type { Person } from '@/types/game';
 import { tr } from '@/core/i18n';
 import { clamp } from '@/core/rng';
@@ -115,7 +117,7 @@ const discoveryCache = {
 };
 
 function syncDiscoveryCache(): void {
-  if (save.keys.length < discoveryCache.seen.size) {
+  if (save.keys.length < discoveryCache.seen.size || (save.keys.length === discoveryCache.seen.size && save.keys.some(key=>!discoveryCache.seen.has(key)))) {
     discoveryCache.seen.clear();
     discoveryCache.tiers.clear();
     discoveryCache.nations.clear();
@@ -146,7 +148,7 @@ function computePackHighlights(people: Person[], starUps: Map<string, number>): 
     } else if (isBirthdayToday(p)) {
       badge = { kind: 'birthday', label: '今日寿星' };
     } else if (p.historical && !discoveryCache.histIds.has(p.id)) {
-      badge = { kind: 'famous', label: '历史名人' };
+      badge = { kind: 'famous', label: tr('首次收录名人')+' · '+p.name };
     } else if (!discoveryCache.tiers.has(p.tier)) {
       badge = { kind: 'tier', label: `首张 ${RARITIES[p.tier].key}` };
     } else if (area && !discoveryCache.nations.has(area)) {
@@ -694,6 +696,7 @@ const BATCH_SPREAD_WAVE = 5;
 let batchNeedsSettle = false;
 
 function collectPendingPack(batch = false): CollectedPack {
+  const tracked = save.gallery.target;
   syncDiscoveryCache();
   let person = app.pending!;
   const queuePeople: Person[] = [];
@@ -800,11 +803,24 @@ function collectPendingPack(batch = false): CollectedPack {
     giftedPackName = packKind(giftKey).name;
   }
   recordDailyEvent({ type: 'pack', people, wishFocus: save.wishFocus });
+  const fresh = people.filter(p=>p.historical && !discoveryCache.histIds.has(p.id));
   const highlights = computePackHighlights(people, starUps);
+  if (fresh.length) {
+    const ids = new Set(fresh.map(p=>p.id));
+    for (const ch of computeCelebrityAtlas(save.keys).chapters) {
+      const gained = ch.entries.filter(e=>ids.has(e.id));
+      if (!getChapterMilestones(ch).some(m=>ch.collected>=m.target && ch.collected-gained.length<m.target)) continue;
+      const key=personKey(fresh.find(p=>p.id===gained[0].id)!);
+      if(highlights.get(key)?.kind!=='rubbing') highlights.set(key,{kind:'milestone',label:ch.name+' · 章节里程碑已达成'});
+      break;
+    }
+  }
+  const found = people.find(p => p.id === tracked);
+  if (found) highlights.set(personKey(found), {kind:'tracked', label: '已收录追踪人物 · '+found.name});
   if (batch) {
     app.batchHistory.push(...people);
     highlights.forEach((v, k) => {
-      if (!app.batchHighlights.has(k)) app.batchHighlights.set(k, v);
+      mergePackHighlight(app.batchHighlights,k,v);
     });
   }
   const tiers = people.map((p) => p.tier);
@@ -861,7 +877,7 @@ function collectSpreadWave(batch: boolean): CollectedPack {
     people.push(...next.people);
     if (next.blessingNote) blessingNote = next.blessingNote;
     next.highlights.forEach((v, k) => {
-      if (!highlights.has(k)) highlights.set(k, v);
+      mergePackHighlight(highlights,k,v);
     });
   }
   app.revealQueue = [];
@@ -912,6 +928,7 @@ function finishPack(): void {
       } else if (isBatch) {
         showBatchCard(person, packKey);
       } else {
+        app.packMessage = bestPackMessage(highlights);
         renderPerson(person, 'home', true);
       }
     } catch (e) {
@@ -1058,6 +1075,7 @@ export function openNextFromSpread(batch = false, startFreshBatch = false): void
     } else if (batch) {
       showBatchCard(collected.person, collected.packKey);
     } else {
+      app.packMessage=bestPackMessage(collected.highlights);
       renderPerson(collected.person, 'home', true);
     }
   } catch (e) {

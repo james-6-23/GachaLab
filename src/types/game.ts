@@ -196,6 +196,7 @@ export interface TrophySave {
 }
 
 export interface SaveData {
+  gallery: import('../core/exhibitions').Gallery;
   keys: string[];
   favorites: string[];
   wishHistory: number[];

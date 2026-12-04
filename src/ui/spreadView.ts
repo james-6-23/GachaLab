@@ -1,3 +1,4 @@
+import {bestPackMessage} from './packMessage';
 import type { Person } from '@/types/game';
 import { randomFor, TAU } from '@/core/rng';
 import { isFastMode, prefs } from '@/core/prefs';
@@ -556,7 +557,8 @@ function updateSpreadHeader(): void {
       .filter((t) => counts[t] > 0)
       .map((t) => `<span class="spread-sum-chip"><span class="rarity ${RARITIES[t].key}">${RARITIES[t].key}</span><b>×${counts[t]}</b></span>`)
       .join('');
-    spreadSummary.innerHTML = chips;
+    const best = bestPackMessage(session.highlights);
+    spreadSummary.innerHTML = chips + (best ? `<strong>${safe(best)}</strong>` : '');
     spreadSummary.hidden = false;
   } else {
     spreadSummary.hidden = true;

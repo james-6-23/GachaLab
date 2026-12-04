@@ -2845,3 +2845,26 @@ body.fresh .blessing-anchor {
     padding-right: 0;
   }
 }
+
+.gallery-exhibit, .timeline-quiz {
+  display: grid;
+  gap: .65rem;
+  justify-items: start;
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: .85rem;
+  margin-block-end: 1rem;
+}
+.gallery-exhibit select { max-width: 100%; min-width: 0; }
+.gallery-exhibit ol { padding-inline-start: 1.5rem; }
+.timeline-quiz canvas { vertical-align: middle; width: 4rem; height: auto; }
+.pack-discovery {
+  position: absolute;
+  inset: auto .6rem .6rem;
+  padding: .3rem .6rem;
+  text-align: center;
+  background: #30241b;
+  color: #fff5da;
+  border-radius: .5rem;
+  pointer-events: none;
+}

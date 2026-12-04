@@ -6,7 +6,8 @@ import {
   packTierOfKey,
 } from '@/core/gameplay';
 import { getLang } from '@/core/i18n';
-import { safe } from '@/core/person';
+import {workshopSources} from '@/core/packSources';
+import { identityOf, safe } from '@/core/person';
 import { number } from '@/core/rng';
 import { save, storeSave } from '@/core/store';
 import { shelfOf } from '@/data/packs';
@@ -81,6 +82,8 @@ function buildWorkshopSummaryHtml(): string {
 }
 
 function patchWorkshopInPlace(): void {
+  const hint = document.getElementById('trackedPackSources');
+  if(hint) hint.innerHTML = trackingHint();
   const host = document.getElementById('workshopBody');
   if (!host) return;
   const chronicles = save.chronicles ?? 0;
@@ -140,6 +143,13 @@ function disarmWorkshopConfirm(): void {
   }
 }
 
+function trackingHint(): string {
+  if (!save.gallery.target) return '';
+  const who = identityOf(save.gallery.target);
+  if (!who.historical) return '';
+  const offers = workshopSources(who.id);
+  return `<p>追踪 · ${safe(who.name)}</p>`+offers.map(o=>`<button class="tf-pill" data-ws-source="${o.packKey}">${safe(packDisplayName(o.packKey))} · ${o.cost} 史料 · 尚缺 ${Math.max(0,o.cost-save.chronicles)}</button>`).join(' ／ ');
+}
 export function renderWorkshop(): void {
   const host = document.getElementById('workshopBody');
   if (!host) return;
@@ -188,7 +198,7 @@ export function renderWorkshop(): void {
           <p class="meb-sub">每次开包、重复名人拓片与收集里程碑均会沉淀史料，可随时定向兑换所需主题包</p>
         </div>
       </div>
-      <div class="workshop-tabs" role="group" aria-label="史料工坊分类">
+      <div id="trackedPackSources">${trackingHint()}</div><div class="workshop-tabs" role="group" aria-label="史料工坊分类">
         <button type="button" class="tf-pill" data-ws-filter="all" aria-pressed="${workshopFilter === 'all'}">全部定向</button>
         <button type="button" class="tf-pill" data-ws-filter="era" aria-pressed="${workshopFilter === 'era'}">时代定向</button>
         <button type="button" class="tf-pill" data-ws-filter="culture" aria-pressed="${workshopFilter === 'culture'}">文明与名人</button>
@@ -198,7 +208,7 @@ export function renderWorkshop(): void {
           .map((item) => {
             const afford = chronicles >= item.cost;
             const shelf = shelfOf(item.packKey);
-            return `<div class="ws-card shelf-${shelf}${afford ? '' : ' is-short'}" role="listitem">
+            return `<div id="ws-${item.packKey}" class="ws-card shelf-${shelf}${afford ? '' : ' is-short'}" role="listitem">
               <div class="ws-pack"><canvas data-mini="${item.packKey}" aria-hidden="true"></canvas></div>
               <div class="ws-body">
                 <span class="ws-tag">${item.tag}</span>
@@ -248,6 +258,13 @@ export function bindWorkshopEvents(): void {
       return;
     }
 
+    const source = target.closest<HTMLElement>('[data-ws-source]')?.dataset.wsSource;
+    if(source) {
+      workshopFilter='all';
+      renderWorkshop();
+      document.getElementById('ws-'+source)?.scrollIntoView({block:'center'});
+      return;
+    }
     const wsFilter = target.closest<HTMLButtonElement>('[data-ws-filter]');
     if (wsFilter) {
       const next = wsFilter.dataset.wsFilter as 'all' | 'era' | 'culture';

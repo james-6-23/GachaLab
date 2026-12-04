@@ -1,3 +1,4 @@
+import {mergeGallery} from './exhibitions';
 import type { SaveData } from '@/types/game';
 import { createFreshSave, normalizeSave } from '@/core/store';
 import { computeLeaderboardSnapshot } from '@/core/leaderboardMetrics';
@@ -16,7 +17,7 @@ export interface SaveSummary {
 
 export function isSaveEmpty(data: SaveData | null | undefined): boolean {
   if (!data) return true;
-  return data.draws === 0 && data.keys.length === 0 && data.level.lv <= 1 && data.level.charge === 0;
+  return !data.gallery?.changed && data.draws === 0 && data.keys.length === 0 && data.level.lv <= 1 && data.level.charge === 0;
 }
 
 export function summarizeSave(data: SaveData): SaveSummary {
@@ -36,6 +37,7 @@ export function summarizeSave(data: SaveData): SaveSummary {
  * (ignoring transient UI preferences like `sound` or `pending` / `parked`).
  */
 export function savesDifferMeaningfully(local: SaveData, cloud: SaveData): boolean {
+  if (JSON.stringify(local.gallery) !== JSON.stringify(cloud.gallery)) return true;
   if (local.draws !== cloud.draws) return true;
   if (local.level.lv !== cloud.level.lv || local.level.charge !== cloud.level.charge) return true;
   if ((local.chronicles ?? 0) !== (cloud.chronicles ?? 0)) return true;
@@ -105,6 +107,7 @@ export function mergeSaveData(local: SaveData, cloud: SaveData): SaveData {
 
   const candidate = {
     ...primary,
+    gallery: mergeGallery(local.gallery, cloud.gallery),
     keys,
     favorites,
     gifted,
